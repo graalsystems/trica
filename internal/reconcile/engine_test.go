@@ -57,7 +57,7 @@ func TestCreateThenIdempotent(t *testing.T) {
 	if r1.Created != 3 {
 		t.Fatalf("created %d, want 3", r1.Created)
 	}
-	c.advance(5 * time.Minute)
+	c.advance(10 * time.Minute) // the default heartbeat (AbsentAfter/3): earlier, last_seen is left alone
 	r2 := apply(t, e, switchBatch(c, "sw-a1", "192.0.2.10"))
 	if r2.Created != 0 || r2.ValuesChanged != 0 || len(r2.Changes) != 0 {
 		t.Fatalf("second identical batch changed things: %+v", r2)

@@ -15,6 +15,7 @@ variables override it. `TRICA_CONFIG` names the file when `--config` is not give
 | `policy.priorities` | | `[]` | Per-attribute source priorities (ADR 0004). Built in, below any configured rule: a person (`user:*`) outranks other sources on `name` of places (ADR 0067). |
 | `policy.propose` | | `[]` | Source globs whose batches wait for approval, e.g. `mcp:*`, `deduce:*` (ADR 0009). |
 | `policy.absent_after` | | `30m` | How long an observed object may go unseen before it is marked absent (ADR 0007). |
+| `policy.confirm_every` | | `absent_after`/3 | How often an unchanged object, claim or relation claim has its `last_seen` moved forward. Each move is an UPDATE and so WAL; capped at half of `absent_after`. |
 
 ### Authentication and limits
 
