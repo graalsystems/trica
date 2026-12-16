@@ -566,6 +566,10 @@ func (r *run) resolveObjects(ctx context.Context) error {
 	return nil
 }
 
+// confirmEvery is the heartbeat granularity (Policy.ConfirmEvery), as an
+// interval pgx can bind.
+func (r *run) confirmEvery() time.Duration { return r.e.Policy.confirmEvery() }
+
 // refreshObject updates presence and parent of an existing object.
 func (r *run) refreshObject(ctx context.Context, id, parentID string, observed bool, conf sdk.Confidence) error {
 	var status string
@@ -587,7 +591,9 @@ func (r *run) refreshObject(ctx context.Context, id, parentID string, observed b
 	}
 	if observed {
 		if _, err := r.tx.Exec(ctx, `UPDATE objects SET observed = true, first_seen = coalesce(first_seen, $2),
-			last_seen = greatest(coalesce(last_seen, $2), $2) WHERE id = $1`, id, r.seen); err != nil {
+			last_seen = greatest(coalesce(last_seen, $2), $2)
+			WHERE id = $1 AND (NOT observed OR first_seen IS NULL OR last_seen IS NULL OR last_seen <= $2::timestamptz - $3::interval)`,
+			id, r.seen, r.confirmEvery()); err != nil {
 			return err
 		}
 		if status == "absent" {
@@ -748,7 +754,8 @@ func (r *run) writeClaims(ctx context.Context) error {
 			}
 		}
 		// Unchanged claims: only confirm them, in one statement per object.
-		batch.Queue(`UPDATE claims SET last_seen = greatest(last_seen, $3) WHERE object_id = $1 AND source = $2`, id, r.b.Source, r.seen)
+		batch.Queue(`UPDATE claims SET last_seen = greatest(last_seen, $3)
+			WHERE object_id = $1 AND source = $2 AND last_seen <= $3::timestamptz - $4::interval`, id, r.b.Source, r.seen, r.confirmEvery())
 	}
 	for id, keys := range existing {
 		for k := range keys {
@@ -1263,7 +1270,8 @@ func (r *run) writeRelationClaims(ctx context.Context) error {
 			r.touchedRels[k] = true
 		default:
 			batch.Queue(`UPDATE rel_claims SET last_seen = greatest(last_seen, $5)
-				WHERE type = $1 AND from_id = $2 AND to_id = $3 AND source = $4`, k.Type, k.From, k.To, r.b.Source, r.seen)
+				WHERE type = $1 AND from_id = $2 AND to_id = $3 AND source = $4 AND last_seen <= $5::timestamptz - $6::interval`,
+				k.Type, k.From, k.To, r.b.Source, r.seen, r.confirmEvery())
 		}
 	}
 	for k := range existing {

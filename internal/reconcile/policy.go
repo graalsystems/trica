@@ -33,6 +33,13 @@ type Policy struct {
 	// AbsentAfter is how long an observed object may go unseen before it is
 	// marked absent. Zero means 30 minutes.
 	AbsentAfter time.Duration `yaml:"absent_after" json:"absent_after"`
+	// ConfirmEvery is how often an unchanged value (an object seen again, a
+	// claim or a relation claim confirmed) has its last_seen moved forward.
+	// Every such move is an UPDATE, hence WAL: confirming everything on every
+	// run produced ~20 MB of WAL a minute for a 2 GB database. Zero means a
+	// third of AbsentAfter, so that an object is still refreshed at least
+	// twice before the absence sweep could mark it absent.
+	ConfirmEvery time.Duration `yaml:"confirm_every" json:"confirm_every"`
 	// MaxObservedAge bounds how old a batch's observed_at may be, per source
 	// kind (the part of the source before the first ':'; "*" is the fallback
 	// for kinds other than user and token). An older batch is rejected with
@@ -76,6 +83,21 @@ func (p Policy) absentAfter() time.Duration {
 		return DefaultAbsentAfter
 	}
 	return p.AbsentAfter
+}
+
+// confirmEvery is the minimum age of a last_seen before an unchanged value
+// is confirmed again. It never exceeds AbsentAfter/2, whatever is configured:
+// a coarser heartbeat could let a live object cross the absence cutoff.
+func (p Policy) confirmEvery() time.Duration {
+	limit := p.absentAfter() / 2
+	d := p.ConfirmEvery
+	if d <= 0 {
+		d = p.absentAfter() / 3
+	}
+	if d > limit {
+		d = limit
+	}
+	return d
 }
 
 // Proposes reports whether batches from source go to the proposal queue.
