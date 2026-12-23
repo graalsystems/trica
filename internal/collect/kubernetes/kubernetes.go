@@ -42,7 +42,7 @@ var Descriptor = collect.Descriptor{
 	Summary:    schema.Label{EN: "Kubernetes clusters: nodes, namespaces, workloads, pods, services, ingresses, KubeVirt virtual machines, and the applications and environments they run (from workload labels and Argo CD).", FR: "Clusters Kubernetes : nœuds, namespaces, charges de travail, pods, services, ingresses, machines virtuelles KubeVirt, et les applications et environnements qu'ils portent (d'après les labels et Argo CD)."},
 	Deployment: collect.DeploymentTarget,
 	Collects:   []string{"application", "component", "component_instance", "endpoint", "environment", "ingress", "interface", "ip_address", "k8s_cluster", "k8s_node", "k8s_service", "namespace", "pod", "vm", "workload"},
-	ReadOnly:   "Only list calls and one GET /version; it never reads a Secret or a ConfigMap, and its ServiceAccount has only get, list and watch (on Argo CD Applications too, when argocd is on; on VirtualServers, when endpoints_nginx is on).",
+	ReadOnly:   "Only list calls and one GET /version; it never reads a Secret or a ConfigMap, and its ServiceAccount has only get, list and watch (on Argo CD Applications too, when argocd is on; on volume claims and storage classes, when links_storage is set; on VirtualServers, when endpoints_nginx is on).",
 	Address:    "in-cluster, empty, or the API server URL (with options.kubeconfig, or with a password and tls.ca_file)",
 	Username:   collect.Credential{Use: collect.UseUnused},
 	Secret:     collect.Credential{Use: collect.UseOptional, Meaning: "Bearer token; without it the kubeconfig or the in-cluster ServiceAccount is used"},
@@ -75,6 +75,10 @@ type options struct {
 	EnvironmentKind string `yaml:"environment_kind" enum:"prod,staging,dev,test,build,other" doc:"What this cluster's environment is for; empty guesses it from the environment's name when that says so."`
 	// Argocd reads the Argo CD Applications of the cluster.
 	Argocd bool `yaml:"argocd" default:"false" doc:"Also list the Argo CD Applications (applications.argoproj.io, read-only) of this cluster: each one is an instance of a component in the environment of its destination cluster. Needs the chart's collect.kubernetes.rbac.argocd."`
+	// ArgocdProjectPrefix and ArgocdProjectSuffixes are the project naming
+	// convention; pointers, so that an explicit empty value is not the default.
+	ArgocdProjectPrefix   *string   `yaml:"argocd_project_prefix" default:"tenant-" doc:"Naming convention of the Argo CD projects: a project <prefix><x> deploys the application <x>. Empty: there is no prefix, every project but \"default\" is read as <x>, with its suffix removed."`
+	ArgocdProjectSuffixes *[]string `yaml:"argocd_project_suffixes" default:"-ci" doc:"Suffixes that do not make another application: with the prefix removed, the first listed suffix the project name ends with is removed too (tenant-<x>-ci deploys <x>). An empty list removes nothing."`
 	// ArgocdNamespace is where Argo CD keeps its Applications.
 	ArgocdNamespace string `yaml:"argocd_namespace" default:"argocd" doc:"Namespace Argo CD keeps its Applications in."`
 	// ArgocdClusters maps a destination cluster to the environment it is.
@@ -83,10 +87,16 @@ type options struct {
 	ArgocdPlatformProjects []string `yaml:"argocd_platform_projects" doc:"Argo CD projects whose Applications are the platform itself: all are filed under the one application \"platform\" instead of one application each."`
 	// PlatformApplications gives platform tools an application of their own.
 	PlatformApplications map[string]string `yaml:"platform_applications" doc:"Maps the name of an Argo CD Application without its environment suffix (exact, no wildcard) to the application it is, for instance {\"registry\": \"registry\"}: a tool listed here is that application instead of a component of \"platform\". Meant for the Applications of argocd_platform_projects."`
+	// NamespaceApplications files the workloads nothing else files.
+	NamespaceApplications map[string]string `yaml:"namespace_applications" doc:"Maps a namespace (exact name, no wildcard) to the application its otherwise unfiled workloads are, as \"application\" or \"application/component\", for instance {\"cert-manager\": \"cert-manager\"}: meant for the tools nothing labels. A workload that any other rule files, or that carries the Argo CD instance label, is not affected."`
 	// LinksArgocd is the application Argo CD itself is (ADR 0075).
 	LinksArgocd string `yaml:"links_argocd" doc:"Application that Argo CD is: the instance of every Argo CD Application gets a relies_on link to it (evidence argocd_application, no impact). Empty: no such link. Needs argocd."`
 	// LinksArgocdResources maps a kind Argo CD deploys to who serves it.
 	LinksArgocdResources map[string]string `yaml:"links_argocd_resources" doc:"Maps a kind of resource (Kind.group, the kind alone for the core group, exact) to the application that serves it, for instance {\"Certificate.cert-manager.io\": \"certificates\"}: the instance whose Argo CD Application deploys one gets a relies_on link to that application (evidence argocd_resource, no impact). Needs argocd."`
+	// LinksRegistries maps a registry host to who serves it (ADR 0075).
+	LinksRegistries map[string]string `yaml:"links_registries" doc:"Maps the host of an image registry (exact, with its port if the references carry one; docker.io for an image that names none) to the application that serves it, for instance {\"registry.example.test\": \"registry\"}: the instance of a workload running such an image gets a relies_on link to that application (evidence registry, no impact)."`
+	// LinksStorage maps a StorageClass or a provisioner to who serves it.
+	LinksStorage map[string]string `yaml:"links_storage" doc:"Maps the name of a StorageClass, or its provisioner (the CSI driver), to the application that serves it, for instance {\"rbd.csi.example.com\": \"block-storage\"}: an instance with a volume claim of such a class gets a relies_on link to that application (evidence storage, no impact). The class name wins over the provisioner. Also lists persistentvolumeclaims and storageclasses; needs the chart's collect.kubernetes.rbac.storage."`
 	// EndpointsNginx reads the VirtualServers of the NGINX Ingress Controller.
 	EndpointsNginx bool `yaml:"endpoints_nginx" default:"false" doc:"Also list the VirtualServers (virtualservers.k8s.nginx.org) of the NGINX Ingress Controller: a host of one that leads to an instance is an endpoint of it, as an Ingress host is. A cluster without the CRD is not a failure. Needs the chart's collect.kubernetes.rbac.nginx."`
 	// LinksIngress is the application the ingress controller is (ADR 0075).
@@ -106,9 +116,12 @@ type config struct {
 	argocdClusters map[string]string
 	names          namer
 	platformNS     map[string]bool // options.platform_namespaces
+	namespaceApps  map[string]namespaceApp
 	// The applications the evidence links point to (ADR 0075).
 	linksArgocd          string
 	linksArgocdResources map[string]string // keyed by Kind.group
+	linksRegistries      map[string]string // keyed by lower-case host
+	linksStorage         map[string]string // keyed by StorageClass or provisioner
 	linksIngress         string
 	endpointsNginx       bool
 }
@@ -123,14 +136,27 @@ func (o options) config(endpoint string) *config {
 		platformNS:     map[string]bool{},
 		linksArgocd:    slug(o.LinksArgocd), linksArgocdResources: map[string]string{},
 		linksIngress: slug(o.LinksIngress), endpointsNginx: o.EndpointsNginx,
+		linksRegistries: map[string]string{},
+		linksStorage:    map[string]string{},
+		namespaceApps:   map[string]namespaceApp{},
+	}
+	for host, app := range o.LinksRegistries {
+		c.linksRegistries[registryKey(host)] = slug(app)
+	}
+	for class, app := range o.LinksStorage {
+		c.linksStorage[strings.TrimSpace(class)] = slug(app)
 	}
 	for kind, app := range o.LinksArgocdResources {
 		c.linksArgocdResources[strings.TrimSpace(kind)] = slug(app)
 	}
+	c.names.projectPrefix, c.names.projectSuffixes = o.ArgocdProjectPrefix, o.ArgocdProjectSuffixes
 	for _, ns := range o.PlatformNamespaces {
 		if ns = strings.TrimSpace(ns); ns != "" {
 			c.platformNS[ns] = true
 		}
+	}
+	for ns, v := range o.NamespaceApplications {
+		c.namespaceApps[strings.TrimSpace(ns)] = parseNamespaceApp(v)
 	}
 	for name, app := range o.PlatformApplications {
 		c.names.platformApps[strings.TrimSpace(name)] = slug(app)
@@ -144,6 +170,38 @@ func (o options) config(endpoint string) *config {
 		}
 	}
 	return c
+}
+
+// namespaceApp is one entry of options.namespace_applications. component is
+// empty when the entry leaves it to each workload.
+type namespaceApp struct{ app, component string }
+
+func parseNamespaceApp(v string) namespaceApp {
+	app, comp, _ := strings.Cut(v, "/")
+	return namespaceApp{app: slug(app), component: slug(comp)}
+}
+
+// checkNamespaceApplications rejects the entries that would be ignored or
+// silently mean something else than what was written.
+func checkNamespaceApplications(m map[string]string) error {
+	seen := map[string]bool{}
+	for ns, v := range m {
+		n := strings.TrimSpace(ns)
+		a := parseNamespaceApp(v)
+		_, comp, hasComp := strings.Cut(v, "/")
+		switch {
+		case n == "" || a.app == "":
+			return fmt.Errorf("needs a namespace and an application in every entry")
+		case strings.ContainsAny(n, "*?["):
+			return fmt.Errorf("takes exact namespaces, not the pattern %q", n)
+		case hasComp && (a.component == "" || strings.Contains(comp, "/")):
+			return fmt.Errorf(`: %q must be given "application" or "application/component", not %q`, n, v)
+		case seen[n]:
+			return fmt.Errorf("names %q twice", n)
+		}
+		seen[n] = true
+	}
+	return nil
 }
 
 // clients is what a run needs from the cluster.
@@ -243,6 +301,35 @@ func newCollector(t collect.Target, connect connectFunc) (*Collector, error) {
 			return nil, fmt.Errorf("target %s: option links_argocd_resources names %q twice", t.Source(), k)
 		}
 		kinds[k] = true
+	}
+	hosts := map[string]bool{}
+	for host, app := range o.LinksRegistries {
+		h := registryKey(host)
+		switch {
+		case h == "" || slug(app) == "":
+			return nil, fmt.Errorf("target %s: option links_registries needs a registry host and an application in every entry", t.Source())
+		case strings.ContainsAny(h, "*?[/"):
+			return nil, fmt.Errorf("target %s: option links_registries takes exact hosts, not %q", t.Source(), h)
+		case hosts[h]:
+			return nil, fmt.Errorf("target %s: option links_registries names %q twice", t.Source(), h)
+		}
+		hosts[h] = true
+	}
+	classes := map[string]bool{}
+	for class, app := range o.LinksStorage {
+		k := strings.TrimSpace(class)
+		switch {
+		case k == "" || slug(app) == "":
+			return nil, fmt.Errorf("target %s: option links_storage needs a storage class or provisioner and an application in every entry", t.Source())
+		case strings.ContainsAny(k, "*?["):
+			return nil, fmt.Errorf("target %s: option links_storage takes exact names, not the pattern %q", t.Source(), k)
+		case classes[k]:
+			return nil, fmt.Errorf("target %s: option links_storage names %q twice", t.Source(), k)
+		}
+		classes[k] = true
+	}
+	if err := checkNamespaceApplications(o.NamespaceApplications); err != nil {
+		return nil, fmt.Errorf("target %s: option namespace_applications %w", t.Source(), err)
 	}
 	c := &Collector{target: t, opts: o, connect: connect}
 	if connect == nil {

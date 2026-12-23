@@ -427,12 +427,16 @@ func TestLinkOptions(t *testing.T) {
 		extra map[string]any
 		want  string
 	}{
-		"not an application": {map[string]any{"links_argocd": "!!"}, "links_argocd"},
-		"empty kind":         {map[string]any{"links_argocd_resources": map[string]string{" ": "a"}}, "needs a kind"},
-		"empty application":  {map[string]any{"links_argocd_resources": map[string]string{"Certificate.cert-manager.io": ""}}, "needs a kind"},
-		"a pattern":          {map[string]any{"links_argocd_resources": map[string]string{"*.cert-manager.io": "a"}}, "exact"},
-		"group/kind":         {map[string]any{"links_argocd_resources": map[string]string{"cert-manager.io/Certificate": "a"}}, "exact"},
-		"twice":              {map[string]any{"links_argocd_resources": map[string]string{"Secret": "a", strings.Repeat(" ", 1) + "Secret": "b"}}, "twice"},
+		"empty host":          {map[string]any{"links_registries": map[string]string{" ": "a"}}, "needs a registry host"},
+		"host, no one":        {map[string]any{"links_registries": map[string]string{"registry.example.test": "-"}}, "needs a registry host"},
+		"a repository":        {map[string]any{"links_registries": map[string]string{"registry.example.test/team": "a"}}, "exact hosts"},
+		"the same host twice": {map[string]any{"links_registries": map[string]string{"Registry.example.test": "a", "registry.example.test": "b"}}, "twice"},
+		"not an application":  {map[string]any{"links_argocd": "!!"}, "links_argocd"},
+		"empty kind":          {map[string]any{"links_argocd_resources": map[string]string{" ": "a"}}, "needs a kind"},
+		"empty application":   {map[string]any{"links_argocd_resources": map[string]string{"Certificate.cert-manager.io": ""}}, "needs a kind"},
+		"a pattern":           {map[string]any{"links_argocd_resources": map[string]string{"*.cert-manager.io": "a"}}, "exact"},
+		"group/kind":          {map[string]any{"links_argocd_resources": map[string]string{"cert-manager.io/Certificate": "a"}}, "exact"},
+		"twice":               {map[string]any{"links_argocd_resources": map[string]string{"Secret": "a", strings.Repeat(" ", 1) + "Secret": "b"}}, "twice"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := build(tc.extra); err == nil || !strings.Contains(err.Error(), tc.want) {

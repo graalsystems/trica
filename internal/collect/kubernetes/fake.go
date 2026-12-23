@@ -330,15 +330,16 @@ func (f *Fake) Requests() []Request {
 }
 
 // ReadOnly checks the collector's contract on what the fake recorded: only
-// get, list and watch, and never on Secrets. It returns what it found.
+// get, list and watch, and never on Secrets nor ConfigMaps. It returns what it
+// found.
 func (f *Fake) ReadOnly() error {
 	var bad []string
 	for _, r := range f.Requests() {
 		switch {
 		case r.Verb != "get" && r.Verb != "list" && r.Verb != "watch":
 			bad = append(bad, fmt.Sprintf("%s %s", r.Verb, r.Resource))
-		case r.Resource == "secrets":
-			bad = append(bad, fmt.Sprintf("%s secrets", r.Verb))
+		case r.Resource == "secrets" || r.Resource == "configmaps":
+			bad = append(bad, fmt.Sprintf("%s %s", r.Verb, r.Resource))
 		}
 	}
 	if len(bad) > 0 {

@@ -116,6 +116,40 @@
         ],
         "type": "object"
       },
+      "Affected": {
+        "properties": {
+          "cause": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "integer"
+          },
+          "display": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "depth",
+          "display",
+          "id",
+          "rule",
+          "state",
+          "type"
+        ],
+        "type": "object"
+      },
       "AirflowCheck": {
         "properties": {
           "airflow": {
@@ -190,6 +224,58 @@
         },
         "required": [
           "code"
+        ],
+        "type": "object"
+      },
+      "App": {
+        "properties": {
+          "criticality": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          },
+          "hosting": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "instances": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "links_in": {
+            "type": "integer"
+          },
+          "links_out": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "display",
+          "id",
+          "instances",
+          "links_in",
+          "links_out",
+          "name"
         ],
         "type": "object"
       },
@@ -4950,6 +5036,9 @@
           "error": {
             "type": "string"
           },
+          "interval": {
+            "type": "integer"
+          },
           "items": {
             "type": "integer"
           },
@@ -4958,6 +5047,9 @@
           },
           "target": {
             "type": "string"
+          },
+          "timeout": {
+            "type": "integer"
           },
           "version": {
             "type": "string"
@@ -5790,6 +5882,65 @@
         ],
         "type": "object"
       },
+      "ImpactView": {
+        "properties": {
+          "affected": {
+            "type": "integer"
+          },
+          "degraded": {
+            "type": "integer"
+          },
+          "degraded_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "down": {
+            "type": "integer"
+          },
+          "down_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectRef"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Affected"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "affected",
+          "degraded",
+          "degraded_by_type",
+          "down",
+          "down_by_type",
+          "failed",
+          "items",
+          "limit",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
       "Label": {
         "properties": {
           "en": {
@@ -5802,6 +5953,64 @@
         "required": [
           "en",
           "fr"
+        ],
+        "type": "object"
+      },
+      "Link": {
+        "properties": {
+          "confidence": {
+            "type": "string"
+          },
+          "declared": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "from": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "string"
+          },
+          "kinds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "level": {
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array"
+          },
+          "members_total": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "confidence",
+          "declared",
+          "evidence",
+          "from",
+          "kinds",
+          "to"
         ],
         "type": "object"
       },
@@ -5902,6 +6111,37 @@
           "refresh_seconds",
           "sources",
           "stale"
+        ],
+        "type": "object"
+      },
+      "Map": {
+        "properties": {
+          "applications": {
+            "items": {
+              "$ref": "#/components/schemas/App"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "notes": {
+            "$ref": "#/components/schemas/Notes"
+          }
+        },
+        "required": [
+          "applications",
+          "links",
+          "notes"
         ],
         "type": "object"
       },
@@ -6384,6 +6624,48 @@
           "actions",
           "kind",
           "subject"
+        ],
+        "type": "object"
+      },
+      "Member": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "source": {
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "confidence",
+          "from",
+          "source",
+          "to",
+          "type"
+        ],
+        "type": "object"
+      },
+      "Notes": {
+        "properties": {
+          "unresolved": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unresolved"
         ],
         "type": "object"
       },
@@ -8314,6 +8596,25 @@
         ],
         "type": "object"
       },
+      "Ref": {
+        "properties": {
+          "display": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "display",
+          "id",
+          "type"
+        ],
+        "type": "object"
+      },
       "RelationDoc": {
         "properties": {
           "attributes": {
@@ -8795,6 +9096,9 @@
           "failures": {
             "type": "integer"
           },
+          "interval_seconds": {
+            "type": "integer"
+          },
           "items": {
             "type": "integer"
           },
@@ -8817,6 +9121,12 @@
           },
           "source": {
             "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "stale_after_seconds": {
+            "type": "integer"
           },
           "target": {
             "type": "string"
@@ -9239,6 +9549,78 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/applications/map": {
+      "get": {
+        "description": "Requires the \"read\" action.",
+        "operationId": "getApplicationMap",
+        "parameters": [
+          {
+            "description": "One application: the map around it, with the relations behind each link.",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "false leaves the evidence links (relies_on) out (default true).",
+            "in": "query",
+            "name": "evidence",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "undeclared: the links with evidence and no declaration; unevidenced: the declared links nothing gives evidence of.",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "enum": [
+                "undeclared",
+                "unevidenced"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Map"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "The applications and the links between them (ADR 0077): one link per ordered pair, rolled up from the depends_on, calls and relies_on relations of the applications, their components, instances, workloads and endpoints. declared says a depends_on or calls relation is among them, the ones that move impact; relies_on is evidence and moves none. With id, that application, what it is linked to and the relations behind each link. Computed from the shared inventory graph, at most 10 seconds behind the last commit; everything listed or counted is only what the caller may read.",
+        "tags": [
+          "inventory"
+        ],
+        "x-trica-action": "read"
+      }
+    },
     "/batches": {
       "post": {
         "description": "Requires the \"propose\" action.",
@@ -10009,6 +10391,96 @@
           "operations"
         ],
         "x-trica-action": "public"
+      }
+    },
+    "/impact": {
+      "get": {
+        "description": "Requires the \"read\" action.",
+        "operationId": "getImpact",
+        "parameters": [
+          {
+            "description": "The objects that fail: ids, comma separated (1 to 50).",
+            "in": "query",
+            "name": "objects",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects connectivity is measured from, ids, comma separated (at most 50; default: Internet accesses, firewalls and routers).",
+            "in": "query",
+            "name": "anchors",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only list affected objects of these types, comma separated; the counts stay whole.",
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 1000 (default 50).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Items to skip (default 0).",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "What goes down or degrades if objects fail (ADR 0011), from the shared inventory graph, at most 10 seconds behind the last commit: the counts per type, then the affected objects, down first. Only declared dependencies and physical or hosting relations propagate; relies_on is evidence and propagates nothing. Affected objects are listed and counted only if the caller may read them. A failed or anchor object the caller may not read is answered as one that does not exist.",
+        "tags": [
+          "inventory"
+        ],
+        "x-trica-action": "read"
       }
     },
     "/me": {

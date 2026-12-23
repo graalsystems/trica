@@ -110,6 +110,19 @@ tests:
       - equal: {path: "rules[2].verbs", value: [get, list, watch]}
       - equal: {path: "rules[3].verbs", value: [get, list, watch]}
       - equal: {path: "rules[4].verbs", value: [get, list, watch]}
+  - it: grants the volume claims and storage classes only with rbac.storage
+    template: templates/collect-rbac.yaml
+    documentIndex: 0
+    set:
+      collect.enabled: true
+      collect.targets: [{kind: kubernetes, name: prod, address: in-cluster}]
+      collect.kubernetes.rbac.enabled: true
+      collect.kubernetes.rbac.storage: true
+    asserts:
+      - isKind: {of: ClusterRole}
+      - lengthEqual: {path: rules, count: 7}
+      - equal: {path: "rules[5]", value: {apiGroups: [""], resources: [persistentvolumeclaims], verbs: [get, list, watch]}}
+      - equal: {path: "rules[6]", value: {apiGroups: [storage.k8s.io], resources: [storageclasses], verbs: [get, list, watch]}}
   - it: grants the VirtualServers only with rbac.nginx
     template: templates/collect-rbac.yaml
     documentIndex: 0
@@ -122,6 +135,21 @@ tests:
       - isKind: {of: ClusterRole}
       - lengthEqual: {path: rules, count: 6}
       - equal: {path: "rules[5]", value: {apiGroups: [k8s.nginx.org], resources: [virtualservers], verbs: [get, list, watch]}}
+  - it: grants both sets of rules with rbac.storage and rbac.nginx
+    template: templates/collect-rbac.yaml
+    documentIndex: 0
+    set:
+      collect.enabled: true
+      collect.targets: [{kind: kubernetes, name: prod, address: in-cluster}]
+      collect.kubernetes.rbac.enabled: true
+      collect.kubernetes.rbac.storage: true
+      collect.kubernetes.rbac.nginx: true
+    asserts:
+      - isKind: {of: ClusterRole}
+      - lengthEqual: {path: rules, count: 8}
+      - equal: {path: "rules[5].resources", value: [persistentvolumeclaims]}
+      - equal: {path: "rules[6].resources", value: [storageclasses]}
+      - equal: {path: "rules[7].resources", value: [virtualservers]}
   - it: grants nothing on Argo CD unless asked
     template: templates/collect-rbac.yaml
     set:

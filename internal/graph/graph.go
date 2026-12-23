@@ -37,6 +37,8 @@ type Edge struct {
 	// not part of what MCP serves.
 	Confidence string         `json:"-"`
 	Attrs      map[string]any `json:"-"`
+	// Source is the source of the current row, read by the application map.
+	Source string `json:"-"`
 }
 
 // Snapshot is an immutable view of the current graph.
@@ -82,7 +84,7 @@ func Build(objects []*store.Object, relations []store.Relation, reg *schema.Regi
 		if s.Nodes[r.FromID] == nil || s.Nodes[r.ToID] == nil {
 			continue
 		}
-		e := Edge{Type: r.Type, From: r.FromID, To: r.ToID, Confidence: r.Confidence, Attrs: r.Attrs}
+		e := Edge{Type: r.Type, From: r.FromID, To: r.ToID, Confidence: r.Confidence, Attrs: r.Attrs, Source: r.Source}
 		if reg != nil {
 			if rt, err := reg.Relation(r.Type); err == nil {
 				e.Impact = rt.Impact
