@@ -1642,6 +1642,27 @@ a.floor-rack:focus-visible {
   min-height: 320px;
   width: 100%;
 }
+/* The application map (the Map tab of Applications). */
+.appmap-canvas {
+  background: var(--trica-graph-paper);
+  border: 1px solid var(--trica-line-strong);
+  border-radius: var(--trica-radius-surface);
+  height: min(60vh, 560px);
+  min-height: 320px;
+  width: 100%;
+}
+.appmap-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.appmap-legend-evidence {
+  stroke: var(--trica-graph-deduced);
+  stroke-dasharray: 6 4;
+}
 .export-buttons {
   display: flex;
   flex-wrap: wrap;
