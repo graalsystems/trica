@@ -1,0 +1,17 @@
+# Written by `trica desk lock`: the revision and fingerprints of these definitions.
+revision: 1
+entries:
+  catalogs/entities: sha256:569fe13d84f734fff8b7b575f3b396f88d342bd22a75e78ee998430062cf8d42
+  catalogs/hardware-profiles: sha256:4783eadcece75356609e38c363dff8153ee6864709e8de6e96b13793991cb75b
+  catalogs/licences: sha256:a96fd0af92fa4a61a5ef26cd18cb1bb989a458603d3feb2fcf314ac193ce29dc
+  groups/direction: sha256:0648de84168978cfb8ed59522e824f5396ce17161af4f6ff3ed9c17e64ee7f78
+  groups/licence-admins: sha256:36000e53102ee5eaed99e57bef98217b88fe480465ea5ceaf21c5f139cb62ac2
+  groups/office-admin: sha256:c0d09ba5c5044d310524d669ad103e4701f6e79c715b9a71db244ffd323bf02d
+  groups/purchasing: sha256:74472447aed007daf527ae74f37fc880d8cc52be059aa43775e6348751094b3a
+  groups/purchasing-under-500: sha256:3a7f83eaee819efcd2b9cc4fa45fe2e3ace3ad8777afb9dd056c61afef93b005
+  groups/technical-direction: sha256:dc246a41b655f86e795c8573ee571421219d7514767aa44547dd7be0667367ef
+  providers/it-provider: sha256:17a57ea69d260f5d798614e1e1dcd511df387a3c50eeaee487f5c48fc6e465f4
+  types/equipment-incident: sha256:88c2eb2f9a94eeec3be8491542e401adc3deaf2056c828d061d185ef6c4773d4
+  types/other-purchase: sha256:c9844526542819fefefa8b8a67fb61a53eb85722d552a9966dacbc2e97dd22fa
+  types/software-licence: sha256:ef5a9c1c32ce5abb3cb9da1afa8988c9fd292f2c035a83d00f3d136bf3f13151
+  types/standard-hardware: sha256:20422b4f590e50e9665245a85f5f41d208b0bd5416c49127645af92df89d340d

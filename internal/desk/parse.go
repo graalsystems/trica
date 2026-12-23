@@ -113,6 +113,7 @@ func ReadPath(path string) (*Bundle, []string, error) {
 
 	var parsed []*File
 	var names []string
+	digests := map[string]string{}
 	var errs []error
 	total := 0
 	for _, f := range files {
@@ -129,6 +130,10 @@ func ReadPath(path string) (*Bundle, []string, error) {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 			continue
 		}
+		if err := digest(digests, raw); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+			continue
+		}
 		parsed, names = append(parsed, p), append(names, name)
 	}
 	if len(errs) > 0 {
@@ -138,6 +143,7 @@ func ReadPath(path string) (*Bundle, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	b.Digests = digests
 	return b, names, nil
 }
 

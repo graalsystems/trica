@@ -9,6 +9,7 @@
 //	trica restore [--config FILE] --file F [--replace]
 //	trica token   [--config FILE] create|list|revoke   (API tokens)
 //	trica enrol   [--config FILE] create|revoke (agent and collector enrolment tokens)
+//	trica desk    check|plan|lock DIR   (service desk definitions)
 //	trica version
 //
 // Logic lives in internal packages; this package only wires flags.
@@ -70,6 +71,8 @@ commands:
   theme    check a UI theme (theme check ARCHIVE.zip|DIR): the checks the server runs
   catalog  check an application catalog (catalog check FILE|DIR): the checks a
            catalog target runs before declaring anything
+  desk     check the service desk definitions (desk check DIR), show who would
+           approve a request (desk plan), write or verify desk.lock (desk lock)
   version  print the version
 
 server, migrate, backup, restore, token and enrol read the database URL from TRICA_DATABASE_URL or the file
@@ -94,6 +97,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return runTheme(args, stdout, stderr)
 	case "catalog":
 		return runCatalog(args, stdout, stderr)
+	case "desk":
+		return runDesk(args, stdout, stderr)
 	case "token":
 		return runToken(ctx, args, stdout, stderr, getenv)
 	case "enrol":

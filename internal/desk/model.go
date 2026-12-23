@@ -23,6 +23,9 @@ type Bundle struct {
 	Providers map[string]Provider
 	Catalogs  map[string][]Item
 	Types     []RequestType
+	// Digests fingerprints what the files say, entry by entry ("types/<key>",
+	// "groups/<name>"...), whatever the order of the keys and the comments.
+	Digests map[string]string
 }
 
 // File is one definitions file. Any section may be absent; the revision is declared by
