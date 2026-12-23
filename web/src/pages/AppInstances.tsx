@@ -7,9 +7,9 @@ import { api } from "../api/endpoints";
 import type { ObjectView } from "../api/types";
 import { Async } from "../components/Async";
 import { ObjectLink } from "../components/ObjectLink";
-import { Card, InstanceHealthPill, Table } from "../components/ui";
+import { Card, ObjectHealthPill, Table } from "../components/ui";
 import { useI18n } from "../i18n";
-import { instanceHealth } from "../inventory/health";
+import { healthOf } from "../inventory/health";
 import { COMPONENTS_LIMIT, useChildren } from "./ObjectOverview";
 
 const LINKS_LIMIT = 1000;
@@ -82,7 +82,7 @@ export function AppInstancesSection({ app }: { app: ObjectView }) {
                       </thead>
                       <tbody>
                         {rs.map(({ instance, component }) => (
-                          <tr key={instance.id} data-health={instanceHealth(instance)}>
+                          <tr key={instance.id} data-health={healthOf(instance)}>
                             <th scope="row" data-label={t("instances.component")}>
                               <ObjectLink id={component.id} display={component.display} />
                             </th>
@@ -90,7 +90,7 @@ export function AppInstancesSection({ app }: { app: ObjectView }) {
                               <ObjectLink id={instance.id} display={instance.display} />
                             </td>
                             <td data-label={t("health.label")}>
-                              <InstanceHealthPill instance={instance} />
+                              <ObjectHealthPill object={instance} />
                             </td>
                             <td data-label={t("instances.version")}>{String(instance.attributes.version ?? "")}</td>
                             <td data-label={t("instances.sync")}>{String(instance.attributes.sync_status ?? "")}</td>
