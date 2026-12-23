@@ -63,6 +63,7 @@ targets:
 | `options.argocd_namespace` | name, default `argocd` | Where the Applications live. |
 | `options.argocd_clusters` | map server or name to environment | The environment of an Application's destination: `{"https://203.0.113.1:6443": dev}`. In-cluster destinations are this cluster. An unmapped one is named after its host and reported as a warning. Never read from Argo CD's cluster Secrets (they hold tokens). |
 | `options.argocd_platform_projects` | list of Argo CD projects | Applications of these projects are all components of the application `platform`. An Application that carries `trica.io/application` is that application instead, and so are its workloads, whatever their `part-of` label. |
+| `options.platform_applications` | map Application name to application | Platform tools that are applications of their own. See [Platform tools as applications](#platform-tools-as-applications). |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
 | `timeout` | duration | Bounds the whole run (default 30 s), and each request. |
 
@@ -112,6 +113,34 @@ forbidden list of Applications is a problem too; a destination no option maps
 is only a warning. Without `argocd`, a workload with only an Argo CD label gets
 no application unless it also has a component label (Application named
 `<application>-<component>-<env>`).
+
+### Platform tools as applications
+
+`argocd_platform_projects` files every Application of those projects under `platform`.
+`platform_applications` takes some of them out:
+
+```yaml
+options:
+  argocd: true
+  argocd_platform_projects: [infra]
+  platform_applications:
+    registry: registry           # Applications registry-build, registry-prod...
+    registry-config: registry    # two Applications, one application
+    storage-driver: storage-driver
+```
+
+A key is the exact name of an Argo CD Application without its environment suffix (no wildcard,
+no prefix match); the value is the application. The component is `trica.io/component`, else what
+the usual rule gives (the name without the application prefix). A workload of a listed tool
+keeps its `component` label as its component, whatever its `part-of` label or namespace says,
+and keeps the same identity when the list of Applications fails or `argocd` is off: the name in
+its `argocd.argoproj.io/instance` label is looked up in the same table (set it on the
+collectors of the other clusters too). Set the component on the workload, not only with
+`trica.io/component` on the Application, which is unknown when Applications are not read.
+`trica.io/application` on an Application wins over the table, but only while it can be read.
+
+Listing a tool changes the identity of its instances (`platform/<component>/...` to
+`<application>/<component>/...`): the old objects become `absent`, new ones appear.
 
 ### Caveats
 

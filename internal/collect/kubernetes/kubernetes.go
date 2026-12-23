@@ -80,6 +80,8 @@ type options struct {
 	ArgocdClusters map[string]string `yaml:"argocd_clusters" doc:"Maps an Argo CD destination (its API server URL, or its registered name) to the environment it is, for instance {\"https://10.0.2.1:6443\": dev}. The cluster Argo CD runs in (kubernetes.default.svc) is this cluster's environment. A destination not listed is an environment named after its server, and a warning."`
 	// ArgocdPlatformProjects lists the Argo CD projects of the platform.
 	ArgocdPlatformProjects []string `yaml:"argocd_platform_projects" doc:"Argo CD projects whose Applications are the platform itself: all are filed under the one application \"platform\" instead of one application each."`
+	// PlatformApplications gives platform tools an application of their own.
+	PlatformApplications map[string]string `yaml:"platform_applications" doc:"Maps the name of an Argo CD Application without its environment suffix (exact, no wildcard) to the application it is, for instance {\"registry\": \"registry\"}: a tool listed here is that application instead of a component of \"platform\". Meant for the Applications of argocd_platform_projects."`
 	// PlatformNamespaces lists the namespaces of the platform's own tools.
 	PlatformNamespaces []string `yaml:"platform_namespaces" doc:"Namespaces holding the platform's own tools, installed outside Argo CD (kube-system, argocd...): a labelled workload there is a component of the application \"platform\", named after its app.kubernetes.io/part-of, instead of an application of its own."`
 }
@@ -103,13 +105,16 @@ func (o options) config(endpoint string) *config {
 		environment: o.Environment, environmentKind: o.EnvironmentKind,
 		argocd: o.Argocd, argocdNamespace: o.ArgocdNamespace,
 		argocdClusters: map[string]string{},
-		names:          namer{platformProjects: map[string]bool{}},
+		names:          namer{platformProjects: map[string]bool{}, platformApps: map[string]string{}},
 		platformNS:     map[string]bool{},
 	}
 	for _, ns := range o.PlatformNamespaces {
 		if ns = strings.TrimSpace(ns); ns != "" {
 			c.platformNS[ns] = true
 		}
+	}
+	for name, app := range o.PlatformApplications {
+		c.names.platformApps[strings.TrimSpace(name)] = slug(app)
 	}
 	for k, v := range o.ArgocdClusters {
 		c.argocdClusters[strings.TrimRight(strings.TrimSpace(k), "/")] = strings.TrimSpace(v)
@@ -185,6 +190,21 @@ func newCollector(t collect.Target, connect connectFunc) (*Collector, error) {
 		if strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
 			return nil, fmt.Errorf("target %s: option argocd_clusters needs a destination and an environment in every entry", t.Source())
 		}
+	}
+	seen := map[string]bool{}
+	for name, app := range o.PlatformApplications {
+		n := strings.TrimSpace(name)
+		switch {
+		case n == "" || slug(app) == "":
+			return nil, fmt.Errorf("target %s: option platform_applications needs an Argo CD Application name and an application in every entry", t.Source())
+		case strings.ContainsAny(n, "*?["):
+			return nil, fmt.Errorf("target %s: option platform_applications takes exact names, not the pattern %q", t.Source(), n)
+		case slug(app) == platformApplication:
+			return nil, fmt.Errorf("target %s: option platform_applications: %q cannot be given the application %q, leave it out instead", t.Source(), n, platformApplication)
+		case seen[n]:
+			return nil, fmt.Errorf("target %s: option platform_applications names %q twice", t.Source(), n)
+		}
+		seen[n] = true
 	}
 	c := &Collector{target: t, opts: o, connect: connect}
 	if connect == nil {
