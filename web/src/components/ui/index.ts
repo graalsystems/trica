@@ -8,7 +8,7 @@ export { Dialog, type DialogProps } from "./Dialog";
 export { EmptyState } from "./EmptyState";
 export { Icon, type IconName } from "./icons";
 export { KindIcon, useKindLabel } from "./KindIcon";
-export { HealthPill, Pill } from "./Pill";
+export { HealthPill, InstanceHealthPill, Pill } from "./Pill";
 export { Stat, Stats } from "./Stat";
 export { Table } from "./Table";
 export { TabPanel, Tabs, useTabParam, type TabDef } from "./Tabs";

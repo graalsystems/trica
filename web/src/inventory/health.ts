@@ -25,6 +25,35 @@ export const HEALTH_TONE: Record<Health, Tone> = {
   absent: "absent",
 };
 
+/**
+ * The health words of a workload, as the deployment tool reports them on a
+ * component_instance (Argo CD). Progressing is a rollout not finished yet, so a
+ * warning. Suspended is a pause somebody or a schedule asked for: neither a
+ * fault nor proof of health, so it stays neutral.
+ */
+export const WORKLOAD_HEALTH = {
+  Healthy: "ok",
+  Progressing: "warning",
+  Suspended: "unknown",
+  Degraded: "critical",
+  Missing: "critical",
+  Unknown: "unknown",
+} as const satisfies Record<string, Health>;
+export type WorkloadWord = keyof typeof WORKLOAD_HEALTH;
+
+export function workloadWord(v: unknown): v is WorkloadWord {
+  return typeof v === "string" && Object.hasOwn(WORKLOAD_HEALTH, v);
+}
+
+/**
+ * The health of a component_instance. The attribute is free text: a workload
+ * word is mapped to a health, anything else reads as healthOf reads it.
+ */
+export function instanceHealth(obj: { status?: string; attributes?: Record<string, unknown> }): Health {
+  const h = obj.attributes?.health;
+  return obj.status !== "absent" && workloadWord(h) ? WORKLOAD_HEALTH[h] : healthOf(obj);
+}
+
 /** A number from an attribute, when it is one. */
 export function num(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
