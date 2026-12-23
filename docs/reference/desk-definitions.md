@@ -1,8 +1,8 @@
 # Desk definitions
 
 > Format `trica-desk`, version 1 ([ADR 0074](../adr/0074-desk-definitions-are-strict-files.md)).
-> So far the format is **parsed only**: no command and no server reads these files yet, and
-> nothing checks that they make sense (see [Not checked yet](#not-checked-yet)).
+> So far no command and no server reads these files; the rules below are those of the
+> validator (`internal/desk`, see [What is refused](#what-is-refused)).
 
 A definitions directory holds `*.yaml` / `*.yml` files (hidden files are ignored), at most
 4 MiB together. Each file starts with `format: trica-desk` and `version: 1`. Exactly one
@@ -48,6 +48,19 @@ integer.
 | `{lt: {amount: 50000}}` | `lt`, `lte`, `gt`, `gte` (integers; cents for an amount) |
 | `{all: [condition, ...]}` | `all`, `any`, over plain conditions only |
 
+### Evaluation
+
+The server and the browser evaluate a condition identically
+([shared vectors](../../internal/desk/testdata/conditions.json)):
+
+- A missing answer makes a test false; `not_in` is the negation of `in`, so it is true then.
+- No conversion: the text `"3"` is not the integer `3`. `lt` to `gte` are false on anything
+  but a whole number no larger than 2^53 - 1.
+- On a multiple choice, `equals` and `in` hold when one of the chosen values does.
+- `present` is false for no answer, an empty text and an empty list; `false` and `0` are answers.
+- `has_tag` reads the tags of the chosen items or options.
+- `amount` is the amount of the request, read from the field named by `amount_from`.
+
 ## Since which release
 
 A key or value of a later release is refused with `not supported by this version`, even when
@@ -60,8 +73,33 @@ empty. Releases are the planned ones.
 | 0.4.0 | `types[].restricted`, `types[].restricted_to`, `types[].sla`, `types[].fields[].source`, `types[].fields[].filter`, `types[].fields[].options[].days`, `types[].fields[].filter.hosting`, `types[].tasks[].after_days_of`, `types[].routing.from_object_owner`, `types[].sla.respond_hours`, `types[].sla.resolve_days`, `types[].fields[].kind: object` |
 | later | `types[].tasks[].send: after_approval` |
 
-## Not checked yet
+## What is refused
 
-The parser accepts definitions that make no sense: a group or catalog that does not exist, a
-duplicate type or field key, a missing required key, a condition on an unknown field, an
-approval nobody can give. These are the validator's rules, not written yet.
+All problems are reported together.
+
+| Where | Refused |
+|---|---|
+| everywhere | a name of a group, provider, catalog, item, type, field, option, tag or task that is not lower case letters, digits, `-` and `_` (at most 64), or is declared twice; a label without `en` |
+| groups | declaring `everyone`; no member; a member that is not an e-mail or is listed twice |
+| providers | no `adapter`; `glpi` without `url`; a URL that is not http(s); a `link_template` without `{ref}`; a `ref_pattern` that does not compile |
+| catalogs | an empty catalog; a price out of range or without a three-letter `currency`; a currency without a price |
+| types | no type at all; no `kind`, `title` or `filing.by`; an unknown group (`everyone` is allowed in `filing` only); an incident without `routing.group`, or whose group holds fewer than two people |
+| fields | no `kind`; a choice without exactly one of `catalog` and `options`; `max_length` outside text fields; an amount field without `currency`; a field named `amount` that `amount_from` does not read |
+| `amount_from` | an unknown or optional field; a field that is neither an amount nor a choice in a catalog; an item without a price; prices in several currencies |
+| approvals | no `stage` (from 1) or `group`; a group named twice; a group and its fallbacks holding fewer than two people; a group with machine sources; `on_timeout` without `due_days` |
+| tasks | no `kind` or `group`; a provider or `send` on an internal task; an unknown provider or no `send` on an external one; `send: on_filing` on a type with approvals |
+| conditions | an unknown field; a value the field can never have; a tag no choice carries; `has_tag` on a field that is not a choice; `lt` to `gte` on an optional field or one that is not a number or an amount |
+
+### Proofs on the approval lines
+
+For every type with approvals, every answer that changes which lines apply is tried (at
+most 4096 combinations):
+
+- every request finds at least one line;
+- no amount is left out: once the lines that read `amount` cover an amount, they cover every
+  higher one, whatever other line always applies;
+- every line applies to something;
+- every line finds a decider, for every pair of requester and filer the type accepts. The
+  requester and the filer never decide, a person decides one line of a ticket at most,
+  stages run in order, and the `fallback` groups serve in order, only when nobody before
+  them may decide. Somebody in no group (a future colleague) is one of the requesters.

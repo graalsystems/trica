@@ -45,6 +45,8 @@ jobs:
               - '.golangci.yml'
               # The API contract snapshot the Go tests compare with the served document.
               - 'web/openapi.json'
+              # The condition vectors the Go and the browser evaluators share.
+              - 'internal/desk/testdata/**'
             chart:
               - 'charts/**'
               - 'scripts/release-version-check.sh'
@@ -60,6 +62,7 @@ jobs:
             web:
               - 'web/**'
               - 'internal/web/**'
+              - 'internal/desk/testdata/**'
               - 'Dockerfile'
               - '.dockerignore'
               - 'Makefile'
