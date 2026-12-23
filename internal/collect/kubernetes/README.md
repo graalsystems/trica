@@ -65,6 +65,9 @@ targets:
 | `options.argocd_platform_projects` | list of Argo CD projects | Applications of these projects are all components of the application `platform`. An Application that carries `trica.io/application` is that application instead, and so are its workloads, whatever their `part-of` label. |
 | `options.platform_applications` | map Application name to application | Platform tools that are applications of their own. See [Platform tools as applications](#platform-tools-as-applications). |
 | `options.namespace_applications` | map namespace to application | Tools nothing labels. See [Namespaces as applications](#namespaces-as-applications). |
+| `options.links_argocd` | application | The application Argo CD is: the instance of every Application gets an evidence link to it. See [Evidence links](#evidence-links). Off by default. |
+| `options.links_argocd_resources` | map `Kind.group` to application | Who serves a kind of resource Argo CD deploys. See [Evidence links](#evidence-links). Empty by default. |
+| `options.links_registries` | map registry host to application | Who serves a registry: the instances running its images get an evidence link to it. See [Evidence links](#evidence-links). Empty by default. |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
 | `timeout` | duration | Bounds the whole run (default 30 s), and each request. |
 
@@ -168,6 +171,47 @@ read or not: it would otherwise change identity with a failed list. Jobs are nev
 
 A workload filed this way gets a new instance; if it later gains a label that files it
 elsewhere, the old object becomes `absent`.
+
+### Evidence links
+
+These options turn what is already read into `relies_on` relations from a component instance to
+an application. They are evidence and move no impact (ADR 0075): declare `depends_on` or `calls`
+to make a link count. All are off by default and add no request. The two Argo CD ones need
+`argocd`.
+
+```yaml
+options:
+  argocd: true
+  links_argocd: argo-cd
+  links_argocd_resources:
+    Certificate.cert-manager.io: certificates
+    InfisicalSecret.secrets.infisical.com: vault
+  links_registries:
+    registry.example.test: registry
+```
+
+| Option | Finds | `evidence` | `reasons` |
+|---|---|---|---|
+| `links_argocd` | every Application's instance | `argocd_application` | `Argo CD Application <name>` |
+| `links_argocd_resources` | each mapped kind in `status.resources` | `argocd_resource` | `<Kind.group> in Argo CD Application <name>` |
+| `links_registries` | each mapped registry host among the images of a workload's instance | `registry` | `image from <host>` |
+
+- A key of `links_argocd_resources` is the exact `Kind.group`, the kind alone for the core group
+  (`Secret`).
+- A key of `links_registries` is the exact host of the image references, with the port they
+  carry, case ignored; `docker.io` for a reference that names none. Only the images of the pod
+  template's containers are read, not those of init containers. The subject is the instance
+  running the workload: a workload of no application, and a job, have no link.
+- A pair gets one relation: the union of what was found, sorted, without counters, `level` the
+  strongest (`high` here). Every relation is `deduced`.
+- The subject is the Application's instance. But an Application filed under the platform that
+  deploys into a namespace where other applications have instances (what provisions a tenant)
+  speaks of those instances, all of them; a resource is placed by its own namespace, a
+  cluster-scoped one by the Application's destination. It stays the Application's own instance
+  when the namespace holds no other application, or is one of `platform_namespaces`. Only the
+  instances this collector sees count: those of its cluster's workloads and of the Applications.
+- A link of an instance to its own application is dropped. The target application is created
+  when nothing else reports it, so check the spelling.
 
 ### Caveats
 

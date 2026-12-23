@@ -92,8 +92,8 @@ trica token revoke --id 7                                   # marks revoked_at, 
   authenticate anyone: it reads the database URL (`TRICA_DATABASE_URL` or `database.url_file`),
   and whoever holds that URL, or can `kubectl exec` into the pod, can already read and change
   every table, tokens included. Protect that access (cluster RBAC, the Secret holding the URL) as
-  you would the database itself. The audit log does not record these commands; the token row
-  records its owner and creation time.
+  you would the database itself. The audit log does not record the `token` and `enrol` commands; the
+  token row records its owner and creation time. `trica source retire` is recorded (actor `cli`).
 - **The owner is a name you give.** `--owner` is a subject (stored as `user:<owner>`, the same
   form an OIDC user has), `--roles` its roles. The roles must exist in the policy the server
   loads (`auth.policy_file` and `auth.group_roles`, the same code path): an unknown role is
