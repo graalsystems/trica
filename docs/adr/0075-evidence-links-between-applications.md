@@ -48,6 +48,7 @@ find, per pair (rule 5).
 |---|---|---|
 | `links_argocd` | the Argo CD Applications, already listed | `argocd_application` |
 | `links_argocd_resources` | the group, kind and namespace in their `status.resources` | `argocd_resource` |
+| `links_ingress` | the Ingresses, and with `endpoints_nginx` the VirtualServers | `ingress` |
 
 Whose evidence it is. The subject is the instance made from the Application. One exception: an
 Application filed under `platform` that deploys into a namespace where other applications have
@@ -55,6 +56,12 @@ instances (the secrets and policies of a tenant) speaks of those instances, not 
 With several applications in the namespace, each gets the link: nothing says which one consumes
 the resource, and evidence that is never promoted costs a review line, not a wrong impact. With
 none, or in a namespace of `platform_namespaces`, the Application's own instance keeps it.
+
+Ingress (`links_ingress`, level `high`: the controller serves the host at run time). The subject is
+each instance an endpoint exposes. `endpoints_nginx` adds VirtualServers as a source of endpoints:
+host and upstream services only, an absent CRD is not a failure, and the chart grants the list only
+with `collect.kubernetes.rbac.nginx`. TransportServers are left out (their endpoint would not be
+`https://`, and a wrong strong identity is re-keyed later) and so are VirtualServerRoutes.
 
 ## Consequences
 

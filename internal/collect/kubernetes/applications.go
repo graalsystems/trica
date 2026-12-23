@@ -260,10 +260,11 @@ func imageTag(img string) string {
 	return ""
 }
 
-// endpoints makes an endpoint of every host an ingress serves through a
-// service that sends traffic to the pods of an instance, and says that the
-// instance is exposed by it.
-func (x *builder) endpoints(ns string, rules []map[string]any) {
+// endpoints makes an endpoint of every host an ingress or a VirtualServer
+// (by names it) serves through a service that sends traffic to the pods of an
+// instance, and says that the instance is exposed by it, and so relies on the
+// ingress controller (options.links_ingress).
+func (x *builder) endpoints(ns string, rules []map[string]any, by string) {
 	for _, r := range rules {
 		host, _ := r["host"].(string)
 		svc, _ := r["service"].(string)
@@ -281,6 +282,9 @@ func (x *builder) endpoints(ns string, rules []map[string]any) {
 			if link := inst + "|" + ref; !x.links[link] {
 				x.links[link] = true
 				x.b.Relate("exposed_by", inst, ref)
+			}
+			if x.cfg.linksIngress != "" {
+				x.rely(inst, x.cfg.linksIngress, evidenceIngress, "high", by)
 			}
 		}
 	}

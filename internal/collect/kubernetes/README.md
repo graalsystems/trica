@@ -66,11 +66,37 @@ targets:
 | `options.platform_applications` | map Application name to application | Platform tools that are applications of their own. See [Platform tools as applications](#platform-tools-as-applications). |
 | `options.links_argocd` | application | The application Argo CD is: the instance of every Application gets an evidence link to it. See [Evidence links](#evidence-links). Off by default. |
 | `options.links_argocd_resources` | map `Kind.group` to application | Who serves a kind of resource Argo CD deploys. See [Evidence links](#evidence-links). Empty by default. |
+| `options.endpoints_nginx` | `false` | Also make endpoints from nginx VirtualServers. See [NGINX VirtualServers and ingress links](#nginx-virtualservers-and-ingress-links). |
+| `options.links_ingress` | application | The application the ingress controller is. See [NGINX VirtualServers and ingress links](#nginx-virtualservers-and-ingress-links). Off by default. |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
 | `timeout` | duration | Bounds the whole run (default 30 s), and each request. |
 
 Exec-based and auth-provider credentials of a kubeconfig work as client-go
 supports them; prefer a static ServiceAccount token for a collector.
+
+### NGINX VirtualServers and ingress links
+
+With `endpoints_nginx`, the VirtualServers (`k8s.nginx.org/v1`) are listed too: the host of one
+whose upstream services send traffic to the pods of an instance is an endpoint `https://<host>`
+that exposes it, as an Ingress host is. A cluster without the CRD has none (one log line, not a
+failure); a refused list makes the run partial.
+
+With `links_ingress` (the application the ingress controller is), every instance exposed by an
+endpoint read from an Ingress or a VirtualServer gets a `relies_on` link to it: evidence
+`ingress`, level `high`, one reason per `Ingress <ns>/<name>` or `VirtualServer <ns>/<name>`. It
+moves no impact. A cluster with several ingress controllers gets the one application named.
+
+```yaml
+options:
+  endpoints_nginx: true
+  links_ingress: ingress-nginx
+```
+
+Read of a VirtualServer: `spec.host` and the service of each of `spec.upstreams`, nothing else
+(no snippet, TLS secret name or policy). Not read: TransportServers (no recorded shape, and an
+`https://` endpoint would be wrong for a TCP one) and VirtualServerRoutes, so a VirtualServer whose
+upstreams all live in routes gives no endpoint. The chart grants the list only with
+`collect.kubernetes.rbac.nginx`.
 
 ## What is collected
 
@@ -279,6 +305,15 @@ metadata: {name: trica-collector-argocd, namespace: argocd}
 rules:
   - apiGroups: [argoproj.io]
     resources: [applications]
+    verbs: [get, list, watch]
+```
+
+With `endpoints_nginx`, add this rule to the cluster role (the chart does it with
+`collect.kubernetes.rbac.nginx`):
+
+```yaml
+  - apiGroups: [k8s.nginx.org]
+    resources: [virtualservers]
     verbs: [get, list, watch]
 ```
 

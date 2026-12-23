@@ -43,6 +43,10 @@ type snapshot struct {
 	vmis         []unstructured.Unstructured
 	// apps are the Argo CD Applications, read when the argocd option is on.
 	apps []unstructured.Unstructured
+	// virtualServers are read when endpoints_nginx is on;
+	// noVirtualServers says the cluster does not have the resource.
+	virtualServers   []unstructured.Unstructured
+	noVirtualServers bool
 
 	problems problems
 	// warnings are what the run noticed and that does not make it partial:
@@ -146,6 +150,18 @@ func gather(ctx context.Context, cl *clients, finishedPods bool, cfg *config) (*
 			})
 		return err
 	})
+
+	if cfg.endpointsNginx {
+		// Optional, as KubeVirt is: a cluster without the CRD has none.
+		step("virtualservers.k8s.nginx.org", true, func() (err error) {
+			s.virtualServers, err = listAll(ctx, cl.dyn.Resource(virtualServerResource).Namespace(metav1.NamespaceAll).List,
+				func(l *unstructured.UnstructuredList) ([]unstructured.Unstructured, string) {
+					return l.Items, l.GetContinue()
+				})
+			s.noVirtualServers = err != nil && notInstalled(err)
+			return err
+		})
+	}
 
 	if cfg.argocd {
 		// Not optional: the operator asked for it, so an Argo CD that is not

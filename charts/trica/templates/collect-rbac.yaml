@@ -23,6 +23,12 @@ rules:
   - apiGroups: [kubevirt.io]
     resources: [virtualmachineinstances]
     verbs: [get, list, watch]
+  {{- if .Values.collect.kubernetes.rbac.nginx }}
+  # The collector's option endpoints_nginx: the hosts the ingress serves.
+  - apiGroups: [k8s.nginx.org]
+    resources: [virtualservers]
+    verbs: [get, list, watch]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

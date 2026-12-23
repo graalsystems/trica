@@ -18,6 +18,7 @@ const (
 	// controls the whole set).
 	evidenceArgoApplication = "argocd_application"
 	evidenceArgoResource    = "argocd_resource"
+	evidenceIngress         = "ingress"
 )
 
 // levels orders the values of the level attribute.

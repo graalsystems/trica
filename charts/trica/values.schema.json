@@ -298,6 +298,9 @@
                 "argocdNamespace": {
                   "type": "string",
                   "minLength": 1
+                },
+                "nginx": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false

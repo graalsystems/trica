@@ -23,7 +23,9 @@ class: what provisions a tenant) is **synthesised** too, in the same shape.
 `status.resources` of `orion-app-dev` and `orion-ci` in `build-1.31/applications.yaml` were
 added on 2026-10-28 in the shape recorded from a tenant Application on Argo CD v3.3.18 (group,
 kind, name, namespace, status, version; no per-resource health in that version), names anonymised.
-`k3s-1.31/` and `kubeadm-1.29/` below are still synthesised.
+`dev-1.31/virtualservers.yaml` is **synthesised** (nginx VirtualServers, `k8s.nginx.org/v1`, in the
+shape of the CRD's documentation), served by the dynamic fake. `k3s-1.31/` and `kubeadm-1.29/` below
+are still synthesised.
 
 **These fixtures are synthesised from the Kubernetes and KubeVirt API
 documentation and from the shape of objects the author knows. None of them was
@@ -58,7 +60,7 @@ effective-request computation). The other pods have none.
 
 `version.json` is the body of `GET /version`; the other files are lists of
 objects as `kubectl get -o yaml` would print them (one document per object).
-KubeVirt objects (`kubevirt.io`) are served by the dynamic fake and are not
+KubeVirt and nginx objects (`kubevirt.io`, `k8s.nginx.org`) are served by the dynamic fake and are not
 validated against a schema, since the fake has none: what the collector reads
 of them is the subject of `units_test.go`.
 

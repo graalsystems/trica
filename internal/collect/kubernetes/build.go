@@ -98,6 +98,7 @@ func buildBatch(b *sdk.Batch, cfg *config, snap *snapshot) {
 	x.workloadObjects()
 	x.pods()
 	x.servicesAndIngresses()
+	x.virtualServers()
 	x.virtualMachines()
 	x.argoInstances()
 	x.argoLinks()
@@ -372,7 +373,7 @@ func (x *builder) servicesAndIngresses() {
 				x.b.Relate("exposed_by", svcRef, ref)
 			}
 		}
-		x.endpoints(ing.Namespace, rules)
+		x.endpoints(ing.Namespace, rules, "Ingress "+ing.Namespace+"/"+ing.Name)
 	}
 }
 

@@ -143,6 +143,9 @@ collect:
       # where Argo CD keeps the credentials of its clusters.
       argocd: false
       argocdNamespace: argocd
+      # Also read the VirtualServers of the NGINX Ingress Controller (the
+      # collector's option endpoints_nginx). Turn it on with that option.
+      nginx: false
 
 # Live topology overlay (docs/reference/configuration.md#live-topology-overlay,
 # ADR 0041): link throughput and state read by the server from a
