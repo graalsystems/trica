@@ -417,6 +417,45 @@ func TestPlatformProjectsOption(t *testing.T) {
 	}
 }
 
+// TestAnnotatedPlatformApplication: an Application of a platform project that
+// carries trica.io/application is that application, and so are its workloads:
+// neither the platform project nor a part-of label files them elsewhere.
+func TestAnnotatedPlatformApplication(t *testing.T) {
+	x := &builder{
+		cfg:   &config{environment: "dev", platformNS: map[string]bool{"tools": true}},
+		nsEnv: map[string]string{},
+	}
+	n := namer{platformProjects: map[string]bool{"infra": true}}
+	for _, a := range []argoApp{
+		{name: "registry-dev", project: "infra", annotated: "Registry"},
+		// annotated "platform": nothing changes, it is still the platform.
+		{name: "dns-dev", project: "infra", annotated: platformApplication},
+	} {
+		if x.argo == nil {
+			x.argo = map[string]argoEntry{}
+		}
+		x.argo[a.name] = argoEntry{app: &a, pl: n.place(&a, "dev")}
+	}
+	for _, tc := range []struct {
+		name, ns  string
+		labels    map[string]string
+		app, comp string
+	}{
+		{"no label", "registry", map[string]string{labelArgoInstance: "registry-dev"}, "registry", "registry"},
+		{"component label", "registry", map[string]string{labelArgoInstance: "registry-dev", labelComponent: "core"}, "registry", "core"},
+		{"part-of", "registry", map[string]string{labelArgoInstance: "registry-dev", labelPartOf: "other"}, "registry", "registry"},
+		{"part-of in a platform namespace", "tools", map[string]string{labelArgoInstance: "registry-dev", labelPartOf: "other"}, "registry", "registry"},
+		{"annotated platform", "dns", map[string]string{labelArgoInstance: "dns-dev", labelComponent: "server"}, platformApplication, "dns"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, comp, ok := x.placeWorkload(workloadInfo{kind: "deployment", name: "w", namespace: tc.ns, labels: tc.labels})
+			if !ok || app != tc.app || comp != tc.comp {
+				t.Errorf("got %q/%q (%v), want %q/%q", app, comp, ok, tc.app, tc.comp)
+			}
+		})
+	}
+}
+
 // TestEndpoints: a host of an ingress that serves a service whose pods are an
 // instance is an endpoint of it.
 func TestEndpoints(t *testing.T) {

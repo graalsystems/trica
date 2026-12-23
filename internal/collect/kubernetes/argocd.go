@@ -173,6 +173,9 @@ func parseApplication(u *unstructured.Unstructured) (*argoApp, error) {
 type argoPlacement struct {
 	app, component, environment, namespace string
 	platform                               bool
+	// own is set when an Application of a platform project has an application
+	// of its own: its workloads follow it, whatever their part-of label says.
+	own bool
 }
 
 // namer turns Argo CD Applications and workload labels into application,
@@ -182,14 +185,15 @@ type namer struct {
 }
 
 // application names the trica application an Argo CD Application belongs to,
-// in order: the trica.io/application annotation or label; the platform
-// projects (all one application); the app.kubernetes.io/part-of label; the
+// and says whether it is filed under the platform, in order: the
+// trica.io/application annotation or label; the platform projects (all one application); the app.kubernetes.io/part-of label; the
 // tenant-<x> project; any other project but "default"; the Application's own
 // name without its environment suffix.
 func (n namer) application(a *argoApp, env string) (app string, platform bool) {
 	switch {
 	case slug(a.annotated) != "":
-		return slug(a.annotated), n.platformProjects[a.project]
+		app = slug(a.annotated)
+		return app, app == platformApplication && n.platformProjects[a.project]
 	case n.platformProjects[a.project]:
 		return platformApplication, true
 	case slug(a.partOf) != "":
@@ -220,7 +224,8 @@ func (n namer) place(a *argoApp, env string) argoPlacement {
 	if comp == "" {
 		comp = componentName(stripEnvSuffix(a.name, env), app)
 	}
-	return argoPlacement{app: app, component: comp, environment: env, namespace: a.namespace, platform: platform}
+	return argoPlacement{app: app, component: comp, environment: env, namespace: a.namespace,
+		platform: platform, own: !platform && n.platformProjects[a.project]}
 }
 
 // componentName is name without the application's prefix; the application's

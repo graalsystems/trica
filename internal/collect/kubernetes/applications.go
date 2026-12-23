@@ -107,18 +107,22 @@ func (x *builder) instance(app, comp, env, ns string) *sdk.Object {
 
 // placeWorkload says which application and component a workload belongs to,
 // in order:
-//  1. the workload is owned by an Argo CD Application of a platform project:
-//     application platform, component the Application's;
-//  2. it carries app.kubernetes.io/part-of in a platform namespace: application
+//  1. the workload is owned by an Argo CD Application of a platform project
+//     that is filed under the platform: application platform, component the
+//     Application's;
+//  2. it is owned by an Application of a platform project that has an
+//     application of its own (trica.io/application): that application, and the
+//     component label if there is one, else the Application's;
+//  3. it carries app.kubernetes.io/part-of in a platform namespace: application
 //     platform, the part-of value as component;
-//  3. it carries app.kubernetes.io/part-of elsewhere: that application, and the
+//  4. it carries app.kubernetes.io/part-of elsewhere: that application, and the
 //     component label (or the name label, or its own name) as component;
-//  4. it is owned by a known Argo CD Application: that one's application,
+//  5. it is owned by a known Argo CD Application: that one's application,
 //     and the component label if there is one, else the Application's;
-//  5. it carries the Argo CD label and a component label but Argo CD is not
+//  6. it carries the Argo CD label and a component label but Argo CD is not
 //     read here: the Application is named <application>-<component>-<env> by
 //     convention, so the application is what is left of it;
-//  6. otherwise no application: a workload nobody labelled is no noise.
+//  7. otherwise no application: a workload nobody labelled is no noise.
 func (x *builder) placeWorkload(w workloadInfo) (app, comp string, ok bool) {
 	if w.kind == "job" {
 		return "", "", false
@@ -129,6 +133,11 @@ func (x *builder) placeWorkload(w workloadInfo) (app, comp string, ok bool) {
 	switch {
 	case owned && owner.pl.platform:
 		return platformApplication, owner.pl.component, true
+	case owned && owner.pl.own:
+		if comp = compLabel; comp == "" {
+			comp = owner.pl.component
+		}
+		return owner.pl.app, comp, true
 	case slug(l[labelPartOf]) != "" && x.cfg.platformNS[w.namespace]:
 		return platformApplication, slug(l[labelPartOf]), true
 	case slug(l[labelPartOf]) != "":

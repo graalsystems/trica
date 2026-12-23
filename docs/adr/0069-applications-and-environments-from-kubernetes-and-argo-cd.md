@@ -98,3 +98,11 @@ replica counts, per-resource health (Argo CD 3 keeps it in the resource tree, se
 only). The cluster's identity is its name, so a collector added there later completes the same
 objects.
 
+## Amendment (2026-12-23): an annotated Application of a platform project
+
+`trica.io/application` comes first in the order of decision 3, yet the workloads of an
+Application of a platform project that carried it were still filed under `platform`. They now
+follow it, as the component of their `component` label (else the Application's), whatever their
+`part-of` label or namespace says. An annotation whose value is `platform` changes nothing. This
+needs the Application to be read: when the list of Applications fails, those workloads are placed
+by their labels alone, as before.
