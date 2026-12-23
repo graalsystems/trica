@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -64,15 +65,18 @@ type Label struct {
 
 // Attribute describes one attribute of a type.
 type Attribute struct {
-	Name        string           `yaml:"-" json:"name"`
-	Kind        Kind             `yaml:"kind" json:"kind"`
-	Label       Label            `yaml:"label" json:"label"`
-	Description string           `yaml:"description" json:"description"`
-	Unit        string           `yaml:"unit,omitempty" json:"unit,omitempty"`
-	Values      []string         `yaml:"values,omitempty" json:"values,omitempty"`
-	Identity    IdentityStrength `yaml:"identity,omitempty" json:"identity,omitempty"`
-	Search      bool             `yaml:"search,omitempty" json:"search,omitempty"`
-	Required    bool             `yaml:"required,omitempty" json:"required,omitempty"`
+	Name        string `yaml:"-" json:"name"`
+	Kind        Kind   `yaml:"kind" json:"kind"`
+	Label       Label  `yaml:"label" json:"label"`
+	Description string `yaml:"description" json:"description"`
+	Unit        string `yaml:"unit,omitempty" json:"unit,omitempty"`
+	// Values are the allowed values of an enum, or of each entry of a list
+	// (empty: a free list). A list with Values is a set: stored sorted, without
+	// duplicates.
+	Values   []string         `yaml:"values,omitempty" json:"values,omitempty"`
+	Identity IdentityStrength `yaml:"identity,omitempty" json:"identity,omitempty"`
+	Search   bool             `yaml:"search,omitempty" json:"search,omitempty"`
+	Required bool             `yaml:"required,omitempty" json:"required,omitempty"`
 	// Series marks a measurement (a power draw, a temperature): a number whose
 	// history is drawn as a curve (GET /objects/{id}/series) rather than listed.
 	Series bool `yaml:"series,omitempty" json:"series,omitempty"`
@@ -112,6 +116,10 @@ type RelationType struct {
 	Impact string `yaml:"impact,omitempty" json:"impact,omitempty"`
 	Custom bool   `yaml:"-" json:"custom"`
 }
+
+// ReliesOn is the built-in relation that records evidence that one thing uses
+// another. It has no impact mode (ADR 0075).
+const ReliesOn = "relies_on"
 
 // Impact propagation modes of a relation.
 const (
@@ -553,20 +561,32 @@ func Normalize(a *Attribute, v any) (any, error) {
 		}
 		return nil, fmt.Errorf("%s: %q is not one of %v", a.Name, s, a.Values)
 	case List:
+		var out []string
 		switch l := v.(type) {
 		case []string:
-			out := append([]string(nil), l...)
-			sort.Strings(out)
-			return out, nil
+			out = append([]string(nil), l...)
 		case []any:
-			out := make([]string, 0, len(l))
+			out = make([]string, 0, len(l))
 			for _, x := range l {
 				out = append(out, fmt.Sprint(x))
 			}
-			sort.Strings(out)
-			return out, nil
+		default:
+			return nil, fmt.Errorf("%s: %T is not a list", a.Name, v)
 		}
-		return nil, fmt.Errorf("%s: %T is not a list", a.Name, v)
+		if len(a.Values) > 0 {
+			for i, x := range out {
+				x = strings.ToLower(x)
+				if !slices.Contains(a.Values, x) {
+					return nil, fmt.Errorf("%s: %q is not one of %v", a.Name, x, a.Values)
+				}
+				out[i] = x
+			}
+		}
+		sort.Strings(out)
+		if len(a.Values) > 0 {
+			out = slices.Compact(out)
+		}
+		return out, nil
 	case JSON:
 		return v, nil
 	}

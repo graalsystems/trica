@@ -80,6 +80,14 @@ type options struct {
 	ArgocdClusters map[string]string `yaml:"argocd_clusters" doc:"Maps an Argo CD destination (its API server URL, or its registered name) to the environment it is, for instance {\"https://10.0.2.1:6443\": dev}. The cluster Argo CD runs in (kubernetes.default.svc) is this cluster's environment. A destination not listed is an environment named after its server, and a warning."`
 	// ArgocdPlatformProjects lists the Argo CD projects of the platform.
 	ArgocdPlatformProjects []string `yaml:"argocd_platform_projects" doc:"Argo CD projects whose Applications are the platform itself: all are filed under the one application \"platform\" instead of one application each."`
+	// PlatformApplications gives platform tools an application of their own.
+	PlatformApplications map[string]string `yaml:"platform_applications" doc:"Maps the name of an Argo CD Application without its environment suffix (exact, no wildcard) to the application it is, for instance {\"registry\": \"registry\"}: a tool listed here is that application instead of a component of \"platform\". Meant for the Applications of argocd_platform_projects."`
+	// LinksArgocd is the application Argo CD itself is (ADR 0075).
+	LinksArgocd string `yaml:"links_argocd" doc:"Application that Argo CD is: the instance of every Argo CD Application gets a relies_on link to it (evidence argocd_application, no impact). Empty: no such link. Needs argocd."`
+	// LinksArgocdResources maps a kind Argo CD deploys to who serves it.
+	LinksArgocdResources map[string]string `yaml:"links_argocd_resources" doc:"Maps a kind of resource (Kind.group, the kind alone for the core group, exact) to the application that serves it, for instance {\"Certificate.cert-manager.io\": \"certificates\"}: the instance whose Argo CD Application deploys one gets a relies_on link to that application (evidence argocd_resource, no impact). Needs argocd."`
+	// LinksRegistries maps a registry host to who serves it (ADR 0075).
+	LinksRegistries map[string]string `yaml:"links_registries" doc:"Maps the host of an image registry (exact, with its port if the references carry one; docker.io for an image that names none) to the application that serves it, for instance {\"registry.example.test\": \"registry\"}: the instance of a workload running such an image gets a relies_on link to that application (evidence registry, no impact)."`
 	// PlatformNamespaces lists the namespaces of the platform's own tools.
 	PlatformNamespaces []string `yaml:"platform_namespaces" doc:"Namespaces holding the platform's own tools, installed outside Argo CD (kube-system, argocd...): a labelled workload there is a component of the application \"platform\", named after its app.kubernetes.io/part-of, instead of an application of its own."`
 }
@@ -95,6 +103,10 @@ type config struct {
 	argocdClusters map[string]string
 	names          namer
 	platformNS     map[string]bool // options.platform_namespaces
+	// The applications the evidence links point to (ADR 0075).
+	linksArgocd          string
+	linksArgocdResources map[string]string // keyed by Kind.group
+	linksRegistries      map[string]string // keyed by lower-case host
 }
 
 func (o options) config(endpoint string) *config {
@@ -103,13 +115,24 @@ func (o options) config(endpoint string) *config {
 		environment: o.Environment, environmentKind: o.EnvironmentKind,
 		argocd: o.Argocd, argocdNamespace: o.ArgocdNamespace,
 		argocdClusters: map[string]string{},
-		names:          namer{platformProjects: map[string]bool{}},
+		names:          namer{platformProjects: map[string]bool{}, platformApps: map[string]string{}},
 		platformNS:     map[string]bool{},
+		linksArgocd:    slug(o.LinksArgocd), linksArgocdResources: map[string]string{},
+		linksRegistries: map[string]string{},
+	}
+	for host, app := range o.LinksRegistries {
+		c.linksRegistries[registryKey(host)] = slug(app)
+	}
+	for kind, app := range o.LinksArgocdResources {
+		c.linksArgocdResources[strings.TrimSpace(kind)] = slug(app)
 	}
 	for _, ns := range o.PlatformNamespaces {
 		if ns = strings.TrimSpace(ns); ns != "" {
 			c.platformNS[ns] = true
 		}
+	}
+	for name, app := range o.PlatformApplications {
+		c.names.platformApps[strings.TrimSpace(name)] = slug(app)
 	}
 	for k, v := range o.ArgocdClusters {
 		c.argocdClusters[strings.TrimRight(strings.TrimSpace(k), "/")] = strings.TrimSpace(v)
@@ -185,6 +208,50 @@ func newCollector(t collect.Target, connect connectFunc) (*Collector, error) {
 		if strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
 			return nil, fmt.Errorf("target %s: option argocd_clusters needs a destination and an environment in every entry", t.Source())
 		}
+	}
+	seen := map[string]bool{}
+	for name, app := range o.PlatformApplications {
+		n := strings.TrimSpace(name)
+		switch {
+		case n == "" || slug(app) == "":
+			return nil, fmt.Errorf("target %s: option platform_applications needs an Argo CD Application name and an application in every entry", t.Source())
+		case strings.ContainsAny(n, "*?["):
+			return nil, fmt.Errorf("target %s: option platform_applications takes exact names, not the pattern %q", t.Source(), n)
+		case slug(app) == platformApplication:
+			return nil, fmt.Errorf("target %s: option platform_applications: %q cannot be given the application %q, leave it out instead", t.Source(), n, platformApplication)
+		case seen[n]:
+			return nil, fmt.Errorf("target %s: option platform_applications names %q twice", t.Source(), n)
+		}
+		seen[n] = true
+	}
+	if o.LinksArgocd != "" && slug(o.LinksArgocd) == "" {
+		return nil, fmt.Errorf("target %s: option links_argocd %q is not an application name", t.Source(), o.LinksArgocd)
+	}
+	kinds := map[string]bool{}
+	for kind, app := range o.LinksArgocdResources {
+		k := strings.TrimSpace(kind)
+		switch {
+		case k == "" || slug(app) == "":
+			return nil, fmt.Errorf("target %s: option links_argocd_resources needs a kind and an application in every entry", t.Source())
+		case strings.ContainsAny(k, "*?[/"):
+			return nil, fmt.Errorf("target %s: option links_argocd_resources takes exact Kind.group names, not %q", t.Source(), k)
+		case kinds[k]:
+			return nil, fmt.Errorf("target %s: option links_argocd_resources names %q twice", t.Source(), k)
+		}
+		kinds[k] = true
+	}
+	hosts := map[string]bool{}
+	for host, app := range o.LinksRegistries {
+		h := registryKey(host)
+		switch {
+		case h == "" || slug(app) == "":
+			return nil, fmt.Errorf("target %s: option links_registries needs a registry host and an application in every entry", t.Source())
+		case strings.ContainsAny(h, "*?[/"):
+			return nil, fmt.Errorf("target %s: option links_registries takes exact hosts, not %q", t.Source(), h)
+		case hosts[h]:
+			return nil, fmt.Errorf("target %s: option links_registries names %q twice", t.Source(), h)
+		}
+		hosts[h] = true
 	}
 	c := &Collector{target: t, opts: o, connect: connect}
 	if connect == nil {

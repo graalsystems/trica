@@ -1,0 +1,68 @@
+# ADR-0075: Evidence links between applications
+
+- **Status**: accepted (2026-12)
+- **Concerns**: `internal/schema` (`builtin.yaml`, list values), `internal/graph`, MCP `network_path`
+- **Amends**: [ADR 0011](0011-impact.md)
+
+## Context
+
+Nothing says that one application uses another unless a person declares it (`depends_on`,
+`calls`, ADR 0071). The platform shows a lot of it: what a deployment tool deploys, the registry
+an image comes from, the storage a volume sits on. Recording it as `depends_on` or `calls` would
+move impact with nobody having decided it, because the impact mode belongs to the relation type:
+neither a confidence nor an attribute can stop such a row from propagating. There is also one
+current row per (type, from, to): a deduced claim on the key a person declared would replace
+theirs.
+
+## Decision
+
+1. **A relation type of its own, `relies_on`, with no impact mode.** From an application, a
+   component, a component instance or a workload, to an application, a component, a component
+   instance or an endpoint. Its description says: evidence, no impact. It never shares a key
+   with `depends_on` or `calls`, so both rows stand side by side.
+2. **Promotion is a declaration.** A link counts in impact only once a person declares
+   `depends_on` (takes down) or `calls` (degrades). There is no proposal queue and no new
+   discrepancy kind.
+3. **Attributes.** `evidence` is a list whose values the schema controls:
+   `argocd_application`, `argocd_resource`, `registry`, `storage`, `ingress`,
+   `network_policy`, `fqdn_policy`. All are declared at once. `reasons` is a free list, without
+   counters. `level` is `high`, `medium` or `low`.
+4. **List values are checked.** An attribute of kind `list` may give `values`: each entry must be
+   one of them (compared and stored in lower case), and the list is stored as a sorted set. A
+   list without `values` is unchanged. This also applies to custom list attributes that give
+   `values`, which were ignored until now.
+5. **Merge rule.** A batch holds one relation per (type, from, to), the last one winning, so a
+   producer merges what it found for a pair before emitting it: the union of the evidence, the
+   union of the reasons, the strongest level. It sorts `reasons` and drops their duplicates, so
+   that an unchanged link is not rewritten.
+6. **`network_path` does not follow `relies_on`** unless `relation_types` names it: links to a
+   shared tool would put any two instances two hops apart. Every other relation is still
+   followed by default.
+
+## What the `kubernetes` collector deduces
+
+Each source is an option of the target, off by default. One assembler merges what all of them
+find, per pair (rule 5).
+
+| Option | Read | Evidence |
+|---|---|---|
+| `links_argocd` | the Argo CD Applications, already listed | `argocd_application` |
+| `links_argocd_resources` | the group, kind and namespace in their `status.resources` | `argocd_resource` |
+| `links_registries` | the image references the workloads already report | `registry` |
+
+Whose evidence it is. For an image, the instance running the workload; a workload of no application has
+no link. For Argo CD, the subject is the instance made from the Application. One exception: an
+Application filed under `platform` that deploys into a namespace where other applications have
+instances (the secrets and policies of a tenant) speaks of those instances, not of the platform.
+With several applications in the namespace, each gets the link: nothing says which one consumes
+the resource, and evidence that is never promoted costs a review line, not a wrong impact. With
+none, or in a namespace of `platform_namespaces`, the Application's own instance keeps it.
+
+## Consequences
+
+- Attributes are not merged across sources: the winning claim holds the whole row (priority
+  rule, then confidence, then recency), so a pair seen by two sources shows one source's
+  evidence. The others stay in `rel_claims`. Changing this is an engine change.
+- A batch holding `relies_on` needs a server that knows the type: upgrade the server before the
+  collectors.
+- No migration: built-in types live in the registry.
