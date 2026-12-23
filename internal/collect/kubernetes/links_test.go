@@ -8,6 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+
 	"github.com/graalsystems/trica/pkg/sdk"
 )
 
@@ -237,6 +243,93 @@ func TestResourceKey(t *testing.T) {
 	} {
 		if got := resourceKey(tc.group, tc.kind); got != tc.want {
 			t.Errorf("resourceKey(%q, %q) = %q, want %q", tc.group, tc.kind, got, tc.want)
+		}
+	}
+}
+
+// TestRegistryLinks: an instance relies on whoever serves the registry of the
+// images it runs.
+func TestRegistryLinks(t *testing.T) {
+	registries := map[string]any{"cluster": "dev", "links_registries": map[string]string{"Registry.Example.Test": "registry"}}
+	b := collectOne(t, FakeKubernetesVersion(Dev131), withOptions(t, registries))
+	got := links(t, b)
+	keys := instanceKeys(b)
+	if len(keys) == 0 || !slices.Equal(linkedTo(got, "registry"), keys) {
+		t.Errorf("%v rely on the registry, want every instance %v", linkedTo(got, "registry"), keys)
+	}
+	for _, k := range keys {
+		wantLink(t, got, k, "registry", []string{"registry"}, "image from registry.example.test")
+	}
+	if o := object(t, b, "app/registry"); o.Identity["name"] != "registry" {
+		t.Errorf("the target application: %+v", o)
+	}
+
+	// The recorded build cluster: images that name no registry are Docker
+	// Hub's, and an application does not rely on itself.
+	_, b = collectBuild(t, map[string]any{"links_registries": map[string]string{"docker.io": "hub"}})
+	wantLink(t, links(t, b), "platform/harbor/build/harbor", "hub", []string{"registry"}, "image from docker.io")
+	_, b = collectBuild(t, map[string]any{
+		"platform_applications": map[string]string{"harbor": "harbor"},
+		"links_registries":      map[string]string{"docker.io": "harbor", "quay.io": "quay"},
+	})
+	got = links(t, b)
+	if len(linkedTo(got, "quay")) == 0 {
+		t.Fatal("no link to compare with")
+	}
+	for _, k := range linkedTo(got, "harbor") {
+		if strings.HasPrefix(k, "harbor/") {
+			t.Errorf("%s relies on its own application", k)
+		}
+	}
+
+	// No option, no link.
+	b = collectOne(t, FakeKubernetesVersion(Dev131), withOptions(t, map[string]any{"cluster": "dev"}))
+	if len(links(t, b)) != 0 || len(instanceKeys(b)) == 0 {
+		t.Errorf("%d links with no option set", len(links(t, b)))
+	}
+}
+
+// TestRegistryLinksSubjects: images of two hosts of one application are one
+// link with both reasons; a workload of no application, and a job, have none.
+func TestRegistryLinksSubjects(t *testing.T) {
+	deployment := func(name string, labels map[string]string, images ...string) *appsv1.Deployment {
+		d := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "shop", UID: types.UID("uid-" + name), Labels: labels}}
+		for _, img := range images {
+			d.Spec.Template.Spec.Containers = append(d.Spec.Template.Spec.Containers, corev1.Container{Name: "c", Image: img})
+		}
+		return d
+	}
+	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "once", Namespace: "shop", UID: "uid-once", Labels: map[string]string{labelPartOf: "till"}},
+		Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "c", Image: "a.example.test/once:1"}}}}}}
+	f := FakeKubernetes(job,
+		deployment("front", map[string]string{labelPartOf: "shop", labelComponent: "front"},
+			"b.example.test/front:1", "a.example.test/sidecar:1", "a.example.test/agent:1"),
+		deployment("stray", nil, "a.example.test/stray:1"))
+	b := collectOne(t, f, withOptions(t, map[string]any{"cluster": "lab-cluster",
+		"links_registries": map[string]string{"a.example.test": "registry", "b.example.test": "registry"}}))
+	got := links(t, b)
+	wantLink(t, got, "shop/front/lab-cluster/shop", "registry", []string{"registry"},
+		"image from a.example.test", "image from b.example.test")
+	if len(got) != 1 {
+		t.Errorf("%d links, want the one of the filed workload", len(got))
+	}
+}
+
+func TestImageRegistry(t *testing.T) {
+	for ref, want := range map[string]string{
+		"nginx":                            "docker.io",
+		"nginx:1.27":                       "docker.io",
+		"library/nginx":                    "docker.io",
+		"docker.io/nginx":                  "docker.io",
+		"registry.example.test/team/app:2": "registry.example.test",
+		"Registry.Example.Test/team/app":   "registry.example.test",
+		"registry.example.test:5000/app@sha256:abc": "registry.example.test:5000",
+		"localhost/app":          "localhost",
+		"localhost:5000/app:dev": "localhost:5000",
+		"team/app@sha256:abc":    "docker.io",
+	} {
+		if got := imageRegistry(ref); got != want {
+			t.Errorf("imageRegistry(%q) = %q, want %q", ref, got, want)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ID, page, provenanceSwA1, timelineSwA1 } from "../test/fixtures";
+import type { RelationView, SchemaDoc } from "../api/types";
+import { ID, page, provenanceSwA1, relationsSwA1, schema, timelineSwA1 } from "../test/fixtures";
 import { defaultRoutes, mockApi, problem, renderApp } from "../test/support";
 
 const at = `/objects/${ID.swA1}`;
@@ -15,6 +16,44 @@ async function attributeRow(name: RegExp): Promise<HTMLElement> {
 function cellTime(row: HTMLElement, column: string): string | null | undefined {
   return row.querySelector(`td[data-label="${column}"] time`)?.getAttribute("datetime");
 }
+
+const attribute = (name: string, en: string, kind: string, values?: string[]) => ({ name, label: { en, fr: en }, kind, values, description: "", required: false, search: false, custom: false });
+
+const schemaWithEvidence: SchemaDoc = {
+  ...schema,
+  relations: [
+    ...schema.relations,
+    {
+      name: "relies_on",
+      label: { en: "relies on", fr: "s'appuie sur" },
+      inverse: { en: "is relied on by", fr: "sert d'appui à" },
+      description: "",
+      from: ["device"],
+      to: ["application"],
+      attributes: [attribute("evidence", "Evidence", "list", ["argocd_resource", "registry"]), attribute("reasons", "Reasons", "list"), attribute("level", "Level", "enum", ["high", "low"])],
+      custom: false,
+    },
+  ],
+};
+
+const reliesOn = (id: number, display: string, attributes: Record<string, unknown>): RelationView => ({
+  id,
+  type: "relies_on",
+  from_id: ID.swA1,
+  to_id: `0a000000-0000-4000-8000-0000000d000${id % 10}`,
+  source: "kubernetes:build",
+  confidence: "deduced",
+  valid_from: "2026-03-01T08:00:00Z",
+  direction: "out",
+  other: { id: `0a000000-0000-4000-8000-0000000d000${id % 10}`, type: "application", display },
+  attributes,
+});
+
+const relationsWithEvidence = page<RelationView>([
+  ...relationsSwA1.items,
+  reliesOn(11, "billing", { since_build: 131, level: "high", reasons: ["Argo CD deploys it, with its values", "pulls images from the registry"], evidence: ["argocd_resource", "registry"], _hash: "x", note: "" }),
+  reliesOn(12, "ledger", {}),
+]);
 
 describe("object page header", () => {
   it("shows the object, its type and where it sits", async () => {
@@ -127,6 +166,32 @@ describe("object page relations", () => {
     expect(incoming).toHaveAttribute("data-direction", "in");
     expect(within(incoming).getByRole("link", { name: "srv-01" })).toHaveAttribute("href", `/objects/${ID.srv01}`);
     expect(within(incoming).getByText("lldp:core")).toBeInTheDocument();
+  });
+
+  it("shows the attributes of a relation under their schema labels, in the schema's order", async () => {
+    mockApi({ ...defaultRoutes(), "GET /schema": schemaWithEvidence, [`GET /objects/${ID.swA1}/relations`]: relationsWithEvidence });
+    renderApp({ at });
+    const group = (await screen.findByRole("heading", { level: 3, name: "relies on" })).parentElement as HTMLElement;
+    expect(within(group).getByRole("columnheader", { name: "Details" })).toBeInTheDocument();
+    const [billing, ledger] = [/billing/, /ledger/].map((name) => within(group).getByRole("row", { name }).querySelector('td[data-label="Details"]') as HTMLElement);
+    const lines = [...billing!.querySelectorAll(".relation-details > li")].map((li) => li.querySelector(".muted")?.textContent);
+    // Schema order, then what the schema does not describe; empty and internal values are left out.
+    expect(lines).toEqual(["Evidence: ", "Reasons: ", "Level: ", "since_build: "]);
+    expect(billing).toHaveTextContent("Evidence: argocd_resource, registry");
+    expect(billing).toHaveTextContent("Level: high");
+    // Sentences are listed one by one: they may hold commas.
+    expect([...billing!.querySelectorAll("li li")].map((li) => li.textContent)).toEqual(["Argo CD deploys it, with its values", "pulls images from the registry"]);
+    expect(billing).not.toHaveTextContent("_hash");
+    // A relation of the same group that says nothing has an empty cell.
+    expect(ledger!.querySelector(".relation-details")).toBeNull();
+    expect(ledger!.textContent).toBe("—None");
+  });
+
+  it("keeps five columns for a group whose relations have no attribute", async () => {
+    mockApi({ ...defaultRoutes(), "GET /schema": schemaWithEvidence, [`GET /objects/${ID.swA1}/relations`]: relationsWithEvidence });
+    renderApp({ at });
+    const group = (await screen.findByRole("heading", { level: 3, name: "mounted in" })).parentElement as HTMLElement;
+    expect(within(group).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Object", "Type", "Source", "Confidence", "Since"]);
   });
 
   it("says when there is no relation", async () => {

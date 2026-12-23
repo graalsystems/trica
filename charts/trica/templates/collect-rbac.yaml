@@ -1,101 +1,13 @@
 {{- if and .Values.collect.enabled .Values.collect.kubernetes.rbac.enabled }}
-# Read-only: what the in-cluster kubernetes collector lists, nothing else. No
-# Secrets, no ConfigMaps, no write verb (collectors never write).
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: {{ include "trica.fullname" . }}-collector
-  labels:
-    {{- include "trica.labels" . | nindent 4 }}
-rules:
-  - apiGroups: [""]
-    resources: [nodes, namespaces, pods, services]
-    verbs: [get, list, watch]
-  - apiGroups: [apps]
-    resources: [deployments, statefulsets, daemonsets, replicasets]
-    verbs: [get, list, watch]
-  - apiGroups: [batch]
-    resources: [jobs, cronjobs]
-    verbs: [get, list, watch]
-  - apiGroups: [networking.k8s.io]
-    resources: [ingresses]
-    verbs: [get, list, watch]
-  - apiGroups: [kubevirt.io]
-    resources: [virtualmachineinstances]
-    verbs: [get, list, watch]
-  {{- if .Values.collect.kubernetes.rbac.storage }}
-  # The collector's option links_storage: which storage an application sits on.
-  - apiGroups: [""]
-    resources: [persistentvolumeclaims]
-    verbs: [get, list, watch]
-  - apiGroups: [storage.k8s.io]
-    resources: [storageclasses]
-    verbs: [get, list, watch]
-  {{- end }}
-  {{- if .Values.collect.kubernetes.rbac.nginx }}
-  # The collector's option endpoints_nginx: the hosts the ingress serves.
-  - apiGroups: [k8s.nginx.org]
-    resources: [virtualservers]
-    verbs: [get, list, watch]
-  {{- end }}
-  {{- if .Values.collect.kubernetes.rbac.networkPolicies }}
-  # The collector's option links_network_policies: what the egress rules allow.
-  - apiGroups: [networking.k8s.io]
-    resources: [networkpolicies]
-    verbs: [get, list, watch]
-  {{- end }}
-  {{- if .Values.collect.kubernetes.rbac.cilium }}
-  # The collector's option links_cilium: the FQDNs and CIDRs egress may reach.
-  - apiGroups: [cilium.io]
-    resources: [ciliumnetworkpolicies]
-    verbs: [get, list, watch]
-  {{- end }}
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: {{ include "trica.fullname" . }}-collector
-  labels:
-    {{- include "trica.labels" . | nindent 4 }}
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: {{ include "trica.fullname" . }}-collector
-subjects:
-  - kind: ServiceAccount
-    name: {{ include "trica.serviceAccountName" . }}
-    namespace: {{ .Release.Namespace }}
-{{- if .Values.collect.kubernetes.rbac.argocd }}
----
-# Argo CD Applications (the collector's option argocd), in the namespace Argo CD
-# keeps them in and nowhere else. Applications only: not the cluster Secrets
-# where Argo CD keeps the credentials of its clusters, not its repositories.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: {{ include "trica.fullname" . }}-collector-argocd
-  namespace: {{ .Values.collect.kubernetes.rbac.argocdNamespace }}
-  labels:
-    {{- include "trica.labels" . | nindent 4 }}
-rules:
-  - apiGroups: [argoproj.io]
-    resources: [applications]
-    verbs: [get, list, watch]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: {{ include "trica.fullname" . }}-collector-argocd
-  namespace: {{ .Values.collect.kubernetes.rbac.argocdNamespace }}
-  labels:
-    {{- include "trica.labels" . | nindent 4 }}
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: {{ include "trica.fullname" . }}-collector-argocd
-subjects:
-  - kind: ServiceAccount
-    name: {{ include "trica.serviceAccountName" . }}
-    namespace: {{ .Release.Namespace }}
-{{- end }}
+{{- include "trica.collectorRBAC" (dict
+      "name" (printf "%s-collector" (include "trica.fullname" .))
+      "serviceAccount" (include "trica.serviceAccountName" .)
+      "namespace" .Release.Namespace
+      "labels" (include "trica.labels" .)
+      "argocd" .Values.collect.kubernetes.rbac.argocd
+      "argocdNamespace" .Values.collect.kubernetes.rbac.argocdNamespace
+      "storage" .Values.collect.kubernetes.rbac.storage
+      "nginx" .Values.collect.kubernetes.rbac.nginx
+      "networkPolicies" .Values.collect.kubernetes.rbac.networkPolicies
+      "cilium" .Values.collect.kubernetes.rbac.cilium) }}
 {{- end }}

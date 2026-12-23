@@ -62,10 +62,14 @@ targets:
 | `options.argocd` | bool, default `false` | Also lists `applications.argoproj.io` in `argocd_namespace` (read-only). Set it on the collector of the cluster that runs Argo CD. |
 | `options.argocd_namespace` | name, default `argocd` | Where the Applications live. |
 | `options.argocd_clusters` | map server or name to environment | The environment of an Application's destination: `{"https://203.0.113.1:6443": dev}`. In-cluster destinations are this cluster. An unmapped one is named after its host and reported as a warning. Never read from Argo CD's cluster Secrets (they hold tokens). |
+| `options.argocd_project_prefix` | text, default `tenant-` | A project `<prefix><x>` deploys the application `<x>`. Empty: no prefix, every project but `default` is read as `<x>` with its suffix removed. |
+| `options.argocd_project_suffixes` | list, default `-ci` | The first listed suffix the project name ends with is removed, once (`tenant-<x>-ci` deploys `<x>`). `[]` removes nothing. |
 | `options.argocd_platform_projects` | list of Argo CD projects | Applications of these projects are all components of the application `platform`. An Application that carries `trica.io/application` is that application instead, and so are its workloads, whatever their `part-of` label. |
 | `options.platform_applications` | map Application name to application | Platform tools that are applications of their own. See [Platform tools as applications](#platform-tools-as-applications). |
+| `options.namespace_applications` | map namespace to application | Tools nothing labels. See [Namespaces as applications](#namespaces-as-applications). |
 | `options.links_argocd` | application | The application Argo CD is: the instance of every Application gets an evidence link to it. See [Evidence links](#evidence-links). Off by default. |
 | `options.links_argocd_resources` | map `Kind.group` to application | Who serves a kind of resource Argo CD deploys. See [Evidence links](#evidence-links). Empty by default. |
+| `options.links_registries` | map registry host to application | Who serves a registry: the instances running its images get an evidence link to it. See [Evidence links](#evidence-links). Empty by default. |
 | `options.links_storage` | map StorageClass or provisioner to application | Who serves the storage of a volume claim. See [Storage links](#storage-links). Empty by default. |
 | `options.links_network_policies` | `false` | Links from the egress rules of NetworkPolicies. See [NetworkPolicy links](#networkpolicy-links). |
 | `options.links_max_per_subject` | `20` | Most applications the egress rules may link one subject to. |
@@ -201,7 +205,7 @@ options:
 | KubeVirt `VirtualMachineInstance` | `vm` | identity `uuid` (firmware UUID, else the instance UID) and `name`; `namespace`, `vcpus` (cores x sockets x threads, when the instance declares a cpu block), `memory_bytes` (guest memory, else the pod's memory request or limit), `power_state` (Running -> running, Paused condition -> paused, Succeeded/Failed -> stopped, otherwise unknown), `os_name` (guest agent). Relation `hosts` node -> vm. |
 | VMI `status.interfaces` | `interface` in the `vm` | `name`, `kind: virtual`, `mac`; each address (loopback and link-local are dropped) is an `ip_address` `assigned_to` the interface. |
 
-| `app.kubernetes.io/part-of`, `name`, `component`, `version` of a workload | `application`, `component` (in it), `component_instance` (in the component) | Instance key `application/component/environment/namespace`; `runs_on` the workload; `deployed_in` the environment; `version` from the label, else the image tag. No label, no application. In a namespace of `platform_namespaces`, the application is `platform` and the component the `part-of` value. |
+| `app.kubernetes.io/part-of`, `name`, `component`, `version` of a workload | `application`, `component` (in it), `component_instance` (in the component) | Instance key `application/component/environment/namespace`; `runs_on` the workload; `deployed_in` the environment; `version` from the label, else the image tag. No label, no application, unless `namespace_applications` lists the namespace. In a namespace of `platform_namespaces`, the application is `platform` and the component the `part-of` value. |
 | Ingress host serving a service of an instance | `endpoint` | `url` `https://<host>`, `exposed_by` the instance. |
 | Argo CD `Application` (with `argocd`) | `component_instance` | Same key rule, in the environment of the destination cluster; `health`, `sync_status`, `version` (`targetRevision@sha7`, only if no label gave one); `repository` of the application (credentials stripped). See below. |
 | Its `status.resources` (Deployments, StatefulSets, DaemonSets, CronJobs), for a destination that is not this cluster | `k8s_cluster` (named after the environment, `api_endpoint` the destination), `namespace`, `workload` (`kind`) | `runs_on` instance -> workload; `deployed_in` cluster -> environment. No pods, nodes or replica counts: an Application does not carry them. A collector running on that cluster later meets these objects by name. |
@@ -218,7 +222,8 @@ object a full-scope run no longer sees; its CronJob (or standalone Job) keeps it
 
 Application name, in order: `trica.io/application` (annotation or label of the
 Application); a platform project (`platform`); `app.kubernetes.io/part-of`; the
-project `tenant-<x>` (`-ci` dropped); any other named project but `default`; the
+project naming convention, `tenant-<x>` by default with `-ci` dropped
+(`argocd_project_prefix`, `argocd_project_suffixes`); any other named project but `default`; the
 Application's name without its environment suffix. Component: `trica.io/component`, else the name without the
 application prefix and the suffix. The same instance seen by workload labels
 (here or from another cluster's collector) and by Argo CD has the same key, so
@@ -258,12 +263,38 @@ collectors of the other clusters too). Set the component on the workload, not on
 Listing a tool changes the identity of its instances (`platform/<component>/...` to
 `<application>/<component>/...`): the old objects become `absent`, new ones appear.
 
+### Namespaces as applications
+
+Some tools carry no label and are deployed by no Argo CD Application (a certificate manager or
+an ingress controller installed by hand, the DNS server of the cluster...), so they belong to no
+application. `namespace_applications` names what the workloads of a namespace are:
+
+```yaml
+options:
+  namespace_applications:
+    cert-manager: cert-manager                 # one component per workload
+    ingress: ingress-controller/controller     # everything is this one component
+```
+
+A key is the exact name of a namespace (no wildcard); the value is `application` or
+`application/component`. Without a component in the entry, it is the workload's
+`app.kubernetes.io/name` label (else its name) without the application prefix.
+
+This is the last rule: a workload filed by any other one (a `part-of` label, an Argo CD
+Application, `platform_applications`...) is not affected, so listing a namespace that also holds
+a tenant's workloads does not change their identity. A workload with an
+`argocd.argoproj.io/instance` label is never filed by its namespace, whether its Application is
+read or not: it would otherwise change identity with a failed list. Jobs are never instances.
+
+A workload filed this way gets a new instance; if it later gains a label that files it
+elsewhere, the old object becomes `absent`.
+
 ### Evidence links
 
-Two options turn what an Argo CD Application already says into `relies_on` relations from a
-component instance to an application. They are evidence and move no impact (ADR 0075): declare
-`depends_on` or `calls` to make a link count. Both need `argocd`, are off by default, and read
-nothing more than the list of Applications.
+These options turn what is already read into `relies_on` relations from a component instance to
+an application. They are evidence and move no impact (ADR 0075): declare `depends_on` or `calls`
+to make a link count. All are off by default and add no request. The two Argo CD ones need
+`argocd`.
 
 ```yaml
 options:
@@ -272,15 +303,22 @@ options:
   links_argocd_resources:
     Certificate.cert-manager.io: certificates
     InfisicalSecret.secrets.infisical.com: vault
+  links_registries:
+    registry.example.test: registry
 ```
 
 | Option | Finds | `evidence` | `reasons` |
 |---|---|---|---|
 | `links_argocd` | every Application's instance | `argocd_application` | `Argo CD Application <name>` |
 | `links_argocd_resources` | each mapped kind in `status.resources` | `argocd_resource` | `<Kind.group> in Argo CD Application <name>` |
+| `links_registries` | each mapped registry host among the images of a workload's instance | `registry` | `image from <host>` |
 
 - A key of `links_argocd_resources` is the exact `Kind.group`, the kind alone for the core group
   (`Secret`).
+- A key of `links_registries` is the exact host of the image references, with the port they
+  carry, case ignored; `docker.io` for a reference that names none. Only the images of the pod
+  template's containers are read, not those of init containers. The subject is the instance
+  running the workload: a workload of no application, and a job, have no link.
 - A pair gets one relation: the union of what was found, sorted, without counters, `level` the
   strongest (`high` here). Every relation is `deduced`.
 - The subject is the Application's instance. But an Application filed under the platform that

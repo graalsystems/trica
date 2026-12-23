@@ -26,5 +26,8 @@ export function useWord(): (vocabulary: Vocabulary, value: string) => string {
   };
 }
 
+/** The status of a health row, as the server states it for an instance: silence outranks the last run. */
+export const healthStatus = (h: { ok: boolean; stale?: boolean }) => (h.stale ? "stale" : h.ok ? "ok" : "failing");
+
 /** The TQL that finds what a source reports, quoted since a name may hold any character. */
 export const sourceQuery = (source: string) => `source:"${source.replace(/["\\]/g, "\\$&")}"`;
