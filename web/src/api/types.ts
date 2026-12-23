@@ -31,6 +31,12 @@ export type PlacementRecord = S["PlacementRecord"];
 export type RemovedItem = S["RemovedItem"];
 export type LiveTopology = S["LiveTopology"];
 export type TopologyMap = S["TopologyMap"];
+// The application map (ADR 0077). The server always sends the lists and the
+// counts; the document marks them nullable because Go slices and maps are.
+export type AppNode = Omit<S["App"], "instances"> & { instances: Record<string, number> };
+export type AppMember = S["Member"];
+export type AppLink = Omit<S["Link"], "kinds" | "evidence"> & { kinds: Record<string, number>; evidence: Record<string, number> };
+export type ApplicationMap = { applications: AppNode[]; links: AppLink[]; notes: S["Notes"] };
 export type MapNode = S["MapNode"];
 export type MapEdge = S["MapEdge"];
 export type MapPlace = S["MapPlace"];

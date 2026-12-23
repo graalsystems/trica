@@ -28,6 +28,11 @@ const TopologyShell = lazy(() =>
   import("./topology/TopologyShell").then((m) => ({ default: m.TopologyShell })),
 );
 
+// The Applications page is its own chunk too.
+const ApplicationsPage = lazy(() =>
+  import("./applications/ApplicationsPage").then((m) => ({ default: m.ApplicationsPage })),
+);
+
 function Lazy({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
@@ -84,7 +89,7 @@ function AfterSignIn() {
   return <Navigate to={to} replace />;
 }
 
-/** Every page has its own address: /objects?type=, /objects/:id, /search?q=, /discrepancies, /proposals/:id, /topology, /health, /collectors, /collectors/:kind/:name. */
+/** Every page has its own address: /objects?type=, /objects/:id, /applications, /search?q=, /discrepancies, /proposals/:id, /topology, /health, /collectors, /collectors/:kind/:name. */
 export function App() {
   return (
     <AuthGate>
@@ -94,6 +99,14 @@ export function App() {
           <Route path="search" element={<SearchPage />} />
           <Route path="objects" element={<ObjectsPage />} />
           <Route path="objects/:id" element={<ObjectPage />} />
+          <Route
+            path="applications"
+            element={
+              <Lazy>
+                <ApplicationsPage />
+              </Lazy>
+            }
+          />
           <Route path="discrepancies" element={<DiscrepanciesPage />} />
           <Route path="proposals" element={<ProposalsPage />} />
           <Route path="proposals/:id" element={<ProposalPage />} />

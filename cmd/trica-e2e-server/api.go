@@ -413,6 +413,8 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.rackContents(w, strings.TrimSuffix(strings.TrimPrefix(path, "/racks/"), "/contents"))
 	case strings.HasPrefix(path, "/racks/") && strings.HasSuffix(path, "/removed"):
 		a.rackRemoved(w, strings.TrimSuffix(strings.TrimPrefix(path, "/racks/"), "/removed"))
+	case path == "/applications/map":
+		a.applicationMap(w, r)
 	case path == "/discrepancies":
 		writeJSON(w, http.StatusOK, page([]obj{{
 			"id": 5, "kind": "value_mismatch", "fingerprint": "fp-5", "object_id": oid(idSwA1), "key": "os_version",
