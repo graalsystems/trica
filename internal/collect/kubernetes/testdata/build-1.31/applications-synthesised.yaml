@@ -52,6 +52,25 @@ spec:
     path: deploy/staging
     targetRevision: HEAD
 status:
+  resources:
+    - group: secrets.infisical.com
+      kind: InfisicalSecret
+      name: nova-app
+      namespace: nova-staging
+      status: Synced
+      version: v1
+    - group: secrets.infisical.com
+      kind: InfisicalSecret
+      name: nova-registry
+      namespace: nova-staging
+      status: Synced
+      version: v1
+    - group: cert-manager.io
+      kind: Certificate
+      name: nova-worker
+      namespace: nova-staging
+      status: Synced
+      version: v1
   health:
     status: Progressing
   sync:

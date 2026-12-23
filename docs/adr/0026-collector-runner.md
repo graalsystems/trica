@@ -64,3 +64,49 @@ and is off by default; the service account token is mounted only when it is on.
 - The targets file is read at start; changing it needs a restart.
 - Collection pauses for up to the retry period when the collecting replica dies.
 - An interval shorter than a run is not an error, it shows as skips; the operator lengthens it.
+
+## Amendment (2026-12-23): the chart runs the remote collector
+
+The chart renders `trica collector` as a Deployment of its own (`remoteCollector`), and can
+install it without a server (`server.enabled: false`). One chart, not a second one: the release
+packages one, and the collector and the server it speaks to then carry one version.
+
+- **One replica, recreated.** The state directory holds one identity and one spool per target; two
+  processes would share them. The claim is ReadWriteOnce, hence `Recreate`.
+- **Its own ServiceAccount and labels**, so that the credentials of the equipment and the
+  cluster-reading role belong to a pod that serves no request, and so that the server's Service
+  and NetworkPolicy do not select it. The role is the same template as the in-server one.
+- **Enrolment is unchanged**: one single-use token per target, as a file of a Secret.
+- **`trica enrol ca`** prints the CA certificate, because the server image has no shell.
+
+## Amendment (2026-12-23): a silent target is stale, wherever it runs
+
+The server knew the interval of the targets of its own targets file only, so an instance reported
+by a remote collector was never stale: a collector that stopped, or a link that was cut, left its
+last "ok" on the board.
+
+- **The collector declares, the server decides.** The health record carries two optional fields,
+  `interval` and `timeout` (`sdk.Health`), which the runner sets on every record in both modes,
+  and the engine keeps them in `source_health` (migration 00010). The targets file stays on the
+  collector's host, and the protocol does not change: an older server ignores the fields, an older
+  collector sends none.
+- **Stale after three intervals plus a timeout**, the rule the server's own targets already had,
+  with a **floor of 15 minutes** for what is declared over the transport: batches cross a network,
+  wait in a spool while a link is down and are dated by another machine's clock. A target of the
+  server's targets file keeps following the file, without the floor.
+- **No declaration, no staleness.** The host agent and collectors built with the SDK that do not
+  set the interval are unchanged: nothing says how often they should run.
+- **Silence outranks the last result**, as before: a source that failed and then stopped
+  reporting is `stale`.
+- **The age is exposed by the server** (`trica_source_last_attempt_age_seconds` and
+  `trica_source_stale_after_seconds`, by source), because the metrics of a collector behind a cut
+  link are the ones that cannot be counted on. The alert rule belongs to whoever operates the
+  monitoring.
+
+Staleness is a statement about the collection, not about the objects: it changes no object, and
+the absence sweep does not read it. The server never removes a health record by itself, since it
+cannot tell a retired source from a cut link. An operator does, with `trica source retire`: the
+command refuses a source heard within its threshold (a day for one that declares none) or still in
+the server's targets file, removes the health record alone, never a claim or an object, and writes
+one entry in the audit chain in the same transaction. There is no API route: like the other
+administration commands it takes database access.

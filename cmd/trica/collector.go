@@ -88,12 +88,19 @@ func loadCollectorConfig(path string) (*collectorConfig, error) {
 }
 
 // runCollector runs `trica collector --config FILE` until ctx ends.
-func runCollector(ctx context.Context, args []string, stderr io.Writer, getenv func(string) string) error {
+func runCollector(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+	if len(args) > 0 && args[0] == "check" {
+		return runCollectorCheck(args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("collector", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", getenv("TRICA_COLLECTOR_CONFIG"), "collector configuration file (YAML)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	// A mistyped subcommand must not start a collector.
+	if fs.NArg() > 0 {
+		return fmt.Errorf("collector: unexpected argument %q", fs.Arg(0))
 	}
 	cfg, err := loadCollectorConfig(*cfgPath)
 	if err != nil {
