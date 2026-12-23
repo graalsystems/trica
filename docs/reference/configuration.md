@@ -8,6 +8,7 @@ variables override it. `TRICA_CONFIG` names the file when `--config` is not give
 | `database.url_file` | `TRICA_DATABASE_URL` (the URL itself, takes precedence) | none, required | File holding the PostgreSQL URL, typically a mounted Secret. The URL is never logged. |
 | `http.addr` | `TRICA_HTTP_ADDR` | `:8080` | Listen address. |
 | `http.shutdown_timeout` | | `20s` | Grace period for in-flight requests on SIGTERM. |
+| `http.trusted_proxies` | | `[]` | CIDR ranges of the reverse proxies in front of the server. Only a request coming from one of them has its `X-Forwarded-For` believed, for the rate limiter and the audit log ([client address](security.md#client-address-behind-a-proxy)). A value that is not a CIDR range stops the start. |
 | `log_level` | `TRICA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stderr. |
 | `migrate_on_start` | | `true` | Apply pending migrations before serving, under an advisory lock (ADR 0014). |
 | `sweep_interval` | | `1m` | How often unseen objects are marked absent. |
@@ -31,7 +32,7 @@ secret does not exist (the UI is a public PKCE client).
 | `auth.oidc.groups_claim` | | `groups` | Claim listing the user's groups. |
 | `auth.policy_file` | | built-in `viewer` / `operator` / `admin` | RBAC policy file (roles and group mappings, unknown keys rejected). |
 | `auth.group_roles` | | `{}` | Group to roles, merged over the policy. A role that does not exist stops the start. |
-| `auth.rate_limit.rate` / `burst` | | `20` / `60` | Requests per second and burst, per principal (per peer address before authentication), shared by the API and the MCP server; over it, a 429. |
+| `auth.rate_limit.rate` / `burst` | | `20` / `60` | Requests per second and burst, per principal (per client address before authentication, see `http.trusted_proxies`), shared by the API and the MCP server; over it, a 429. |
 | `audit.rate_limited_every` | | `1m` | A 429 is recorded in the audit log once per caller and period; the next entry counts the others in `details.suppressed` ([ADR 0034](../adr/0034-refusals-audit-and-head-anchor.md)). |
 | `audit.anchor_interval` | | `5m` | How often each replica logs the head of the audit chain (`audit chain head`, `head_id`, `head_hash`) and publishes `trica_audit_head_id`. An entry anchored at the previous read that is gone or changed is logged as an error and counted in `trica_audit_head_regressions_total`. |
 

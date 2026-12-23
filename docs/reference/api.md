@@ -168,7 +168,7 @@ size of the whole result for the caller, not of the page. Lists that are post-fi
   `/whohad`, `/changes`, discrepancies filtered per object), but cannot list.
 - A free-text search could match a custom searchable attribute whose name is sensitive (the
   query is refused only when it names the attribute).
-- The server rate-limits per principal (`auth.rate_limit`, a 429 over it) but has no CORS and no
+- The server rate-limits per principal (`auth.rate_limit`; over it, a 429 problem with `Retry-After`) but has no CORS and no
   TLS (a reverse proxy or an ingress terminates it).
 - A batch result may carry warnings with status 200: the engine downgrades a value that does not
   fit its kind, or an unknown relation type, to a warning instead of refusing the batch.

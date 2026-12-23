@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
-	"net"
 	"net/http"
 	"regexp"
 	"sync"
@@ -59,7 +58,7 @@ type Options struct {
 	// them.
 	RefusalsOnly bool
 	// RateLimitedEvery is how often a 429 is recorded per caller (the principal, else the
-	// peer address): the first of each period is, the next ones are counted in the
+	// client address, auth.ClientAddr): the first of each period is, the next ones are counted in the
 	// "suppressed" detail of the following entry that is. Every entry is a serialised,
 	// chained write: a flood of refused requests must not become a flood of writes. One
 	// minute when zero.
@@ -160,8 +159,8 @@ func (m *middleware) record(r *http.Request, status int, id string, slot *auth.S
 		actor = slot.Principal.Subject
 	}
 	details := map[string]any{"method": r.Method, "status": status}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
+	host := auth.ClientAddr(r)
+	if host != "" {
 		details["remote"] = host
 	}
 	if status == http.StatusTooManyRequests {
@@ -188,7 +187,7 @@ func (m *middleware) record(r *http.Request, status int, id string, slot *auth.S
 	// The client going away must not lose the record of what it did.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
-	_, err = m.l.Append(ctx, Entry{
+	_, err := m.l.Append(ctx, Entry{
 		Actor: actor, Action: "http." + r.Method, Target: r.URL.Path, Outcome: outcome, RequestID: id, Details: details,
 	})
 	if err != nil {
