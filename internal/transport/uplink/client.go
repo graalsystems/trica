@@ -11,6 +11,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/ecdsa"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -93,6 +94,12 @@ type ClientConfig struct {
 	// there is no certificate.
 	EnrolToken     string
 	EnrolTokenFile string
+	// ReenrolExpired lets a client whose certificate expired, so that it can
+	// no longer renew it, enrol again with the token when the server accepts
+	// it, as it would a first time. The server refuses a one-time token
+	// already used. For a client whose identity file nobody can remove by
+	// hand (the remote collector, in a distroless image).
+	ReenrolExpired bool
 	// Binding is the binding asked for at enrolment, e.g. "agent:<hostname>".
 	// A class token (ADR 0035) needs it: it grants a prefix and the client
 	// names itself below it. A one-time token grants one binding and refuses
@@ -149,6 +156,9 @@ type Client struct {
 	certMu sync.RWMutex
 	cert   *x509.Certificate
 	tlsc   *tls.Certificate
+	// refusedToken is the hash of the last token the server refused for a
+	// re-enrolment: it is not presented again. Guarded by mu.
+	refusedToken [sha256.Size]byte
 }
 
 var _ sdk.Emitter = (*Client)(nil)
@@ -448,7 +458,45 @@ func (c *Client) prepareLocked(ctx context.Context) error {
 		c.log.Warn("certificate renewal failed, keeping the current one", "target", c.base, "error", err)
 		return nil
 	}
+	// A permanent error is an answer we could not use (a clock far off, a
+	// disk that cannot be written): enrolling would only burn the token.
+	var perm permanentError
+	if c.cfg.ReenrolExpired && !errors.As(err, &perm) && c.reenrolLocked(ctx) {
+		return nil
+	}
+	// The renewal error, never the enrolment's. A 401 here (a connection
+	// opened before the expiry) is about the certificate, not the batch: it
+	// must not read as a refusal of the batch, which goes to the spool.
+	var se *StatusError
+	if errors.As(err, &se) && se.Code == http.StatusUnauthorized {
+		return fmt.Errorf("certificate expired and renewal refused: %s", se.Error())
+	}
 	return fmt.Errorf("certificate expired and renewal failed: %w", err)
+}
+
+// reenrolLocked replaces an expired identity using the enrolment token, if
+// there is one the server has not refused yet. It reports whether it did. The
+// current identity is left in place otherwise.
+func (c *Client) reenrolLocked(ctx context.Context) bool {
+	token, err := c.token()
+	if err != nil || token == "" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(token))
+	if sum == c.refusedToken {
+		return false
+	}
+	binding := c.binding()
+	if err := c.enrolLocked(ctx); err != nil {
+		var se *StatusError
+		if errors.As(err, &se) && (se.Code == http.StatusUnauthorized || se.Code == http.StatusForbidden) {
+			c.refusedToken = sum
+		}
+		c.log.Warn("certificate expired and enrolment refused or failed; mint a new token for this source", "source", binding, "target", c.base, "error", err)
+		return false
+	}
+	c.log.Warn("certificate had expired: enrolled again with the enrolment token", "source", c.binding(), "target", c.base)
+	return true
 }
 
 // needsRenewal: less than a third of the validity period is left.
@@ -464,14 +512,24 @@ func (c *Client) Certificate() *x509.Certificate {
 	return c.cert
 }
 
-func (c *Client) enrolLocked(ctx context.Context) error {
+// token is the enrolment token configured, empty when there is none. The file
+// is read each time: a token replaced there is picked up without a restart.
+func (c *Client) token() (string, error) {
 	token := strings.TrimSpace(c.cfg.EnrolToken)
 	if token == "" && c.cfg.EnrolTokenFile != "" {
 		b, err := os.ReadFile(c.cfg.EnrolTokenFile)
 		if err != nil {
-			return permanentError{fmt.Errorf("transport: read enrolment token file: %w", err)}
+			return "", fmt.Errorf("transport: read enrolment token file: %w", err)
 		}
 		token = strings.TrimSpace(string(b))
+	}
+	return token, nil
+}
+
+func (c *Client) enrolLocked(ctx context.Context) error {
+	token, err := c.token()
+	if err != nil {
+		return permanentError{err}
 	}
 	if token == "" {
 		return permanentError{errors.New("transport: no certificate and no enrolment token")}

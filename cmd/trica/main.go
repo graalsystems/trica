@@ -4,12 +4,13 @@
 //	trica migrate [--config FILE] up|down|status   (down rolls back one step)
 //	trica collector --config FILE   run collectors remotely, sending over mTLS
 //	trica collector check --targets FILE   check a targets file, contacting nothing
+//	trica collector reset-identity --config FILE --target KIND:NAME
 //	trica export  write the inventory as JSON or YAML
 //	trica import  submit a JSON or YAML file to the reconciliation engine
 //	trica backup  [--config FILE] (--file F | --dir D)
 //	trica restore [--config FILE] --file F [--replace]
 //	trica token   [--config FILE] create|list|revoke   (API tokens)
-//	trica enrol   [--config FILE] create|revoke|ca (enrolment tokens, CA certificate)
+//	trica enrol   [--config FILE] create|list|revoke|ca (enrolment tokens, certificates, CA certificate)
 //	trica source  [--config FILE] retire KIND:NAME (a source that is gone for good)
 //	trica version
 //
@@ -60,8 +61,9 @@ commands:
   migrate  apply pending migrations (up), roll the latest one back (down)
            or print the schema version (status)
   collector run collectors at a site the server cannot reach (--config FILE),
-           or check a targets file (collector check --targets FILE): every
-           target is built as at start, nothing is contacted
+           check a targets file (collector check --targets FILE): every
+           target is built as at start, nothing is contacted; or make one
+           target enrol again (collector reset-identity --target KIND:NAME)
   export   write the inventory (objects, attributes, relations) as JSON or YAML
   import   submit a JSON or YAML file to the reconciliation engine
   backup   write a consistent archive of the database (--file F, or --dir D
@@ -70,8 +72,9 @@ commands:
            existing one (--replace, server stopped); runs migrations up
   token    create (prints the token once on stdout), list or revoke API tokens
   enrol    create an enrolment token for an agent or collector (prints it once
-           on stdout; --prefix for a class token shared by a fleet), revoke one,
-           or print the transport CA's public certificate (ca)
+           on stdout; --prefix for a class token shared by a fleet), list the
+           certificates issued, revoke a token or certificates, or print the
+           transport CA's public certificate (ca)
   source   retire a source that is gone for good, so it stops being stale
   theme    check a UI theme (theme check ARCHIVE.zip|DIR): the checks the server runs
   catalog  check an application catalog (catalog check FILE|DIR): the checks a

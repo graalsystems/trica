@@ -56,6 +56,19 @@ referenced by path. The chart's optional ClusterRole for an in-cluster Kubernete
 `get`, `list` and `watch` on exactly what the collector reads, with no Secrets or ConfigMaps,
 and is off by default; the service account token is mounted only when it is on.
 
+**Amendment (2026-12): an expired identity enrols again.** A remote collector cut off for longer
+than its certificate's life can no longer renew, and in a distroless image nobody can remove
+`identity.pem`. It therefore enrols again by itself, under three conditions: the certificate has
+expired, the renewal got no usable certificate, and the server accepts the token mounted for that
+target. The server alone decides whether a token is used up (`used_at`, in the enrolment
+transaction), so a consumed one-time token can never mint a second certificate, whatever the
+client remembers. The collector asks for its target's name, so another target's token is refused
+unconsumed. A certificate still valid is never replaced, revoked or not: an automatic
+re-enrolment would let a token left on the machine undo a revocation. That case, rare and
+deliberate, is `trica collector reset-identity` followed by a restart. A class token
+(ADR 0035) is not consumed and re-enrols an expired or never-held name by design; revoke it to
+stop that. The agent keeps its behaviour.
+
 ## Consequences
 
 - A remote site with many devices needs one enrolment token per target. Each is minted with

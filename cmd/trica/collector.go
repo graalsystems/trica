@@ -48,9 +48,9 @@ type collectorConfig struct {
 	// collect.targets_file.
 	TargetsFile string `yaml:"targets_file"`
 	// EnrolTokenFiles maps a target's source ("arista:sw-a1") to a file holding
-	// its one-time enrolment token. Needed only until the target has a
-	// certificate. A certificate is bound to one source, so each target is
-	// enrolled on its own.
+	// its one-time enrolment token. Needed until the target has a certificate,
+	// and again if that certificate expires during a cut. A certificate is
+	// bound to one source, so each target is enrolled on its own.
 	EnrolTokenFiles map[string]string `yaml:"enrol_token_files"`
 	// FlushInterval is how often spooled batches are resent; 30s when zero.
 	FlushInterval time.Duration `yaml:"flush_interval"`
@@ -87,8 +87,64 @@ func loadCollectorConfig(path string) (*collectorConfig, error) {
 	return c, nil
 }
 
+// targetStateDir is where the identity and the spool of one source live.
+func targetStateDir(stateDir, source string) string {
+	return filepath.Join(stateDir, strings.ReplaceAll(source, ":", "_"))
+}
+
+// runCollectorReset is "trica collector reset-identity": it removes the
+// certificate and key of one target, so that the collector enrols it again at
+// its next start. The spool of batches waiting for the server is left alone.
+func runCollectorReset(args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+	fs := flag.NewFlagSet("collector reset-identity", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cfgPath := fs.String("config", getenv("TRICA_COLLECTOR_CONFIG"), "collector configuration file (YAML)")
+	target := fs.String("target", "", "source of the target, KIND:NAME (required)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("collector reset-identity: unexpected argument %q", fs.Arg(0))
+	}
+	if *target == "" {
+		return errors.New("collector reset-identity: --target is required")
+	}
+	if err := pki.ValidBinding(*target); err != nil {
+		return fmt.Errorf("collector reset-identity: %w", err)
+	}
+	cfg, err := loadCollectorConfig(*cfgPath)
+	if err != nil {
+		return err
+	}
+	// Without a token the collector could not enrol again, and what it
+	// collects would be lost instead of kept.
+	tokenFile := cfg.EnrolTokenFiles[*target]
+	if tokenFile == "" {
+		return fmt.Errorf("collector reset-identity: enrol_token_files has no entry for %s: give it a new token first", *target)
+	}
+	token, err := os.ReadFile(tokenFile) //nolint:gosec // the operator names the token file
+	if err != nil {
+		return fmt.Errorf("collector reset-identity: enrolment token of %s: %w", *target, err)
+	}
+	if len(bytes.TrimSpace(token)) == 0 {
+		return fmt.Errorf("collector reset-identity: the enrolment token file of %s is empty", *target)
+	}
+	identity := filepath.Join(targetStateDir(cfg.StateDir, *target), uplink.IdentityFile)
+	if err := os.Remove(identity); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("collector reset-identity: %s has no identity (%s): nothing to reset", *target, identity)
+		}
+		return fmt.Errorf("collector reset-identity: %w", err)
+	}
+	fmt.Fprintf(stdout, "identity of %s removed; restart the collector: it enrols again with the token in %s\n", *target, tokenFile)
+	return nil
+}
+
 // runCollector runs `trica collector --config FILE` until ctx ends.
 func runCollector(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+	if len(args) > 0 && args[0] == "reset-identity" {
+		return runCollectorReset(args[1:], stdout, stderr, getenv)
+	}
 	if len(args) > 0 && args[0] == "check" {
 		return runCollectorCheck(args[1:], stdout, stderr)
 	}
@@ -151,8 +207,12 @@ func newRemoteEmitter(ctx context.Context, cfg *collectorConfig, targets []colle
 			ServerURL:      cfg.ServerURL,
 			ServerName:     cfg.ServerName,
 			CAFile:         cfg.CAFile,
-			Dir:            filepath.Join(cfg.StateDir, strings.ReplaceAll(src, ":", "_")),
+			Dir:            targetStateDir(cfg.StateDir, src),
 			EnrolTokenFile: cfg.EnrolTokenFiles[src],
+			// Asked for by name: a token meant for another target is refused
+			// and not consumed.
+			Binding:        src,
+			ReenrolExpired: true,
 			Logger:         log,
 		})
 		if err != nil {
