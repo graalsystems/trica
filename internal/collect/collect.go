@@ -131,6 +131,22 @@ func (t Target) EffectiveInterval() time.Duration {
 	return DefaultInterval
 }
 
+// DeclaredStaleFloor is the least silence after which a source that declared
+// its interval over the transport is stale: batches cross a network, wait in a
+// spool while a link is down and carry another machine's clock, none of which
+// three short intervals cover.
+const DeclaredStaleFloor = 15 * time.Minute
+
+// maxStaleBase bounds a declared interval or timeout, which comes from another
+// machine: the threshold must not overflow.
+const maxStaleBase = 365 * 24 * time.Hour
+
+// StaleAfter is how long after its last attempt a target that runs every
+// interval, with runs bounded by timeout, is stale: three runs missed.
+func StaleAfter(interval, timeout time.Duration) time.Duration {
+	return 3*min(interval, maxStaleBase) + min(max(timeout, 0), maxStaleBase)
+}
+
 // DecodeOptions decodes the collector-specific options into v. Unknown keys
 // are an error: a typo in a configuration must not silently do nothing.
 func (t Target) DecodeOptions(v any) error {

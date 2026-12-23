@@ -78,3 +78,31 @@ packages one, and the collector and the server it speaks to then carry one versi
   and NetworkPolicy do not select it. The role is the same template as the in-server one.
 - **Enrolment is unchanged**: one single-use token per target, as a file of a Secret.
 - **`trica enrol ca`** prints the CA certificate, because the server image has no shell.
+
+## Amendment (2026-12-23): a silent target is stale, wherever it runs
+
+The server knew the interval of the targets of its own targets file only, so an instance reported
+by a remote collector was never stale: a collector that stopped, or a link that was cut, left its
+last "ok" on the board.
+
+- **The collector declares, the server decides.** The health record carries two optional fields,
+  `interval` and `timeout` (`sdk.Health`), which the runner sets on every record in both modes,
+  and the engine keeps them in `source_health` (migration 00010). The targets file stays on the
+  collector's host, and the protocol does not change: an older server ignores the fields, an older
+  collector sends none.
+- **Stale after three intervals plus a timeout**, the rule the server's own targets already had,
+  with a **floor of 15 minutes** for what is declared over the transport: batches cross a network,
+  wait in a spool while a link is down and are dated by another machine's clock. A target of the
+  server's targets file keeps following the file, without the floor.
+- **No declaration, no staleness.** The host agent and collectors built with the SDK that do not
+  set the interval are unchanged: nothing says how often they should run.
+- **Silence outranks the last result**, as before: a source that failed and then stopped
+  reporting is `stale`.
+- **The age is exposed by the server** (`trica_source_last_attempt_age_seconds` and
+  `trica_source_stale_after_seconds`, by source), because the metrics of a collector behind a cut
+  link are the ones that cannot be counted on. The alert rule belongs to whoever operates the
+  monitoring.
+
+Staleness is a statement about the collection, not about the objects: it changes no object, and
+the absence sweep does not read it. A health record is never removed, so a source retired for
+good stays stale.

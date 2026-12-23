@@ -142,6 +142,12 @@ type Health struct {
 	Warnings  []string      `json:"warnings,omitempty"`
 	Collector string        `json:"collector"`
 	Version   string        `json:"version,omitempty"`
+	// Interval is how often the reporter runs against this target, and Timeout
+	// the bound of one run. A reporter that declares its interval is shown as
+	// stale once it has been silent for several of them (ADR 0026); without
+	// one it never is. Both are optional.
+	Interval time.Duration `json:"interval,omitempty"`
+	Timeout  time.Duration `json:"timeout,omitempty"`
 }
 
 // NewBatch starts a batch for source, observed now, with observed confidence.

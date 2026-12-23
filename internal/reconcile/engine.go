@@ -1475,11 +1475,13 @@ func (r *run) writeHealth(ctx context.Context) error {
 		success = r.seen
 	}
 	_, err := r.tx.Exec(ctx, `
-		INSERT INTO source_health (source, collector, target, version, ok, last_attempt, last_success, last_error, duration_ms, items, warnings, failures)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $5 THEN 0 ELSE 1 END)
+		INSERT INTO source_health (source, collector, target, version, ok, last_attempt, last_success, last_error, duration_ms, items, warnings, failures, interval_ms, timeout_ms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $5 THEN 0 ELSE 1 END, $12, $13)
 		ON CONFLICT (source) DO UPDATE SET collector = $2, target = $3, version = $4, ok = $5, last_attempt = $6,
 			last_success = coalesce($7, source_health.last_success), last_error = $8, duration_ms = $9, items = $10,
-			warnings = $11, failures = CASE WHEN $5 THEN 0 ELSE source_health.failures + 1 END`,
-		r.b.Source, h.Collector, h.Target, h.Version, h.OK, r.seen, success, h.Error, h.Duration.Milliseconds(), h.Items, warnings)
+			warnings = $11, failures = CASE WHEN $5 THEN 0 ELSE source_health.failures + 1 END,
+			interval_ms = $12, timeout_ms = $13`,
+		r.b.Source, h.Collector, h.Target, h.Version, h.OK, r.seen, success, h.Error, h.Duration.Milliseconds(), h.Items, warnings,
+		max(h.Interval.Milliseconds(), 0), max(h.Timeout.Milliseconds(), 0))
 	return err
 }
