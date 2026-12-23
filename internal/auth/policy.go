@@ -14,17 +14,25 @@ import (
 // Action is what a principal asks to do.
 type Action string
 
-// The four actions. Writes to the inventory are never direct (ADR 0005, 0009): "propose"
-// submits a batch that the reconciliation policy applies or queues.
+// The actions. Four are about the inventory, whose writes are never direct (ADR 0005, 0009):
+// "propose" submits a batch that the reconciliation policy applies or queues. Two are about
+// the service desk (ADR 0074): "desk.use" files and follows tickets and does the work one's
+// groups give, "desk.admin" administers the desk. Neither kind includes the other, and no
+// token scope grants a desk action.
 const (
 	ActionRead    Action = "read"
 	ActionPropose Action = "propose"
 	ActionApprove Action = "approve"
 	ActionAdmin   Action = "admin"
+
+	ActionDeskUse   Action = "desk.use"
+	ActionDeskAdmin Action = "desk.admin"
 )
 
 // Actions lists every action.
-var Actions = []Action{ActionRead, ActionPropose, ActionApprove, ActionAdmin}
+var Actions = []Action{ActionRead, ActionPropose, ActionApprove, ActionAdmin, ActionDeskUse, ActionDeskAdmin}
+
+var deskActions = []Action{ActionDeskUse, ActionDeskAdmin}
 
 // Token scopes. A scope is a ceiling: it can only narrow what the owner's roles grant.
 const (
@@ -79,13 +87,17 @@ type Policy struct {
 	GroupRoles map[string][]string
 }
 
-// DefaultPolicy has three roles: viewer reads, operator reads and proposes, admin does
-// everything including approving proposals and administering tokens.
+// DefaultPolicy has five roles. For the inventory: viewer reads, operator reads and
+// proposes, admin does everything including approving proposals and administering tokens.
+// For the service desk: requester uses it, desk-admin uses and administers it.
 func DefaultPolicy() *Policy {
 	return &Policy{roles: map[string]Role{
 		"viewer":   {Actions: []Action{ActionRead}},
 		"operator": {Actions: []Action{ActionRead, ActionPropose}},
 		"admin":    {Actions: []Action{ActionRead, ActionPropose, ActionApprove, ActionAdmin}},
+
+		"requester":  {Actions: []Action{ActionDeskUse}},
+		"desk-admin": {Actions: []Action{ActionDeskUse, ActionDeskAdmin}},
 	}}
 }
 
@@ -128,6 +140,11 @@ func ParsePolicy(r io.Reader) (*Policy, error) {
 		for _, a := range role.Actions {
 			if !slices.Contains(Actions, a) {
 				return nil, fmt.Errorf("auth: policy: role %q: unknown action %q", name, a)
+			}
+			// A ticket has no object type and no site: a restricted role would
+			// hold a desk action that opens nothing.
+			if slices.Contains(deskActions, a) && (len(role.Types) > 0 || len(role.Sites) > 0) {
+				return nil, fmt.Errorf("auth: policy: role %q: %q cannot be limited to types or sites", name, a)
 			}
 		}
 		p.roles[name] = role
