@@ -149,6 +149,30 @@ spec:
     repoURL: https://github.com/example-org/infra.git
     targetRevision: main
 status:
+  resources:
+  - group: secrets.infisical.com
+    kind: InfisicalSecret
+    name: orion-app
+    namespace: orion
+    status: Synced
+    version: v1
+  - group: secrets.infisical.com
+    kind: InfisicalSecret
+    name: orion-registry
+    namespace: orion
+    status: Synced
+    version: v1
+  - group: cilium.io
+    kind: CiliumNetworkPolicy
+    name: default-deny
+    namespace: orion
+    status: Synced
+    version: v1
+  - group: storage.k8s.io
+    kind: StorageClass
+    name: orion-rbd
+    status: Synced
+    version: v1
   health:
     status: Healthy
   reconciledAt: '2026-10-26T20:15:47Z'

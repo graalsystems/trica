@@ -3262,9 +3262,11 @@ export interface components {
             collector: string;
             duration: number;
             error?: string;
+            interval?: number;
             items: number;
             ok: boolean;
             target: string;
+            timeout?: number;
             version?: string;
             warnings?: string[];
         };
@@ -4641,6 +4643,7 @@ export interface components {
             collector: string;
             duration_ms: number;
             failures: number;
+            interval_seconds?: number;
             items: number;
             /** Format: date-time */
             last_attempt: string;
@@ -4650,6 +4653,8 @@ export interface components {
             module?: string;
             ok: boolean;
             source: string;
+            stale?: boolean;
+            stale_after_seconds?: number;
             target: string;
             version?: string;
             warnings: string[];

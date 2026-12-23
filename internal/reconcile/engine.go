@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,11 @@ type Result struct {
 	Changes []PlannedChange `json:"changes,omitempty"`
 	// Touched lists the ids of objects whose state changed.
 	Touched []string `json:"touched,omitempty"`
+	// Types maps every object id a change names (its own, the other end of a
+	// relation, a former or new parent) to its type, so that a front end can
+	// apply the caller's rights to it, including to an object a preview
+	// creates and rolls back. It is not part of the answer.
+	Types map[string]string `json:"-"`
 }
 
 // PlannedChange is one change, as shown in a proposal preview.
@@ -279,6 +285,9 @@ func (e *Engine) apply(ctx context.Context, tx pgx.Tx, b *sdk.Batch, author, rea
 			return nil, err
 		}
 	}
+	if err := r.typeChanges(ctx); err != nil {
+		return nil, err
+	}
 	r.res.Objects = r.ids
 	for id := range r.touched {
 		r.res.Touched = append(r.res.Touched, id)
@@ -293,6 +302,42 @@ func (e *Engine) apply(ctx context.Context, tx pgx.Tx, b *sdk.Batch, author, rea
 		return nil, err
 	}
 	return r.res, nil
+}
+
+// typeChanges gives every change the type of its object, and Result.Types the
+// type of every object a change names. It reads inside the transaction: an
+// object the batch creates is known there.
+func (r *run) typeChanges(ctx context.Context) error {
+	var ids []string
+	for _, c := range r.res.Changes {
+		ids = append(ids, c.ObjectID, c.OtherID)
+		if c.Key == "_parent" {
+			before, _ := c.Before.(string)
+			after, _ := c.After.(string)
+			ids = append(ids, before, after)
+		}
+	}
+	ids = slices.DeleteFunc(ids, func(id string) bool { return id == "" })
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := r.tx.Query(ctx, `SELECT id::text, type FROM objects WHERE id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	r.res.Types = map[string]string{}
+	for rows.Next() {
+		var id, typ string
+		if err := rows.Scan(&id, &typ); err != nil {
+			return err
+		}
+		r.res.Types[id] = typ
+	}
+	for i := range r.res.Changes {
+		r.res.Changes[i].Type = r.res.Types[r.res.Changes[i].ObjectID]
+	}
+	return rows.Err()
 }
 
 // ChangesChannel is the PostgreSQL notification channel on which every
@@ -1430,11 +1475,13 @@ func (r *run) writeHealth(ctx context.Context) error {
 		success = r.seen
 	}
 	_, err := r.tx.Exec(ctx, `
-		INSERT INTO source_health (source, collector, target, version, ok, last_attempt, last_success, last_error, duration_ms, items, warnings, failures)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $5 THEN 0 ELSE 1 END)
+		INSERT INTO source_health (source, collector, target, version, ok, last_attempt, last_success, last_error, duration_ms, items, warnings, failures, interval_ms, timeout_ms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $5 THEN 0 ELSE 1 END, $12, $13)
 		ON CONFLICT (source) DO UPDATE SET collector = $2, target = $3, version = $4, ok = $5, last_attempt = $6,
 			last_success = coalesce($7, source_health.last_success), last_error = $8, duration_ms = $9, items = $10,
-			warnings = $11, failures = CASE WHEN $5 THEN 0 ELSE source_health.failures + 1 END`,
-		r.b.Source, h.Collector, h.Target, h.Version, h.OK, r.seen, success, h.Error, h.Duration.Milliseconds(), h.Items, warnings)
+			warnings = $11, failures = CASE WHEN $5 THEN 0 ELSE source_health.failures + 1 END,
+			interval_ms = $12, timeout_ms = $13`,
+		r.b.Source, h.Collector, h.Target, h.Version, h.OK, r.seen, success, h.Error, h.Duration.Milliseconds(), h.Items, warnings,
+		max(h.Interval.Milliseconds(), 0), max(h.Timeout.Milliseconds(), 0))
 	return err
 }

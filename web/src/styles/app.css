@@ -547,6 +547,16 @@ button.ghost:hover,
 .value {
   overflow-wrap: anywhere;
 }
+/* The attributes of a relation: one per line, the values of a free list under their label. */
+.relation-details {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.relation-details ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
 .unit {
   color: var(--trica-ink-muted);
 }
