@@ -197,6 +197,47 @@
         },
         "ingressFrom": {
           "type": "array"
+        },
+        "deployment": {
+          "type": "object",
+          "description": "The portal in a Deployment of its own, in the portal role (ADR 0080).",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "replicaCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "serviceAccount": {
+              "type": "object",
+              "properties": {
+                "create": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "annotations": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            },
+            "podLabels": {
+              "type": "object"
+            },
+            "podAnnotations": {
+              "type": "object"
+            },
+            "resources": {
+              "type": "object"
+            },
+            "egressTo": {
+              "type": "array"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

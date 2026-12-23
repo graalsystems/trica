@@ -1,0 +1,17 @@
+{{- if .Values.portal.deployment.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "trica.portalFullname" . }}
+  labels:
+    {{- include "trica.portalLabels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: portal
+      port: {{ .Values.portal.port }}
+      targetPort: portal
+      protocol: TCP
+  selector:
+    {{- include "trica.portalSelectorLabels" . | nindent 4 }}
+{{- end }}

@@ -24,7 +24,7 @@ spec:
       ports:
         - port: http
           protocol: TCP
-    {{- if .Values.portal.enabled }}
+    {{- if and .Values.portal.enabled (not .Values.portal.deployment.enabled) }}
     - from:
         {{- if .Values.portal.ingressFrom }}
         {{- toYaml .Values.portal.ingressFrom | nindent 8 }}

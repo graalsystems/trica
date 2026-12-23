@@ -36,6 +36,11 @@ restricted NetworkPolicy, collectors, transport). Where the image comes from is 
 | `portal.enabled` | `false` | Portal listener on its own port and Service port (ADR 0079): the portal only, no API token, no probe nor metric. Needs `config.auth.oidc`; the server refuses to start without it. |
 | `portal.port` | `8082` | Listen and Service port of the portal. |
 | `portal.ingressFrom` | `[]` | Peers allowed on the portal port (the proxy in front of it); empty means any pod of the namespace. |
+| `portal.deployment.enabled` | `false` | The portal in a Deployment, ServiceAccount, ConfigMap, Service (`<fullname>-portal`, ClusterIP) and NetworkPolicy of its own, in the [portal role](../../docs/reference/security.md#the-portal-role) (ADR 0080). Needs `portal.enabled`; the server's Deployment then opens no portal port. Its pods mount the configuration, the database URL, a theme ConfigMap and `/tmp`, nothing else. They are ready once the server's Deployment has migrated the database. They carry `app.kubernetes.io/name: trica-portal`: admit that label on the database side if it filters its clients. |
+| `portal.deployment.replicaCount` / `resources` | `1` / `{}` (the chart's `resources`) | |
+| `portal.deployment.serviceAccount.create` / `name` / `annotations` | `true` / `""` / `{}` | No token is mounted. The name must differ from the server's. |
+| `portal.deployment.podLabels` / `podAnnotations` | `{}` | Of the portal's pods only: `podLabels` and `podAnnotations` are not applied to them. |
+| `portal.deployment.egressTo` | `[]` | Egress besides DNS: the database and the identity provider. Empty: `networkPolicy.egressTo`. |
 | `transport.enabled` | `false` | Mutual-TLS endpoint for agents, on its own port and Service port (ADR 0025). Needs `transport.hosts` and `transport.existingClaim`; the chart refuses to render without them. |
 | `transport.port` / `hosts` | `8443` / `[]` | Listen port; names and IPs agents dial (the server certificate's). |
 | `transport.existingClaim` / `subPath` | `""` / `""` | PersistentVolumeClaim holding the CA (`ca.pem`, `ca-key.pem`). Losing it un-enrols every agent; ReadWriteMany with several replicas. |

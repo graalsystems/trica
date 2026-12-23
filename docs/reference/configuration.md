@@ -6,11 +6,12 @@ variables override it. `TRICA_CONFIG` names the file when `--config` is not give
 | Key | Environment | Default | Meaning |
 |---|---|---|---|
 | `database.url_file` | `TRICA_DATABASE_URL` (the URL itself, takes precedence) | none, required | File holding the PostgreSQL URL, typically a mounted Secret. The URL is never logged. |
+| `role` | | `full` | `full`, or `portal`: the [portal role](security.md#the-portal-role), the portal listener and nothing of the server besides probes and metrics on `http.addr` (ADR 0080). `portal` needs `http.portal_addr`, refuses `transport`, `collect.targets_file`, `live` and `migrate_on_start: true`. Chart: `portal.deployment.enabled`. |
 | `http.addr` | `TRICA_HTTP_ADDR` | `:8080` | Listen address. |
 | `http.portal_addr` | | none (no portal listener) | Listen address of the [portal listener](security.md#the-portal-listener), a port apart from `http.addr`, that serves the portal only (ADR 0079). Needs `auth.oidc`. Chart: `portal.enabled`. |
 | `http.shutdown_timeout` | | `20s` | Grace period for in-flight requests on SIGTERM. |
 | `log_level` | `TRICA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stderr. |
-| `migrate_on_start` | | `true` | Apply pending migrations before serving, under an advisory lock (ADR 0014). |
+| `migrate_on_start` | | `true` (`false` in the portal role) | Apply pending migrations before serving, under an advisory lock (ADR 0014). |
 | `sweep_interval` | | `1m` | How often unseen objects are marked absent. |
 | `schema_overlays` | | `[]` | YAML files with custom types, attributes and relations merged over the built-in schema (ADR 0003). A broken overlay stops the start. |
 | `policy.priorities` | | `[]` | Per-attribute source priorities (ADR 0004). Built in, below any configured rule: a person (`user:*`) outranks other sources on `name` of places (ADR 0067). |

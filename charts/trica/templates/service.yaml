@@ -11,7 +11,7 @@ spec:
       port: {{ .Values.service.port }}
       targetPort: http
       protocol: TCP
-    {{- if .Values.portal.enabled }}
+    {{- if and .Values.portal.enabled (not .Values.portal.deployment.enabled) }}
     - name: portal
       port: {{ .Values.portal.port }}
       targetPort: portal
