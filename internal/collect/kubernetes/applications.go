@@ -22,6 +22,8 @@ import (
 type argoEntry struct {
 	app *argoApp
 	pl  argoPlacement
+	// instance is the ref of the instance made from the Application.
+	instance string
 }
 
 func (x *builder) appRef(app string) string { return "app/" + app }
@@ -328,6 +330,9 @@ func (x *builder) argoInstances() {
 	for _, n := range names {
 		a, pl := x.argo[n].app, x.argo[n].pl
 		o := x.instance(pl.app, pl.component, pl.environment, pl.namespace)
+		e := x.argo[n]
+		e.instance = o.Ref
+		x.argo[n] = e
 		o.Set("health", a.health).Set("sync_status", a.sync)
 		setIfAbsent(o, "version", argoVersion(a.targetRev, a.revision))
 		if !pl.platform {

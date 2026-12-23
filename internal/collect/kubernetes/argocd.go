@@ -59,7 +59,12 @@ type argoApp struct {
 	// workloads are the controllers Argo CD says it manages (status.resources):
 	// what trica knows of a cluster no collector reads.
 	workloads []argoWorkload
+	// resources are the kinds status.resources lists, with where each is.
+	resources []argoResource
 }
+
+// argoResource is a kind of resource an Application deploys in a namespace.
+type argoResource struct{ key, namespace string }
 
 // argoWorkload is one controller in an Application's status.resources.
 type argoWorkload struct{ kind, namespace, name string }
@@ -159,10 +164,13 @@ func parseApplication(u *unstructured.Unstructured) (*argoApp, error) {
 		kind, _ := m["kind"].(string)
 		name, _ := m["name"].(string)
 		ns, _ := m["namespace"].(string)
+		if ns == "" {
+			ns = a.namespace
+		}
+		if kind != "" {
+			a.resources = append(a.resources, argoResource{key: resourceKey(group, kind), namespace: ns})
+		}
 		if k, ok := argoWorkloadKinds[group+"/"+kind]; ok && name != "" {
-			if ns == "" {
-				ns = a.namespace
-			}
 			a.workloads = append(a.workloads, argoWorkload{kind: k, namespace: ns, name: name})
 		}
 	}

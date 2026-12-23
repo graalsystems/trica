@@ -82,6 +82,10 @@ type options struct {
 	ArgocdPlatformProjects []string `yaml:"argocd_platform_projects" doc:"Argo CD projects whose Applications are the platform itself: all are filed under the one application \"platform\" instead of one application each."`
 	// PlatformApplications gives platform tools an application of their own.
 	PlatformApplications map[string]string `yaml:"platform_applications" doc:"Maps the name of an Argo CD Application without its environment suffix (exact, no wildcard) to the application it is, for instance {\"registry\": \"registry\"}: a tool listed here is that application instead of a component of \"platform\". Meant for the Applications of argocd_platform_projects."`
+	// LinksArgocd is the application Argo CD itself is (ADR 0075).
+	LinksArgocd string `yaml:"links_argocd" doc:"Application that Argo CD is: the instance of every Argo CD Application gets a relies_on link to it (evidence argocd_application, no impact). Empty: no such link. Needs argocd."`
+	// LinksArgocdResources maps a kind Argo CD deploys to who serves it.
+	LinksArgocdResources map[string]string `yaml:"links_argocd_resources" doc:"Maps a kind of resource (Kind.group, the kind alone for the core group, exact) to the application that serves it, for instance {\"Certificate.cert-manager.io\": \"certificates\"}: the instance whose Argo CD Application deploys one gets a relies_on link to that application (evidence argocd_resource, no impact). Needs argocd."`
 	// PlatformNamespaces lists the namespaces of the platform's own tools.
 	PlatformNamespaces []string `yaml:"platform_namespaces" doc:"Namespaces holding the platform's own tools, installed outside Argo CD (kube-system, argocd...): a labelled workload there is a component of the application \"platform\", named after its app.kubernetes.io/part-of, instead of an application of its own."`
 }
@@ -97,6 +101,9 @@ type config struct {
 	argocdClusters map[string]string
 	names          namer
 	platformNS     map[string]bool // options.platform_namespaces
+	// The applications the evidence links point to (ADR 0075).
+	linksArgocd          string
+	linksArgocdResources map[string]string // keyed by Kind.group
 }
 
 func (o options) config(endpoint string) *config {
@@ -107,6 +114,10 @@ func (o options) config(endpoint string) *config {
 		argocdClusters: map[string]string{},
 		names:          namer{platformProjects: map[string]bool{}, platformApps: map[string]string{}},
 		platformNS:     map[string]bool{},
+		linksArgocd:    slug(o.LinksArgocd), linksArgocdResources: map[string]string{},
+	}
+	for kind, app := range o.LinksArgocdResources {
+		c.linksArgocdResources[strings.TrimSpace(kind)] = slug(app)
 	}
 	for _, ns := range o.PlatformNamespaces {
 		if ns = strings.TrimSpace(ns); ns != "" {
@@ -205,6 +216,22 @@ func newCollector(t collect.Target, connect connectFunc) (*Collector, error) {
 			return nil, fmt.Errorf("target %s: option platform_applications names %q twice", t.Source(), n)
 		}
 		seen[n] = true
+	}
+	if o.LinksArgocd != "" && slug(o.LinksArgocd) == "" {
+		return nil, fmt.Errorf("target %s: option links_argocd %q is not an application name", t.Source(), o.LinksArgocd)
+	}
+	kinds := map[string]bool{}
+	for kind, app := range o.LinksArgocdResources {
+		k := strings.TrimSpace(kind)
+		switch {
+		case k == "" || slug(app) == "":
+			return nil, fmt.Errorf("target %s: option links_argocd_resources needs a kind and an application in every entry", t.Source())
+		case strings.ContainsAny(k, "*?[/"):
+			return nil, fmt.Errorf("target %s: option links_argocd_resources takes exact Kind.group names, not %q", t.Source(), k)
+		case kinds[k]:
+			return nil, fmt.Errorf("target %s: option links_argocd_resources names %q twice", t.Source(), k)
+		}
+		kinds[k] = true
 	}
 	c := &Collector{target: t, opts: o, connect: connect}
 	if connect == nil {
