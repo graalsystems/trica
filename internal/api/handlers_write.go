@@ -327,8 +327,21 @@ type DecisionOutcome struct {
 	Result *reconcile.Result `json:"result,omitempty"`
 }
 
+// personDecides refuses a decision taken by a program when the server reserves
+// decisions to people. The flag, not the kind: an exchanged or client-credentials
+// token is a "user" too (ADR 0013).
+func (c *call) personDecides() error {
+	if c.s.humanOnly && !c.p.Interactive {
+		return newErr(http.StatusForbidden, "human-only", "only a person signed in to the console may decide a proposal")
+	}
+	return nil
+}
+
 func (s *Server) hApprove(c *call) error {
 	c.audited("proposal.approve", c.r.PathValue("id"), nil)
+	if err := c.personDecides(); err != nil {
+		return err
+	}
 	p, err := c.loadProposal(ActionApprove)
 	if err != nil {
 		return err
@@ -344,6 +357,9 @@ func (s *Server) hApprove(c *call) error {
 
 func (s *Server) hReject(c *call) error {
 	c.audited("proposal.reject", c.r.PathValue("id"), nil)
+	if err := c.personDecides(); err != nil {
+		return err
+	}
 	p, err := c.loadProposal(ActionApprove)
 	if err != nil {
 		return err

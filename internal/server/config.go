@@ -111,6 +111,11 @@ type AuthConfig struct {
 	// RateLimit bounds requests per principal (per peer address before
 	// authentication) on the API and the MCP endpoint.
 	RateLimit RateLimitConfig `yaml:"rate_limit"`
+	// HumanOnlyDecisions reserves the approval and rejection of inventory proposals to a
+	// person signed in to an interactive client (ADR 0009): no API token, no
+	// client-credentials or exchanged token. Off by default. It needs
+	// auth.oidc.interactive_clients.
+	HumanOnlyDecisions bool `yaml:"human_only_decisions"`
 }
 
 // OIDCConfig is the server side of single sign-on.
@@ -337,6 +342,9 @@ func (c *Config) validate() error {
 		if w := c.Web.OIDC; w != nil && w.Bearer == "id_token" {
 			return errors.New("config: web.oidc.bearer id_token does not go with auth.oidc.interactive_clients, which refuses ID tokens: use access_token")
 		}
+	}
+	if c.Auth.HumanOnlyDecisions && (c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0) {
+		return errors.New("config: auth.human_only_decisions needs auth.oidc.interactive_clients: without one, nobody could decide")
 	}
 	if t := c.Transport; t.Addr != "" && (t.CADir == "" || len(t.Hosts) == 0) {
 		return errors.New("config: transport.addr needs transport.ca_dir and transport.hosts")

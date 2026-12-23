@@ -30,6 +30,7 @@ secret does not exist (the UI is a public PKCE client).
 | `auth.oidc.audience` | | none, required with `auth.oidc` | Accepted audiences. |
 | `auth.oidc.groups_claim` | | `groups` | Claim listing the user's groups. |
 | `auth.oidc.interactive_clients` | | none | Client ids people sign in to by hand, normally `web.oidc.client_id`. Only their tokens can count as a person ([security](security.md#a-person-or-a-program)). With at least one, ID tokens are refused, and `web.oidc.bearer: id_token` stops the start. |
+| `auth.human_only_decisions` | | `false` | Only a person decides inventory proposals: approving or rejecting one with an API token, or a token that is not [interactive](security.md#a-person-or-a-program), gets a 403 `human-only`, whatever its rights. Needs `auth.oidc.interactive_clients`, or the server does not start ([ADR 0009](../adr/0009-mcp-writes-are-proposals.md)). |
 | `auth.policy_file` | | built-in `viewer` / `operator` / `admin` | RBAC policy file (roles and group mappings, unknown keys rejected). |
 | `auth.group_roles` | | `{}` | Group to roles, merged over the policy. A role that does not exist stops the start. |
 | `auth.rate_limit.rate` / `burst` | | `20` / `60` | Requests per second and burst, per principal (per peer address before authentication), shared by the API and the MCP server; over it, a 429. |
