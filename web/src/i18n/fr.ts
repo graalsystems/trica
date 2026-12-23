@@ -261,6 +261,8 @@ export const fr: Record<MessageKey, string> = {
   "relations.source": "Source",
   "relations.confidence": "Confiance",
   "relations.since": "Depuis",
+  "relations.details": "Détails",
+  "relations.detailLabel": "{label} :",
   "relations.out": "{label}",
   "relations.in": "{label}",
 
