@@ -1,0 +1,14 @@
+format: trica-desk
+version: 1
+# Prices are in cents, without tax.
+catalogs:
+  hardware-profiles:
+    - {key: laptop-a-dev, label: {en: "Laptop A, developer profile", fr: "Portable A, profil développeur"}, price_cents: 210000, currency: EUR}
+    - {key: laptop-a, label: {en: Laptop A, fr: Portable A}, price_cents: 140000, currency: EUR}
+    - {key: screen, label: {en: Screen, fr: Écran}, price_cents: 30000, currency: EUR}
+  licences:
+    - {key: meetings-premium, label: {en: Meetings premium, fr: Réunions premium}, price_cents: 12000, currency: EUR}
+    - {key: assistant-premium, label: {en: Assistant premium seat, fr: "Assistant, siège premium"}, price_cents: 120000, currency: EUR, tags: [technical-approval]}
+  entities:
+    - {key: fr, label: {en: France, fr: France}}
+    - {key: abroad, label: {en: Outside France, fr: Hors de France}}
