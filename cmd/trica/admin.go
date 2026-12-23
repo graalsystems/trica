@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,7 +34,8 @@ const adminUsage = `usage:
   trica token revoke --id N [--config FILE]
   trica enrol create --binding KIND:NAME [--ttl 24h] [--config FILE]
   trica enrol create --prefix KIND [--ttl 24h] [--config FILE]   (class token, ADR 0035)
-  trica enrol revoke --id HEX [--config FILE]`
+  trica enrol revoke --id HEX [--config FILE]
+  trica enrol ca [--config FILE]   (the public CA certificate, PEM; no database)`
 
 // tokenFlags holds the flags of "trica token"; the pointers of an action's
 // flags are nil for the others.
@@ -187,11 +190,14 @@ func tokenList(ctx context.Context, ts *auth.TokenStore, stdout io.Writer) error
 	return w.Flush()
 }
 
-// runEnrol is "trica enrol create|revoke".
+// runEnrol is "trica enrol create|revoke|ca".
 func runEnrol(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+	if len(args) > 0 && args[0] == "ca" {
+		return runEnrolCA(args[1:], stdout, stderr, getenv)
+	}
 	if len(args) == 0 || (args[0] != "create" && args[0] != "revoke") {
 		fmt.Fprintln(stderr, adminUsage)
-		return errors.New("enrol: want create or revoke")
+		return errors.New("enrol: want create, revoke or ca")
 	}
 	action, args := args[0], args[1:]
 	fs := flag.NewFlagSet("enrol "+action, flag.ContinueOnError)
@@ -264,6 +270,46 @@ func runEnrol(ctx context.Context, args []string, stdout, stderr io.Writer, gete
 	}
 	fmt.Fprintln(stdout, token)
 	return nil
+}
+
+// runEnrolCA is "trica enrol ca": it prints the transport's CA certificate,
+// which a client is handed out of band. It reads ca.pem only, never creates a
+// CA and needs no database; the server image is distroless, so there is no
+// shell or cat to read the file with. The output is re-encoded from the parsed
+// certificate: nothing else the file may hold (a key) reaches stdout.
+func runEnrolCA(args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+	fs := flag.NewFlagSet("enrol ca", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cfgPath := fs.String("config", getenv("TRICA_CONFIG"), "configuration file (YAML)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("enrol ca: unexpected argument %q", fs.Arg(0))
+	}
+	cfg, err := server.LoadConfig(*cfgPath)
+	if err != nil {
+		return err
+	}
+	if cfg.Transport.CADir == "" {
+		return errors.New("enrol ca: transport.ca_dir is not set in this configuration")
+	}
+	path := filepath.Join(cfg.Transport.CADir, pki.CACertFile)
+	raw, err := os.ReadFile(path) //nolint:gosec // the operator names the CA directory
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("enrol ca: %s does not exist: the server creates the CA when it first starts the transport", path)
+	}
+	if err != nil {
+		return fmt.Errorf("enrol ca: %w", err)
+	}
+	cert, err := pki.ParseCertPEM(raw)
+	if err != nil {
+		return fmt.Errorf("enrol ca: %s: %w", path, err)
+	}
+	if !cert.IsCA {
+		return fmt.Errorf("enrol ca: %s is not a CA certificate", path)
+	}
+	return pem.Encode(stdout, &pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
 }
 
 // checkEnrolCreate checks the flags of "enrol create" before the database is
