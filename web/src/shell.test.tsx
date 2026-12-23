@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { getToken } from "./api/token";
-import { ID } from "./test/fixtures";
+import { ID, meWith } from "./test/fixtures";
 import { defaultRoutes, mockApi, problem, renderApp } from "./test/support";
 
 describe("signing in", () => {
@@ -58,6 +58,17 @@ describe("signing in", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
     expect(getToken()).toBeNull();
     expect(screen.queryByRole("link", { name: "#12" })).not.toBeInTheDocument();
+  });
+
+  it("a signed-in caller who may not read is told so, and can sign out", async () => {
+    const api = mockApi({ ...defaultRoutes(), "GET /me": meWith([]) });
+    renderApp();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No access");
+    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
+    expect(api.calls.map((c) => c.path)).toEqual(["/me"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
+    expect(getToken()).toBeNull();
   });
 
   it("an unreachable server is said, with a retry, instead of a blank page", async () => {

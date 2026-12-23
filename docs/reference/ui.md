@@ -379,7 +379,10 @@ An SSO session renews its token (ADR 0044): the page keeps the provider's refres
 not. How long a reader stays signed in is therefore the provider's SSO session: with Keycloak,
 *SSO Session Idle* and *SSO Session Max* of the realm, or the client's overrides under *Advanced*.
 
-`GET /api/v1/me` returns the actions the caller holds (`read`, `propose`, `approve`, `admin`). The
+`GET /api/v1/me` returns the actions the caller holds (`read`, `propose`, `approve`, `admin`,
+`desk.use`, `desk.admin`),
+possibly none: it answers any authenticated caller, and the console shows "No access" to one
+without `read`. The
 UI shows **Approve** and **Reject** only to a caller who holds `approve`, only on pending
 proposals, and asks for a confirmation. The decision is the API's: a 403 (a grant limited to a
 type or site) or a 409 (someone decided first) is shown as the server wrote it. The declaring
