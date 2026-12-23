@@ -64,7 +64,7 @@ restricted NetworkPolicy, collectors, transport). Where the image comes from is 
 | `backup.schedule` | `17 2 * * *` | Cron schedule. |
 | `backup.existingClaim` | `""` (required when enabled) | PersistentVolumeClaim receiving the archives. |
 | `backup.subPath` | `""` | Subdirectory of the claim. |
-| `backup.image.repository` / `tag` | `ghcr.io/graalsystems/trica-ops` / appVersion | The `ops` image (`docker build --target ops .`): the server binary plus `pg_dump` 17. Build it with that command when you cannot pull it. |
+| `backup.image.repository` / `tag` | `ghcr.io/graalsystems/trica-ops` / appVersion | The `ops` image (`docker build --target ops .`): the server binary plus `pg_dump` 18. Build it with that command when you cannot pull it. |
 
 ## First token
 

@@ -67,7 +67,7 @@ commands:
   export   write the inventory (objects, attributes, relations) as JSON or YAML
   import   submit a JSON or YAML file to the reconciliation engine
   backup   write a consistent archive of the database (--file F, or --dir D
-           for a timestamped name); needs pg_dump 17
+           for a timestamped name); needs pg_dump 18
   restore  load an archive into an empty database (--file F), or over an
            existing one (--replace, server stopped); runs migrations up
   token    create (prints the token once on stdout), list or revoke API tokens
