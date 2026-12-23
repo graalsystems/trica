@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"regexp"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -57,17 +59,30 @@ type Options struct {
 	// middleware then adds what they cannot see, the refusals of the layers in front of
 	// them.
 	RefusalsOnly bool
-	// RateLimitedEvery is how often a 429 is recorded per caller (the principal, else the
-	// client address, auth.ClientAddr): the first of each period is, the next ones are counted in the
-	// "suppressed" detail of the following entry that is. Every entry is a serialised,
-	// chained write: a flood of refused requests must not become a flood of writes. One
-	// minute when zero.
+	// RateLimitedEvery is the sampling period of the refusals that are not recorded one by
+	// one: a 429 of a principal, and every refusal (401, 403, 429) of a request that did not
+	// authenticate. The first of each period is recorded per caller (the principal, else the
+	// status and the client address, auth.ClientAddr, an IPv6 one being its /64), the next
+	// ones are counted in the "suppressed" detail of the following entry that is. Every entry
+	// is a serialised, chained write that is never deleted: a flood of refused requests must
+	// not become a flood of writes. One minute when zero.
 	RateLimitedEvery time.Duration
+	// AnonymousPerPeriod bounds the entries of the requests that did not authenticate, all
+	// addresses together, in one period: one address per caller is no bound against many
+	// addresses. The refusals left out by this cap are counted in the
+	// "suppressed_over_cap" detail of the next such entry. DefaultAnonymousPerPeriod when zero.
+	AnonymousPerPeriod int
+	// OnAnonymousRefusal, when set, is told the status of every refusal of a request that
+	// did not authenticate, recorded or not: the total the sampled log does not hold.
+	OnAnonymousRefusal func(status int)
 	// Logger receives the write failures and the counts a sweep drops; slog.Default when nil.
 	Logger *slog.Logger
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 }
+
+// DefaultAnonymousPerPeriod is the Options.AnonymousPerPeriod of a zero value.
+const DefaultAnonymousPerPeriod = 20
 
 // Middleware is NewMiddleware recording every mutating and every denied request.
 func Middleware(l *Log, logger *slog.Logger) func(http.Handler) http.Handler {
@@ -76,7 +91,8 @@ func Middleware(l *Log, logger *slog.Logger) func(http.Handler) http.Handler {
 
 // NewMiddleware records every mutating request (anything but GET, HEAD and OPTIONS) and every
 // denied one (401, 403, 429), whatever its method, after the handler has answered; with
-// RefusalsOnly, the denied ones only. It must be the outermost middleware, so that it sees
+// RefusalsOnly, the denied ones only. The refusals of requests that did not authenticate are
+// sampled (Options.RateLimitedEvery, Options.AnonymousPerPeriod). It must be the outermost middleware, so that it sees
 // the refusals of the inner ones.
 //
 // A request whose handler appended an entry itself, with the request's context, is not
@@ -95,7 +111,13 @@ func NewMiddleware(l *Log, o Options) func(http.Handler) http.Handler {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	m := &middleware{l: l, o: o, sampler: &sampler{every: o.RateLimitedEvery, now: o.Now, logger: o.Logger, seen: map[string]*sample{}}}
+	if o.AnonymousPerPeriod <= 0 {
+		o.AnonymousPerPeriod = DefaultAnonymousPerPeriod
+	}
+	m := &middleware{l: l, o: o,
+		limited:   &sampler{every: o.RateLimitedEvery, now: o.Now, logger: o.Logger, what: "rate-limited requests", seen: map[string]*sample{}},
+		anonymous: &sampler{every: o.RateLimitedEvery, now: o.Now, logger: o.Logger, what: "anonymous refusals", limit: o.AnonymousPerPeriod, seen: map[string]*sample{}},
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := r.Header.Get(RequestIDHeader)
@@ -129,9 +151,11 @@ func NewMiddleware(l *Log, o Options) func(http.Handler) http.Handler {
 }
 
 type middleware struct {
-	l       *Log
-	o       Options
-	sampler *sampler
+	l *Log
+	o Options
+	// limited samples the 429s of principals, anonymous the refusals of the others.
+	limited   *sampler
+	anonymous *sampler
 }
 
 // markRecorded tells the middleware watching ctx's request, if any, that the request has
@@ -163,17 +187,29 @@ func (m *middleware) record(r *http.Request, status int, id string, slot *auth.S
 	if host != "" {
 		details["remote"] = host
 	}
-	if status == http.StatusTooManyRequests {
-		key := actor
-		if slot.Principal == nil {
-			key = "ip:" + host
+	// A principal's 401 and 403 are all recorded; its 429s are sampled, like every refusal
+	// of a caller nobody can name.
+	var s *sampler
+	key := actor
+	switch {
+	case denied && slot.Principal == nil:
+		if m.o.OnAnonymousRefusal != nil {
+			m.o.OnAnonymousRefusal(status)
 		}
-		ok, suppressed := m.sampler.admit(key)
+		s, key = m.anonymous, strconv.Itoa(status)+" from "+network(host)
+	case status == http.StatusTooManyRequests:
+		s = m.limited
+	}
+	if s != nil {
+		ok, suppressed, overCap := s.admit(key)
 		if !ok {
 			return
 		}
 		if suppressed > 0 {
 			details["suppressed"] = suppressed
+		}
+		if overCap > 0 {
+			details["suppressed_over_cap"] = overCap
 		}
 	}
 	if slot.Reason != "" {
@@ -195,15 +231,36 @@ func (m *middleware) record(r *http.Request, status int, id string, slot *auth.S
 	}
 }
 
-// sampler admits one rate-limited request per key and period, and counts the others.
+// network is what an anonymous caller's address is sampled by: an IPv6 host has a whole /64
+// to pick its addresses from.
+func network(host string) string {
+	a, err := netip.ParseAddr(host)
+	if err != nil || !a.Is6() || a.Is4In6() {
+		return host
+	}
+	p, err := a.WithZone("").Prefix(64)
+	if err != nil {
+		return host
+	}
+	return p.String()
+}
+
+// sampler admits one request per key and period, and counts the others. With a limit, it
+// also admits no more than that many in a period, all keys together; a key is then only
+// remembered when it was admitted, which bounds the map as well.
 type sampler struct {
 	every  time.Duration
 	now    func() time.Time
 	logger *slog.Logger
+	what   string // what is counted, for the log
+	limit  int    // none when zero
 
 	mu        sync.Mutex
 	seen      map[string]*sample
 	lastSweep time.Time
+	window    time.Time // start of the period the limit counts in
+	admitted  int       // admitted in that period
+	over      int       // refused by the limit, of keys not remembered
 }
 
 type sample struct {
@@ -211,25 +268,39 @@ type sample struct {
 	suppressed int       // requests refused since, not admitted
 }
 
-// admit reports whether a rate-limited request of key is recorded, and how many of key's
-// were not since the last one that was.
-func (s *sampler) admit(key string) (bool, int) {
+// admit reports whether a request of key is recorded, how many of key's were not since the
+// last one that was, and how many of other keys the limit left out.
+func (s *sampler) admit(key string) (ok bool, suppressed, overCap int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	// The key is settled before the sweep, which would drop it with its count.
 	defer s.sweep(now)
-	c, ok := s.seen[key]
-	if ok && now.Sub(c.at) < s.every {
+	c, known := s.seen[key]
+	if known && now.Sub(c.at) < s.every {
 		c.suppressed++
-		return false, 0
+		return false, 0, 0
 	}
-	n := 0
-	if ok {
-		n = c.suppressed
+	if s.limit > 0 {
+		if now.Sub(s.window) >= s.every {
+			s.window, s.admitted = now, 0
+		}
+		if s.admitted >= s.limit {
+			if known {
+				c.suppressed++
+			} else {
+				s.over++
+			}
+			return false, 0, 0
+		}
+		s.admitted++
+		overCap, s.over = s.over, 0
+	}
+	if known {
+		suppressed = c.suppressed
 	}
 	s.seen[key] = &sample{at: now}
-	return true, n
+	return true, suppressed, overCap
 }
 
 // sweep drops the keys whose period is over, so that the map cannot grow without bound. A
@@ -244,7 +315,7 @@ func (s *sampler) sweep(now time.Time) {
 			continue
 		}
 		if c.suppressed > 0 {
-			s.logger.Warn("rate-limited requests not recorded in the audit log", "caller", k, "count", c.suppressed)
+			s.logger.Warn(s.what+" not recorded in the audit log", "caller", k, "count", c.suppressed)
 		}
 		delete(s.seen, k)
 	}

@@ -45,7 +45,8 @@ func find(es []audit.Entry, keep func(audit.Entry) bool) []audit.Entry {
 // The refusals answered in front of the API's and the MCP server's handlers
 // are in the audit log (#56); what the handlers record is not recorded twice.
 func TestServerAuditsRefusals(t *testing.T) {
-	r := newRig(t, "audit: {anchor_interval: 50ms}")
+	// A period this short records every one of the three anonymous 401s.
+	r := newRig(t, "audit: {anchor_interval: 50ms, rate_limited_every: 1ns}")
 	for _, c := range []struct {
 		method, path, token, body string
 		want                      int
@@ -166,5 +167,25 @@ auth: {rate_limit: {rate: 0.001, burst: 1}}`)
 	limited := find(es, func(e audit.Entry) bool { return e.Details["status"] == 429.0 })
 	if len(limited) != 2 || limited[0].Details["remote"] != "198.51.100.1" || limited[1].Details["remote"] != "198.51.100.3" {
 		t.Fatalf("429 entries = %+v", limited)
+	}
+}
+
+// Anonymous refusals leave a sample in the audit log and their total in the metrics.
+func TestServerSamplesAnonymousRefusals(t *testing.T) {
+	r := newRig(t, "")
+	for range 30 {
+		for _, path := range []string{"/api/v1/me", "/mcp"} {
+			if code, _ := r.do("GET", path, "", ""); code != http.StatusUnauthorized {
+				t.Fatalf("%s: %d", path, code)
+			}
+		}
+	}
+	_, es := r.auditEntries()
+	if got := find(es, func(e audit.Entry) bool { return e.Actor == "anonymous" }); len(got) != 1 {
+		t.Fatalf("%d audit entries for 60 anonymous requests: %+v", len(got), got)
+	}
+	_, body := r.do("GET", "/metrics", "", "")
+	if want := `trica_audit_anonymous_refusals_total{status="401"} 60`; !strings.Contains(body, want+"\n") {
+		t.Errorf("no %q in /metrics", want)
 	}
 }
