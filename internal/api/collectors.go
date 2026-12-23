@@ -127,8 +127,9 @@ type CollectorInstance struct {
 	Name   string `json:"name"`
 	// Origin is "server" (in this server's targets file) or "reported".
 	Origin string `json:"origin"`
-	// Status is ok, failing, pending (configured, no run yet) or stale
-	// (configured, last attempt older than three intervals and a timeout).
+	// Status is ok, failing, pending (configured, no run yet) or stale (last
+	// attempt older than the threshold of its health record: see
+	// stale_after_seconds; a source that declares no interval never is).
 	Status string        `json:"status"`
 	Config *TargetConfig `json:"config,omitempty"`
 	Health *SourceHealth `json:"health,omitempty"`
@@ -237,7 +238,7 @@ func (s *Server) instances(ctx context.Context) (map[string][]CollectorInstance,
 		}
 		configured[t.Source()] = true
 		in := CollectorInstance{Source: t.Source(), Kind: t.Kind, Name: t.Name, Origin: originServer, Config: targetConfig(t, mods[t.Kind]), Health: health[t.Source()]}
-		in.Status = s.instanceStatus(t, in.Health)
+		in.Status = instanceStatus(in.Health)
 		out[t.Kind] = append(out[t.Kind], in)
 	}
 	for source, h := range health {
@@ -245,10 +246,7 @@ func (s *Server) instances(ctx context.Context) (map[string][]CollectorInstance,
 			continue
 		}
 		kind := h.Module
-		in := CollectorInstance{Source: source, Kind: kind, Name: strings.TrimPrefix(source, kind+":"), Origin: originReported, Health: h, Status: instOK}
-		if !h.OK {
-			in.Status = instFailing
-		}
+		in := CollectorInstance{Source: source, Kind: kind, Name: strings.TrimPrefix(source, kind+":"), Origin: originReported, Health: h, Status: ranStatus(h)}
 		out[kind] = append(out[kind], in)
 	}
 	rank := map[string]int{instFailing: 0, instStale: 1, instPending: 2, instOK: 3}
@@ -268,19 +266,39 @@ func (s *Server) instances(ctx context.Context) (map[string][]CollectorInstance,
 }
 
 // instanceStatus is the status of a configured target: pending until it has
-// run once; stale when its last attempt is older than three intervals and a
-// timeout, which says the collector is not running at all; otherwise what its
-// last run says.
-func (s *Server) instanceStatus(t collect.Target, h *SourceHealth) string {
-	switch {
-	case h == nil:
+// run once, then what its health record says.
+func instanceStatus(h *SourceHealth) string {
+	if h == nil {
 		return instPending
-	case s.now().Sub(h.LastAttempt) > 3*t.EffectiveInterval()+t.EffectiveTimeout():
+	}
+	return ranStatus(h)
+}
+
+// ranStatus is the status of a source that has run: stale when it has been
+// silent past its threshold, which says the collector is not running (or not
+// reaching the server) and so outranks what its last run said.
+func ranStatus(h *SourceHealth) string {
+	switch {
+	case h.Stale:
 		return instStale
 	case h.OK:
 		return instOK
 	}
 	return instFailing
+}
+
+// staleAfter is the silence after which a source is stale, zero for never. A
+// target of this server's targets file follows the file; any other source
+// follows the interval it declared, with a floor, and one that declared none
+// has no threshold.
+func staleAfter(configured map[string]collect.Target, source string, interval, timeout time.Duration) time.Duration {
+	if t, ok := configured[source]; ok {
+		return collect.StaleAfter(t.EffectiveInterval(), t.EffectiveTimeout())
+	}
+	if interval <= 0 {
+		return 0
+	}
+	return max(collect.StaleAfter(interval, timeout), collect.DeclaredStaleFloor)
 }
 
 // targetConfig is the view of a target. It never copies a value that can be a

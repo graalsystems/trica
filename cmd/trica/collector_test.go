@@ -200,6 +200,13 @@ enrol_token_files:
 	})
 	stop()
 
+	// The interval of the collector's own targets file crossed the transport:
+	// it is what lets the server call this target silent.
+	var intervalMS int64
+	if err := pool.QueryRow(ctx, `SELECT interval_ms FROM source_health WHERE source = 'arista:sw-a1'`).Scan(&intervalMS); err != nil || intervalMS != 200 {
+		t.Fatalf("declared interval: %d %v", intervalMS, err)
+	}
+
 	// The certificate and key are kept in the state directory, owner only.
 	entries, err := os.ReadDir(filepath.Join(state, "arista_sw-a1"))
 	if err != nil || len(entries) == 0 {

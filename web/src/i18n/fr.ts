@@ -971,6 +971,8 @@ export const fr: Record<MessageKey, string> = {
   "collectors.origin": "Origine",
   "collectors.reportedNote": "Cette instance se configure là où elle tourne (un collecteur distant ou l'agent d'hôte) : seule sa santé est connue ici.",
   "collectors.interval": "Intervalle",
+  "collectors.declaredInterval": "Intervalle déclaré",
+  "collectors.staleAfter": "Silencieux après",
   "collectors.timeout": "Délai maximal",
   "collectors.domain": "Domaine de routage",
   "collectors.tls": "TLS",

@@ -277,10 +277,22 @@ domain, TLS settings and options; a secret-kind option or one named like a secre
 reference, never as a value. The username and the secret reference of a target are shown to an
 administrator only; a plain password written in the file (which the runner refuses) shows as
 `[redacted]`. A remote `trica collector` keeps its targets on its own host: the server sees only
-its health, so its instances show as "reported", with no configuration.
+its health and the interval and timeout each run declares, so its instances show as "reported",
+with no configuration.
 
 An instance is `ok` or `failing` after its last run, `pending` before its first, and `stale` when
-its last attempt is older than three intervals plus a timeout (the collector is not running at all).
+it has been silent too long: the collector is not running, or what it sends does not arrive.
+
+| Source | Stale when its last attempt is older than |
+|---|---|
+| A target of the server's targets file | three intervals plus a timeout |
+| A source that declared its interval (a remote `trica collector`; any collector that sets `Health.Interval`) | the same, from what it declared, and never less than 15 minutes |
+| A source that declared none (the host agent, an older collector, one that does not set it) | never |
+
+A remote collector declares on every run, so upgrade the server first, then the collectors: an
+older server ignores the two fields, and an older collector is never stale. A source that is
+removed for good (a target taken out of a remote targets file, or renamed) keeps its health
+record, and so stays stale.
 
 ### Adding a module
 
@@ -368,5 +380,18 @@ Mode 1 serves them on the server's `/metrics`, mode 2 on `metrics_addr`. Labels 
 | `trica_collector_spooled_batches` | Mode 2, label `source`: batches waiting for the server. |
 | `trica_collector_sent_batches_total` | Mode 2: batches the server accepted. |
 | `trica_collector_dropped_batches_total` | Mode 2: batches lost to a full spool. |
+
+The server also exposes, on its own `/metrics` and for every source that has a health record,
+remote ones included, with the label `source` (`<kind>:<name>`):
+
+| Metric | Meaning |
+|---|---|
+| `trica_source_last_attempt_age_seconds` | Seconds since the last run the source reported. |
+| `trica_source_stale_after_seconds` | The threshold above; absent for a source that is never stale. |
+
+A silent target is `trica_source_last_attempt_age_seconds > trica_source_stale_after_seconds`.
+Alert on that rather than on a collector's own metrics, which may not be scraped once its link is
+down. The values are read from the database, so every replica exposes the same ones: aggregate
+with `max by (source)`.
 
 Logs are JSON with the keys `source`, `collector` and `target`; they never contain a credential.

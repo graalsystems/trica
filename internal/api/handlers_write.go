@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/graalsystems/trica/internal/collect"
 	"github.com/graalsystems/trica/internal/reconcile"
 	"github.com/graalsystems/trica/internal/search"
 	"github.com/graalsystems/trica/internal/store"
@@ -639,20 +640,31 @@ func (s *Server) hCollectionHealth(c *call) error {
 // source belongs to when the binary has one for its prefix.
 func (s *Server) sourceHealth(ctx context.Context) ([]SourceHealth, error) {
 	rows, err := s.st.Pool.Query(ctx, `SELECT source, collector, target, version, ok, last_attempt, last_success, last_error,
-		duration_ms, items, warnings, failures FROM source_health ORDER BY source`)
+		duration_ms, items, warnings, failures, interval_ms, timeout_ms FROM source_health ORDER BY source`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	mods := moduleIndex(s.collectorSource())
+	src := s.collectorSource()
+	mods := moduleIndex(src)
+	configured := map[string]collect.Target{}
+	for _, t := range src.Targets() {
+		configured[t.Source()] = t
+	}
 	all := []SourceHealth{}
 	for rows.Next() {
 		var h SourceHealth
 		var warnings []byte
+		var intervalMS, timeoutMS int64
 		if err := rows.Scan(&h.Source, &h.Collector, &h.Target, &h.Version, &h.OK, &h.LastAttempt, &h.LastSuccess, &h.LastError,
-			&h.DurationMS, &h.Items, &warnings, &h.Failures); err != nil {
+			&h.DurationMS, &h.Items, &warnings, &h.Failures, &intervalMS, &timeoutMS); err != nil {
 			return nil, err
 		}
+		interval := time.Duration(intervalMS) * time.Millisecond
+		after := staleAfter(configured, h.Source, interval, time.Duration(timeoutMS)*time.Millisecond)
+		h.IntervalSeconds = int64(interval / time.Second)
+		h.StaleAfterSeconds = int64(after / time.Second)
+		h.Stale = after > 0 && s.now().Sub(h.LastAttempt) > after
 		h.Module = moduleOf(h.Source, mods)
 		h.LastError = scrubError(h.LastError)
 		_ = json.Unmarshal(warnings, &h.Warnings)

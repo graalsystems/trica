@@ -973,6 +973,8 @@ export const en = {
   "collectors.origin": "Origin",
   "collectors.reportedNote": "This instance is configured where it runs (a remote collector or the host agent): only its health is known here.",
   "collectors.interval": "Interval",
+  "collectors.declaredInterval": "Declared interval",
+  "collectors.staleAfter": "Stale after a silence of",
   "collectors.timeout": "Timeout",
   "collectors.domain": "Routing domain",
   "collectors.tls": "TLS",
