@@ -237,7 +237,10 @@ type DatabaseConfig struct {
 
 // HTTPConfig configures the listener.
 type HTTPConfig struct {
-	Addr            string        `yaml:"addr"`
+	Addr string `yaml:"addr"`
+	// PortalAddr opens a second listener that serves the portal only, to people
+	// signed in through OIDC (ADR 0079). Empty: no portal listener.
+	PortalAddr      string        `yaml:"portal_addr"`
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout"`
 }
 
@@ -334,6 +337,9 @@ func (c *Config) validate() error {
 	}
 	if o := c.Auth.OIDC; o != nil && (o.Issuer == "" || len(o.Audience) == 0) {
 		return errors.New("config: auth.oidc needs an issuer and at least one audience")
+	}
+	if c.HTTP.PortalAddr != "" && c.Auth.OIDC == nil {
+		return errors.New("config: http.portal_addr needs auth.oidc: the portal takes no API token (ADR 0079)")
 	}
 	if o := c.Auth.OIDC; o != nil && len(o.InteractiveClients) > 0 {
 		if slices.Contains(o.InteractiveClients, "") {

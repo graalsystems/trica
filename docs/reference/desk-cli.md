@@ -66,3 +66,13 @@ something changed and the revision did not rise, or when the revision went back.
 
 Commit the lock with the definitions and run `trica desk lock --check` in the repository's
 checks: a change then has to raise `revision` and rewrite the lock.
+
+## paths
+
+```
+trica desk paths --json
+```
+
+Prints what the [portal listener](security.md#the-portal-listener) serves, as `exact`,
+`prefix` and `deny_prefix`. It reads no definition and no configuration: the list is part of
+the program. A deployment compares the routes of its public name with it.

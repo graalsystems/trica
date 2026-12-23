@@ -7,6 +7,7 @@ variables override it. `TRICA_CONFIG` names the file when `--config` is not give
 |---|---|---|---|
 | `database.url_file` | `TRICA_DATABASE_URL` (the URL itself, takes precedence) | none, required | File holding the PostgreSQL URL, typically a mounted Secret. The URL is never logged. |
 | `http.addr` | `TRICA_HTTP_ADDR` | `:8080` | Listen address. |
+| `http.portal_addr` | | none (no portal listener) | Listen address of the [portal listener](security.md#the-portal-listener), a port apart from `http.addr`, that serves the portal only (ADR 0079). Needs `auth.oidc`. Chart: `portal.enabled`. |
 | `http.shutdown_timeout` | | `20s` | Grace period for in-flight requests on SIGTERM. |
 | `log_level` | `TRICA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stderr. |
 | `migrate_on_start` | | `true` | Apply pending migrations before serving, under an advisory lock (ADR 0014). |

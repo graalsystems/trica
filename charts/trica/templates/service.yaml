@@ -11,6 +11,12 @@ spec:
       port: {{ .Values.service.port }}
       targetPort: http
       protocol: TCP
+    {{- if .Values.portal.enabled }}
+    - name: portal
+      port: {{ .Values.portal.port }}
+      targetPort: portal
+      protocol: TCP
+    {{- end }}
     {{- if .Values.transport.enabled }}
     - name: transport
       port: {{ .Values.transport.port }}

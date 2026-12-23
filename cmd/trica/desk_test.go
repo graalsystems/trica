@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -70,7 +72,7 @@ func TestDeskCommands(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"desk"}, {"desk", "paths"}, {"desk", "check"}, {"desk", "check", examples, "more"},
+		{"desk"}, {"desk", "paths"}, {"desk", "paths", "--json", "more"}, {"desk", "check"}, {"desk", "check", examples, "more"},
 		{"desk", "plan", examples}, {"desk", "plan", examples, "--answer", "noequals"},
 		{"desk", "plan", examples, "--type", "x", "--requester", "a@example.com", "--answer", "a=1", "--answer", "a=2"},
 		{"desk", "plan", examples, "--type", "x", "--requester", "a@example.com"},
@@ -131,5 +133,25 @@ func TestDeskLock(t *testing.T) {
 	}
 	if _, err := runCmd(t, "desk", "lock", dir); err == nil {
 		t.Error("a broken lock was overwritten")
+	}
+}
+
+// The list a deployment routes to the portal listener, as its tests read it (ADR 0079).
+func TestDeskPathsPrintsThePortalContract(t *testing.T) {
+	out, err := runCmd(t, "desk", "paths", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string][]string
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("%v: %q", err, out)
+	}
+	want := map[string][]string{
+		"exact":       {"/", "/portal", "/oidc/callback", "/ui-config.json", "/favicon.svg", "/api/v1/me"},
+		"prefix":      {"/portal/", "/assets/", "/theme/", "/api/v1/desk/"},
+		"deny_prefix": {"/api/v1/desk/admin/"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

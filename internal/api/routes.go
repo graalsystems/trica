@@ -25,6 +25,9 @@ type route struct {
 	// authentication and no right. Empty means the endpoint is public (probes
 	// only).
 	Action string
+	// Portal routes are also served on the portal listener, and are the only ones it
+	// serves (ADR 0079): GET /me and /desk/, never /desk/admin/.
+	Portal bool
 	// Mutating routes are audited by wrap.
 	Mutating bool
 	// Audit is the audit action name of a mutating route.
@@ -135,7 +138,7 @@ func (s *Server) routeTable() []route {
 		{Method: "GET", Path: "/openapi.json", ID: "getOpenAPI", Tag: tOps, Action: ActionRead,
 			Summary:   "This document, generated from the route table and the schema registry.",
 			Responses: ok(map[string]any{}), H: s.hOpenAPI},
-		{Method: "GET", Path: "/me", ID: "getMe", Tag: tOps, Action: ActionAny,
+		{Method: "GET", Path: "/me", ID: "getMe", Tag: tOps, Action: ActionAny, Portal: true,
 			Summary:   "Who the caller is and which actions it holds, possibly none (what a UI may offer; the server still checks every call).",
 			Responses: ok(Me{}), H: s.hMe},
 		{Method: "GET", Path: "/health/collection", ID: "getCollectionHealth", Tag: tOps, Action: ActionRead,

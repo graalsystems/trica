@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,19 +11,22 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/desk"
 )
 
 const deskUse = `usage: trica desk check DIR
        trica desk plan DIR --type KEY --requester EMAIL [--filer EMAIL] [--answer FIELD=VALUE]...
-       trica desk lock [--check] DIR`
+       trica desk lock [--check] DIR
+       trica desk paths --json`
 
 // runDesk is `trica desk`: the checks of the desk definitions (ADR 0074), made where they
-// are changed. It reads no database and contacts no server.
+// are changed, and the path list of the portal (ADR 0079). It reads no database and
+// contacts no server.
 func runDesk(args []string, stdout, stderr io.Writer) error {
 	usageError := func() error {
 		fmt.Fprintln(stderr, deskUse)
-		return errors.New("usage: trica desk check|plan|lock")
+		return errors.New("usage: trica desk check|plan|lock|paths")
 	}
 	if len(args) == 0 {
 		return usageError()
@@ -30,6 +34,8 @@ func runDesk(args []string, stdout, stderr io.Writer) error {
 	cmd, args := args[0], args[1:]
 	switch cmd {
 	case "check", "plan", "lock":
+	case "paths":
+		return printPortalPaths(args, stdout, stderr, usageError)
 	default:
 		return usageError()
 	}
@@ -93,6 +99,24 @@ func runDesk(args []string, stdout, stderr io.Writer) error {
 			strings.Join(files, ", "), bundle.Revision, len(bundle.Types), len(bundle.Groups), len(bundle.Catalogs), len(bundle.Providers))
 	}
 	return nil
+}
+
+// printPortalPaths is `trica desk paths --json`: what the portal listener serves, for
+// whoever routes a public name to it to compare with what they route. JSON is its only
+// form: it is read by the tests of a deployment.
+func printPortalPaths(args []string, stdout, stderr io.Writer, usageError func() error) error {
+	flags := flag.NewFlagSet("desk paths", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	asJSON := flags.Bool("json", false, "print the list as JSON (required)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if !*asJSON || flags.NArg() > 0 {
+		return usageError()
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(api.PortalPaths())
 }
 
 // answerFlags collects the repeated --answer FIELD=VALUE.

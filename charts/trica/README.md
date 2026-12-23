@@ -33,11 +33,14 @@ restricted NetworkPolicy, collectors, transport). Where the image comes from is 
 | `theme.url` / `sha256` | `""` / `""` | A theme archive (zip) downloaded once from an `https` URL, kept in PostgreSQL, and verified against `sha256` before anything reads it: a mismatch applies nothing. Both are required together; exclusive with `builtin` and `existingConfigMap`. |
 | `theme.locked` | `false` | The theme above always wins: an administrator's choice in the console (stored in PostgreSQL, shared by every replica) is ignored and the API refuses to change it. Needs one of the sources above. |
 | `theme.existingConfigMap` / `archiveKey` | `""` / `""` | A ConfigMap holding your theme, mounted read-only at `/etc/trica/theme` (a directory mount, so an edited ConfigMap is picked up within a minute, no restart). With `archiveKey`, the key that holds a zip archive (`kubectl create configmap trica-theme --from-file=theme.zip`); without it, the keys are the files of the theme (`--from-file=my-theme/`). A theme that fails validation is logged and counted, never fatal ([format](../../docs/reference/themes.md)). Set the theme here, not in `config.web.theme`. |
+| `portal.enabled` | `false` | Portal listener on its own port and Service port (ADR 0079): the portal only, no API token, no probe nor metric. Needs `config.auth.oidc`; the server refuses to start without it. |
+| `portal.port` | `8082` | Listen and Service port of the portal. |
+| `portal.ingressFrom` | `[]` | Peers allowed on the portal port (the proxy in front of it); empty means any pod of the namespace. |
 | `transport.enabled` | `false` | Mutual-TLS endpoint for agents, on its own port and Service port (ADR 0025). Needs `transport.hosts` and `transport.existingClaim`; the chart refuses to render without them. |
 | `transport.port` / `hosts` | `8443` / `[]` | Listen port; names and IPs agents dial (the server certificate's). |
 | `transport.existingClaim` / `subPath` | `""` / `""` | PersistentVolumeClaim holding the CA (`ca.pem`, `ca-key.pem`). Losing it un-enrols every agent; ReadWriteMany with several replicas. |
 | `transport.ingressFrom` | `[]` | Peers allowed on the transport port; empty means any pod of the namespace. |
-| `networkPolicy.enabled` | `true` | Ingress on the HTTP port, and on the transport port when enabled. |
+| `networkPolicy.enabled` | `true` | Ingress on the HTTP port, and on the portal and transport ports when enabled. |
 | `networkPolicy.ingressFrom` | `[]` | Allowed peers; empty means any pod of the namespace. |
 | `networkPolicy.egressTo` | `[]` | Egress rules besides DNS; empty leaves egress open. List the database when set. |
 | `serviceMonitor.enabled` / `interval` / `labels` | `false` / `30s` / `{}` | Prometheus Operator scrape of `/metrics`. |
