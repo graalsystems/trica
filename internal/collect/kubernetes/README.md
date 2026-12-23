@@ -62,6 +62,8 @@ targets:
 | `options.argocd` | bool, default `false` | Also lists `applications.argoproj.io` in `argocd_namespace` (read-only). Set it on the collector of the cluster that runs Argo CD. |
 | `options.argocd_namespace` | name, default `argocd` | Where the Applications live. |
 | `options.argocd_clusters` | map server or name to environment | The environment of an Application's destination: `{"https://203.0.113.1:6443": dev}`. In-cluster destinations are this cluster. An unmapped one is named after its host and reported as a warning. Never read from Argo CD's cluster Secrets (they hold tokens). |
+| `options.argocd_project_prefix` | text, default `tenant-` | A project `<prefix><x>` deploys the application `<x>`. Empty: no prefix, every project but `default` is read as `<x>` with its suffix removed. |
+| `options.argocd_project_suffixes` | list, default `-ci` | The first listed suffix the project name ends with is removed, once (`tenant-<x>-ci` deploys `<x>`). `[]` removes nothing. |
 | `options.argocd_platform_projects` | list of Argo CD projects | Applications of these projects are all components of the application `platform`. |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
 | `timeout` | duration | Bounds the whole run (default 30 s), and each request. |
@@ -101,7 +103,8 @@ object a full-scope run no longer sees; its CronJob (or standalone Job) keeps it
 
 Application name, in order: `trica.io/application` (annotation or label of the
 Application); a platform project (`platform`); `app.kubernetes.io/part-of`; the
-project `tenant-<x>` (`-ci` dropped); any other named project but `default`; the
+project naming convention, `tenant-<x>` by default with `-ci` dropped
+(`argocd_project_prefix`, `argocd_project_suffixes`); any other named project but `default`; the
 Application's name without its environment suffix. Component: `trica.io/component`, else the name without the
 application prefix and the suffix. The same instance seen by workload labels
 (here or from another cluster's collector) and by Argo CD has the same key, so

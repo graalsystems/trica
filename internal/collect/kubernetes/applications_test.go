@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -541,6 +542,43 @@ func TestPlaceWorkload(t *testing.T) {
 			app, comp, ok := x.placeWorkload(tc.w)
 			if ok != tc.wantAnyApp || app != tc.app || comp != tc.comp {
 				t.Errorf("got %q/%q (%v), want %q/%q (%v)", app, comp, ok, tc.app, tc.comp, tc.wantAnyApp)
+			}
+		})
+	}
+}
+
+// The project naming convention is the two options' (issue 242), read as a
+// target writes them. The defaults are the rows of TestNamer and "defaults".
+func TestNamerProjectConvention(t *testing.T) {
+	for _, tc := range []struct {
+		name, options, project, want string
+	}{
+		{"defaults", ``, "tenant-orion-ci", "orion"},
+		{"defaults, another convention", ``, "team-orion", "team-orion"},
+		{"another prefix", `argocd_project_prefix: team-`, "team-orion", "orion"},
+		{"another prefix keeps the default suffix", `argocd_project_prefix: team-`, "team-orion-ci", "orion"},
+		{"another prefix replaces the default one", `argocd_project_prefix: team-`, "tenant-orion", "tenant-orion"},
+		{"another suffix list", `argocd_project_suffixes: [-build, -prod]`, "tenant-orion-prod", "orion"},
+		{"another suffix list replaces the default one", `argocd_project_suffixes: [-build]`, "tenant-orion-ci", "orion-ci"},
+		{"one suffix is removed, the first listed", `argocd_project_suffixes: [-prod, -eu]`, "tenant-orion-eu-prod", "orion-eu"},
+		{"an empty suffix list", `argocd_project_suffixes: []`, "tenant-orion-ci", "orion-ci"},
+		{"a blank suffix is ignored", `argocd_project_suffixes: ["", " -qa "]`, "tenant-orion-qa", "orion"},
+		{"no prefix", "argocd_project_prefix: \"\"\nargocd_project_suffixes: [-prod]", "orion-prod", "orion"},
+		{"no prefix, the default project names nothing", `argocd_project_prefix: ""`, "default", "bf"},
+		{"nothing left after the suffix", `argocd_project_suffixes: [-ci]`, "tenant--ci", "tenant-ci"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var target collect.Target
+			if err := yaml.Unmarshal([]byte(tc.options), &target.Options); err != nil {
+				t.Fatal(err)
+			}
+			var o options
+			if err := target.DecodeOptions(&o); err != nil {
+				t.Fatal(err)
+			}
+			got, platform := o.config("").names.application(&argoApp{name: "bf-dev", project: tc.project}, "dev")
+			if got != tc.want || platform {
+				t.Fatalf("project %q: %q (platform %v), want %q", tc.project, got, platform, tc.want)
 			}
 		})
 	}
