@@ -408,3 +408,36 @@ func withToken(t collect.Target) collect.Target {
 	t.Password = "env:TRICA_TEST_K8S_TOKEN"
 	return t
 }
+
+// TestLinkOptions: what the link options refuse.
+func TestLinkOptions(t *testing.T) {
+	build := func(extra map[string]any) error {
+		o := map[string]any{"cluster": "lab-cluster"}
+		for k, v := range extra {
+			o[k] = v
+		}
+		_, err := New(FakeKubernetes().TargetWith("lab", o))
+		return err
+	}
+	if err := build(map[string]any{"links_argocd": "argo-cd",
+		"links_argocd_resources": map[string]string{"Certificate.cert-manager.io": "certs"}}); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		extra map[string]any
+		want  string
+	}{
+		"not an application": {map[string]any{"links_argocd": "!!"}, "links_argocd"},
+		"empty kind":         {map[string]any{"links_argocd_resources": map[string]string{" ": "a"}}, "needs a kind"},
+		"empty application":  {map[string]any{"links_argocd_resources": map[string]string{"Certificate.cert-manager.io": ""}}, "needs a kind"},
+		"a pattern":          {map[string]any{"links_argocd_resources": map[string]string{"*.cert-manager.io": "a"}}, "exact"},
+		"group/kind":         {map[string]any{"links_argocd_resources": map[string]string{"cert-manager.io/Certificate": "a"}}, "exact"},
+		"twice":              {map[string]any{"links_argocd_resources": map[string]string{"Secret": "a", strings.Repeat(" ", 1) + "Secret": "b"}}, "twice"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := build(tc.extra); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %v, want one that says %q", err, tc.want)
+			}
+		})
+	}
+}

@@ -39,6 +39,23 @@ theirs.
    shared tool would put any two instances two hops apart. Every other relation is still
    followed by default.
 
+## What the `kubernetes` collector deduces
+
+Each source is an option of the target, off by default. One assembler merges what all of them
+find, per pair (rule 5).
+
+| Option | Read | Evidence |
+|---|---|---|
+| `links_argocd` | the Argo CD Applications, already listed | `argocd_application` |
+| `links_argocd_resources` | the group, kind and namespace in their `status.resources` | `argocd_resource` |
+
+Whose evidence it is. The subject is the instance made from the Application. One exception: an
+Application filed under `platform` that deploys into a namespace where other applications have
+instances (the secrets and policies of a tenant) speaks of those instances, not of the platform.
+With several applications in the namespace, each gets the link: nothing says which one consumes
+the resource, and evidence that is never promoted costs a review line, not a wrong impact. With
+none, or in a namespace of `platform_namespaces`, the Application's own instance keeps it.
+
 ## Consequences
 
 - Attributes are not merged across sources: the winning claim holds the whole row (priority

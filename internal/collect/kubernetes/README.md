@@ -64,6 +64,8 @@ targets:
 | `options.argocd_clusters` | map server or name to environment | The environment of an Application's destination: `{"https://203.0.113.1:6443": dev}`. In-cluster destinations are this cluster. An unmapped one is named after its host and reported as a warning. Never read from Argo CD's cluster Secrets (they hold tokens). |
 | `options.argocd_platform_projects` | list of Argo CD projects | Applications of these projects are all components of the application `platform`. An Application that carries `trica.io/application` is that application instead, and so are its workloads, whatever their `part-of` label. |
 | `options.platform_applications` | map Application name to application | Platform tools that are applications of their own. See [Platform tools as applications](#platform-tools-as-applications). |
+| `options.links_argocd` | application | The application Argo CD is: the instance of every Application gets an evidence link to it. See [Evidence links](#evidence-links). Off by default. |
+| `options.links_argocd_resources` | map `Kind.group` to application | Who serves a kind of resource Argo CD deploys. See [Evidence links](#evidence-links). Empty by default. |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
 | `timeout` | duration | Bounds the whole run (default 30 s), and each request. |
 
@@ -141,6 +143,40 @@ collectors of the other clusters too). Set the component on the workload, not on
 
 Listing a tool changes the identity of its instances (`platform/<component>/...` to
 `<application>/<component>/...`): the old objects become `absent`, new ones appear.
+
+### Evidence links
+
+Two options turn what an Argo CD Application already says into `relies_on` relations from a
+component instance to an application. They are evidence and move no impact (ADR 0075): declare
+`depends_on` or `calls` to make a link count. Both need `argocd`, are off by default, and read
+nothing more than the list of Applications.
+
+```yaml
+options:
+  argocd: true
+  links_argocd: argo-cd
+  links_argocd_resources:
+    Certificate.cert-manager.io: certificates
+    InfisicalSecret.secrets.infisical.com: vault
+```
+
+| Option | Finds | `evidence` | `reasons` |
+|---|---|---|---|
+| `links_argocd` | every Application's instance | `argocd_application` | `Argo CD Application <name>` |
+| `links_argocd_resources` | each mapped kind in `status.resources` | `argocd_resource` | `<Kind.group> in Argo CD Application <name>` |
+
+- A key of `links_argocd_resources` is the exact `Kind.group`, the kind alone for the core group
+  (`Secret`).
+- A pair gets one relation: the union of what was found, sorted, without counters, `level` the
+  strongest (`high` here). Every relation is `deduced`.
+- The subject is the Application's instance. But an Application filed under the platform that
+  deploys into a namespace where other applications have instances (what provisions a tenant)
+  speaks of those instances, all of them; a resource is placed by its own namespace, a
+  cluster-scoped one by the Application's destination. It stays the Application's own instance
+  when the namespace holds no other application, or is one of `platform_namespaces`. Only the
+  instances this collector sees count: those of its cluster's workloads and of the Applications.
+- A link of an instance to its own application is dropped. The target application is created
+  when nothing else reports it, so check the spelling.
 
 ### Caveats
 
