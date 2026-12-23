@@ -27,6 +27,20 @@ a pasted secret stops the start instead of collecting nothing.
 | `options` | Collector-specific settings; unknown keys are an error. |
 | `options.vlan_domain` | Arista, MikroTik, pfSense: the layer-2 domain the target's VLANs are identified in (`<domain>:<vid>`), `default` when unset. Targets on the same network use the same domain, so a VLAN seen by a switch and by the firewall is one object ([ADR 0050](../adr/0050-vlan-layer2-domain.md)). MAAS has `options.vlan_domains`, a map from fabric name to domain (a fabric not listed is its own domain), and `options.untagged_vids`, a map from fabric name to the VID the switches use for the fabric's untagged VLAN, which MAAS reports as VID 0. |
 
+### Checking a targets file
+
+`trica collector check --targets FILE` builds every target the way the server and the remote
+collector do at start, and stops there: no equipment is contacted and no password is read, so
+it runs in a merge request. It prints one `refused:` line per target that cannot be built (an
+unknown kind, an unknown option, a value the collector refuses, a bad `domain`) and exits
+non-zero; a file that does not parse (unknown key, duplicate `kind:name`, a password that is not
+a reference) is reported first, alone, and a file with no target is refused. Run it with the
+binary of the version that will read the file: options differ between versions.
+
+It does not prove that a target can collect. Addresses, credentials and rights are only tried by
+a run. One thing is read from disk: the `tls.ca_file` of the collectors that load it while being
+built, so those files must exist where the check runs.
+
 One example per kind (documentation addresses, names and MACs; nothing here is a real device):
 
 ```yaml
@@ -250,6 +264,13 @@ hit every device at once.
 A target removed from the file stays on the Collectors page as "reported" for as long as its row
 exists on the health board: nothing is deleted (a source nobody runs any more is only silent).
 
+## Platform tools as applications
+
+The `kubernetes` collector files the Applications of `argocd_platform_projects` under one
+application, `platform`. The option `platform_applications` maps the exact name of an Argo CD
+Application, without its environment suffix, to an application of its own (no wildcard). See
+[the module's README](../../internal/collect/kubernetes/README.md#platform-tools-as-applications).
+
 ## Collector modules
 
 Every collector is a module that describes itself ([ADR 0055](../adr/0055-collector-modules-describe-themselves.md)):
@@ -393,6 +414,38 @@ enrol_token_files:                    # only until a target has its certificate
 - Credentials of the equipment are file or environment references, exactly as in mode 1.
 - Not proven: renewal of the client certificate over a long run (the transport tests cover it;
   the collector's use of it is not run for longer than the tests).
+
+### On Kubernetes
+
+The chart's `remoteCollector` block runs `trica collector` as a Deployment of its own, in the
+release of the server or, with `server.enabled: false`, alone in another cluster
+([example](../../charts/trica/examples/remote-collector.yaml); every key is in the
+[chart README](../../charts/trica/README.md#remote-collector)). The server side needs
+`transport.enabled` and a route from the collector to its transport port that does not terminate
+TLS.
+
+1. Print the server's CA certificate (public) and put it in a ConfigMap where the collector runs:
+
+   ```bash
+   kubectl exec deploy/trica -- trica enrol ca --config /etc/trica/trica.yaml > ca.pem
+   kubectl create configmap trica-transport-ca --from-file=ca.pem
+   ```
+
+2. Create one token per target on the server and store them as keys of a Secret where the
+   collector runs, the key being `<kind>_<name>`:
+
+   ```bash
+   kubectl exec deploy/trica -- trica enrol create --config /etc/trica/trica.yaml \
+     --binding arista:sw-a1 --ttl 24h > arista_sw-a1
+   kubectl create secret generic trica-enrol --from-file=arista_sw-a1
+   ```
+
+3. Set `remoteCollector.serverUrl`, `ca.existingConfigMap`, `enrolment.existingSecret` and the
+   targets. When `serverUrl` is an address, `serverName` is one of the server's `transport.hosts`.
+
+Once every target has its certificate (`trica_collector_sent_batches_total` counts for each) the
+token Secret can be deleted. The state volume is what must be kept. A target added later needs
+its own token.
 
 ## Metrics
 

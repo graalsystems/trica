@@ -65,6 +65,20 @@ and is off by default; the service account token is mounted only when it is on.
 - Collection pauses for up to the retry period when the collecting replica dies.
 - An interval shorter than a run is not an error, it shows as skips; the operator lengthens it.
 
+## Amendment (2026-12-23): the chart runs the remote collector
+
+The chart renders `trica collector` as a Deployment of its own (`remoteCollector`), and can
+install it without a server (`server.enabled: false`). One chart, not a second one: the release
+packages one, and the collector and the server it speaks to then carry one version.
+
+- **One replica, recreated.** The state directory holds one identity and one spool per target; two
+  processes would share them. The claim is ReadWriteOnce, hence `Recreate`.
+- **Its own ServiceAccount and labels**, so that the credentials of the equipment and the
+  cluster-reading role belong to a pod that serves no request, and so that the server's Service
+  and NetworkPolicy do not select it. The role is the same template as the in-server one.
+- **Enrolment is unchanged**: one single-use token per target, as a file of a Secret.
+- **`trica enrol ca`** prints the CA certificate, because the server image has no shell.
+
 ## Amendment (2026-12-23): a silent target is stale, wherever it runs
 
 The server knew the interval of the targets of its own targets file only, so an instance reported

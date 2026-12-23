@@ -10,6 +10,16 @@ image:
 
 imagePullSecrets: []
 
+# The server (console, API, MCP, database). false installs no server, for a
+# release that only runs a remote collector (remoteCollector below).
+server:
+  enabled: true
+
+# The server Deployment's update strategy, as is. Empty: the Kubernetes default
+# (RollingUpdate). A ReadWriteOnce volume (the transport CA claim) keeps a new
+# pod from starting while the old one holds it: use {type: Recreate} then.
+strategy: {}
+
 # More than one replica is safe: migrations and the absence sweep take
 # PostgreSQL advisory locks.
 replicaCount: 1
@@ -144,6 +154,81 @@ collect:
       argocd: false
       argocdNamespace: argocd
 
+# A collector that runs apart from the server (`trica collector`, mode 2 of
+# docs/reference/collectors.md), next to equipment the server cannot reach, and
+# pushes its batches over the mutual-TLS transport. Off by default. It has its
+# own service account, labels and volume; the server's settings above do not
+# apply to it. image, imagePullSecrets, the security contexts and
+# terminationGracePeriodSeconds are shared.
+remoteCollector:
+  enabled: false
+  # The server's transport endpoint, https://host:port.
+  serverUrl: ""
+  # The name checked in the server certificate, when serverUrl is an address:
+  # one of the server's transport.hosts.
+  serverName: ""
+  # An existing ConfigMap holding the server's CA certificate (public), as
+  # printed by `trica enrol ca`.
+  ca:
+    existingConfigMap: ""
+    key: ca.pem
+  logLevel: info
+  # How often spooled batches are resent; 30s when empty.
+  flushInterval: ""
+  metrics:
+    # /metrics and the readiness probe; 0 turns both off.
+    port: 9102
+  # Targets and credentials, as in collect.*, mounted at the same paths.
+  targets: []
+  targetsConfigMap: ""
+  targetsKey: targets.yaml
+  secrets: []
+  configMaps: []
+  # One-time enrolment tokens, one per target (`trica enrol create --binding
+  # <kind>:<name>`), as keys of an existing Secret. A target's key is
+  # <kind>_<name>; files maps a source to another key, and is required with
+  # targetsConfigMap. Needed until the target has its certificate.
+  enrolment:
+    existingSecret: ""
+    files: {}
+    #  "arista:sw-a1": arista-token
+  # The state directory: per target, client certificate, key and spool (up to
+  # 64 MiB each). Losing it means enrolling again.
+  state:
+    # An existing PersistentVolumeClaim; empty creates one, kept on uninstall.
+    existingClaim: ""
+    size: 2Gi
+    storageClassName: ""
+  # The volume is ReadWriteOnce: the old pod must release it first.
+  strategy:
+    type: Recreate
+  serviceAccount:
+    create: true
+    # Empty: <release fullname>-remote-collector. Never the server's account.
+    name: ""
+    annotations: {}
+  kubernetes:
+    # Mount the service account token when the rights of an in-cluster target are
+    # granted outside this chart. rbac.enabled mounts it too.
+    serviceAccountToken: false
+    rbac:
+      # The same read-only ClusterRole as collect.kubernetes.rbac, bound to the
+      # collector's service account.
+      enabled: false
+      argocd: false
+      argocdNamespace: argocd
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
 # Live topology overlay (docs/reference/configuration.md#live-topology-overlay,
 # ADR 0041): link throughput and state read by the server from a
 # Prometheus-compatible endpoint (Prometheus, VictoriaMetrics, Thanos, Mimir).
@@ -173,6 +258,14 @@ serviceAccount:
 
 podAnnotations: {}
 podLabels: {}
+
+# Extra /etc/hosts entries of the server pod: pin a name, e.g. the OIDC issuer,
+# to an internal address when DNS answers one the pod cannot reach. The name
+# stays the one in the URL, so TLS verification is unchanged. With
+# networkPolicy.egressTo set, allow that address there.
+hostAliases: []
+#  - ip: 192.0.2.10
+#    hostnames: [sso.example.org]
 
 resources:
   requests:
