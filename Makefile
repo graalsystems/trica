@@ -112,7 +112,7 @@ web-api-update:  ## Re-export web/openapi.json from the Go API, then regenerate 
 db:  ## Start a throwaway PostgreSQL for the integration tests, print the URL to export
 	@docker inspect $(DB_CONTAINER) >/dev/null 2>&1 || \
 	  docker run -d --name $(DB_CONTAINER) -e POSTGRES_USER=trica -e POSTGRES_PASSWORD=trica \
-	    -e POSTGRES_DB=trica -p 127.0.0.1:$(DB_PORT):5432 postgres:17
+	    -e POSTGRES_DB=trica -p 127.0.0.1:$(DB_PORT):5432 postgres:18
 	@docker start $(DB_CONTAINER) >/dev/null
 	@until docker exec $(DB_CONTAINER) pg_isready -U trica >/dev/null 2>&1; do sleep 1; done
 	@echo "export TRICA_TEST_DATABASE_URL='$(TEST_DATABASE_URL)'"

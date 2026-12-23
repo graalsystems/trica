@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { instanceSwA1Admin } from "../test/fixtures";
+import { healthOk, instanceReported, instanceSwA1Admin } from "../test/fixtures";
 import { defaultRoutes, mockApi, problem, renderApp } from "../test/support";
 
 describe("the collectors list", () => {
@@ -199,6 +199,27 @@ describe("a collector instance", () => {
     renderApp({ at: "/collectors/agent/host-01" });
     expect(await screen.findByText(/only its health is known here/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Configuration" })).not.toBeInTheDocument();
+  });
+
+  it("says a silent reported instance is stale, and after how long", async () => {
+    mockApi({
+      ...defaultRoutes(),
+      "GET /collectors/agent/instances/host-01": {
+        ...instanceReported,
+        status: "stale",
+        health: { ...instanceReported.health!, interval_seconds: 300, stale_after_seconds: 930, stale: true },
+      },
+    });
+    renderApp({ at: "/collectors/agent/host-01" });
+    expect(await screen.findByText("Stale")).toHaveClass("pill-warn");
+    expect(screen.getByText("Stale after a silence of").parentElement).toHaveTextContent("930 s");
+    expect(screen.getByText("Declared interval").parentElement).toHaveTextContent("300 s");
+  });
+
+  it("shows a silent source that no module claims as stale, not OK", async () => {
+    mockApi({ ...defaultRoutes(), "GET /collectors": { modules: [], unregistered: [{ ...healthOk, source: "thirdparty:x", stale: true }] } });
+    renderApp({ at: "/collectors" });
+    expect(await screen.findByText("Stale")).toHaveClass("pill-warn");
   });
 
   it("answers 404 for an instance that does not exist", async () => {
