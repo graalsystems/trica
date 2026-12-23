@@ -128,7 +128,10 @@ func (x *builder) instance(app, comp, env, ns string) *sdk.Object {
 //  6. it carries the Argo CD label and a component label but Argo CD is not
 //     read here: the Application is named <application>-<component>-<env> by
 //     convention, so the application is what is left of it;
-//  7. otherwise no application: a workload nobody labelled is no noise.
+//  7. it has no Argo CD label and its namespace is listed in
+//     namespace_applications: that application, and the component the entry
+//     names, else the name label (or its own name);
+//  8. otherwise no application: a workload nobody labelled is no noise.
 func (x *builder) placeWorkload(w workloadInfo) (app, comp string, ok bool) {
 	if w.kind == "job" {
 		return "", "", false
@@ -180,7 +183,26 @@ func (x *builder) placeWorkload(w workloadInfo) (app, comp string, ok bool) {
 			return rest, compLabel, true
 		}
 	}
-	return "", "", false
+	return x.namespaceTool(w)
+}
+
+// namespaceTool places a workload nothing else files by its namespace
+// (options.namespace_applications). One with an Argo CD label is left out: it
+// is its Application's, and filing it by namespace when that Application is not
+// read would give it another identity than when it is.
+func (x *builder) namespaceTool(w workloadInfo) (app, comp string, ok bool) {
+	e, listed := x.cfg.namespaceApps[w.namespace]
+	if !listed || w.labels[labelArgoInstance] != "" {
+		return "", "", false
+	}
+	if comp = e.component; comp == "" {
+		name := w.labels[labelName]
+		if slug(name) == "" {
+			name = w.name
+		}
+		comp = componentName(name, e.app)
+	}
+	return e.app, comp, true
 }
 
 // listedTool places a workload of an Application that was not read by the name
@@ -222,6 +244,7 @@ func (x *builder) instanceOfWorkload(w workloadInfo, wref string) {
 	setIfAbsent(o, "version", workloadVersion(w))
 	x.b.Relate("runs_on", o.Ref, wref)
 	x.workloadInstance[wref] = o.Ref
+	x.registryLinks(o.Ref, w.images)
 }
 
 // workloadVersion is the version label of the workload, else the tag of its
