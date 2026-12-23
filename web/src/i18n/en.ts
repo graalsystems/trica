@@ -27,6 +27,9 @@ export const en = {
   "theme.dark": "Dark",
   "settings.signOut": "Sign out",
 
+  "noAccess.title": "No access",
+  "noAccess.body": "You are signed in, but your account has no right to read the inventory. Ask an administrator for access.",
+
   "login.title": "Sign in",
   "login.intro": "Paste an API token or an access token to open the inventory. It stays in this tab only.",
   "login.token": "Access token",

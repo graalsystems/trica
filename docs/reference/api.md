@@ -21,7 +21,7 @@ collector it stands for, and gets a warning instead ([ADR 0005](../adr/0005-sing
 |---|---|---|
 | `GET /healthz`, `GET /readyz` | none | Liveness; readiness (the database answers). No credential needed |
 | `GET /openapi.json` | read | The generated OpenAPI document |
-| `GET /me` | read | Who the caller is and which actions it holds globally (`actions`). The web UI uses it to decide which controls to offer; a grant limited to some types or sites can still be refused on one object, and every call is checked again |
+| `GET /me` | any | Who the caller is and which actions it holds globally (`actions`, possibly empty). Any authenticated caller is answered, one without any role included. The web UI uses it to decide which controls to offer; a grant limited to some types or sites can still be refused on one object, and every call is checked again |
 | `GET /health/collection` | read | Last run of every source; `module` is the kind of the collector module the source belongs to (its prefix), when this build has one |
 | `GET /collectors` | read | The collector modules of this build (ADR 0055): `{modules: [{kind, title, vendors, protocol, summary: {en, fr}, deployment, collects, read_only, address, credentials: {username, secret: {use, meaning}}, options: [{name, type, default, values, description}], tested, evidence, docs, docs_url, counts: {instances, ok, failing, pending, stale}}], unregistered: [<health row>]}`; `unregistered` are the sources no module claims (a collector built with the SDK) |
 | `GET /collectors/{kind}` | read | One module (404 when this build has none of that kind) |
