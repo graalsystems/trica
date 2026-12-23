@@ -86,6 +86,7 @@ func (e *env) calls(t testing.TB, proposalID, discrepancyID int64) map[string]ca
 		"getRackContents":         {"GET", "/api/v1/racks/" + e.ids["rack-p"] + "/contents", ""},
 		"getTopologyMap":          {"GET", "/api/v1/topology/map?level=global", ""},
 		"getApplicationMap":       {"GET", "/api/v1/applications/map", ""},
+		"getImpact":               {"GET", "/api/v1/impact?objects=" + sw, ""},
 		"getRackRemoved":          {"GET", "/api/v1/racks/" + e.ids["rack-p"] + "/removed", ""},
 		"getPlacementHistory":     {"GET", "/api/v1/objects/" + e.ids["sw"] + "/placement-history", ""},
 		"getDeviceTypeImage":      {"GET", "/api/v1/device-types/acme-sw48/front", ""},
