@@ -50,6 +50,7 @@ find, per pair (rule 5).
 | `links_argocd_resources` | the group, kind and namespace in their `status.resources` | `argocd_resource` |
 | `links_storage` | PersistentVolumeClaims and StorageClasses (and the claim names of pods and templates) | `storage` |
 | `links_ingress` | the Ingresses, and with `endpoints_nginx` the VirtualServers | `ingress` |
+| `links_network_policies` | the egress rules of NetworkPolicies | `network_policy` |
 
 Whose evidence it is. The subject is the instance made from the Application. One exception: an
 Application filed under `platform` that deploys into a namespace where other applications have
@@ -70,6 +71,19 @@ each instance an endpoint exposes. `endpoints_nginx` adds VirtualServers as a so
 host and upstream services only, an absent CRD is not a failure, and the chart grants the list only
 with `collect.kubernetes.rbac.nginx`. TransportServers are left out (their endpoint would not be
 `https://`, and a wrong strong identity is re-keyed later) and so are VirtualServerRoutes.
+
+Egress rules (`links_network_policies`, level `medium`: a rule permits a connection, it does not
+show one). Only what leads from one namespace to another counts. The subjects are the pods the
+policy selects, so the evidence is never about whoever deployed the policy: what the platform
+provisions in a tenant namespace speaks of the tenant's pods. Each workload selected is a subject
+(its instance, else itself), and the platform's instances yield to the others of the same
+selection. The targets are the applications of the pods the peer selects, never `platform`, which
+is not one thing. Ignored: ingress rules (what may arrive says nothing of who calls), `ipBlock`
+peers, the policy's own namespace, a rule with no peer, and a namespace selector that is empty or
+only excludes (`NotIn`, `DoesNotExist`) without a pod selector: "everywhere" is a permission, not
+a dependency. `links_max_per_subject` (20) bounds the applications one subject is linked to by
+egress rules: the first by name are kept, the others are counted in a warning and logged per
+subject. The list of NetworkPolicies needs `collect.kubernetes.rbac.networkPolicies`.
 
 ## Consequences
 

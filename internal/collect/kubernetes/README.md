@@ -67,6 +67,8 @@ targets:
 | `options.links_argocd` | application | The application Argo CD is: the instance of every Application gets an evidence link to it. See [Evidence links](#evidence-links). Off by default. |
 | `options.links_argocd_resources` | map `Kind.group` to application | Who serves a kind of resource Argo CD deploys. See [Evidence links](#evidence-links). Empty by default. |
 | `options.links_storage` | map StorageClass or provisioner to application | Who serves the storage of a volume claim. See [Storage links](#storage-links). Empty by default. |
+| `options.links_network_policies` | `false` | Links from the egress rules of NetworkPolicies. See [NetworkPolicy links](#networkpolicy-links). |
+| `options.links_max_per_subject` | `20` | Most applications the egress rules may link one subject to. |
 | `options.endpoints_nginx` | `false` | Also make endpoints from nginx VirtualServers. See [NGINX VirtualServers and ingress links](#nginx-virtualservers-and-ingress-links). |
 | `options.links_ingress` | application | The application the ingress controller is. See [NGINX VirtualServers and ingress links](#nginx-virtualservers-and-ingress-links). Off by default. |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
@@ -121,6 +123,34 @@ Read of a VirtualServer: `spec.host` and the service of each of `spec.upstreams`
 `https://` endpoint would be wrong for a TCP one) and VirtualServerRoutes, so a VirtualServer whose
 upstreams all live in routes gives no endpoint. The chart grants the list only with
 `collect.kubernetes.rbac.nginx`.
+
+### NetworkPolicy links
+
+`links_network_policies` reads the **egress** rules of the NetworkPolicies that lead from one
+namespace to another: an instance whose pods may reach the pods of another application gets a
+`relies_on` link to it (evidence `network_policy`, level `medium`, no impact), with one reason per
+`NetworkPolicy <ns>/<name> to namespace <ns>`.
+
+```yaml
+options:
+  links_network_policies: true
+  links_max_per_subject: 20
+```
+
+- Subjects: the workloads whose pod template the policy's `podSelector` matches, each as its
+  instance, else itself. The platform's instances yield to the others of the same selection.
+  Jobs that no CronJob started are left out.
+- Targets: in the namespaces the peer's `namespaceSelector` matches, the applications of the pods
+  its `podSelector` matches; with no pod selector, of every instance there, those known only from
+  Argo CD included. Never `platform`.
+- Ignored: ingress rules, `ipBlock` peers, the policy's own namespace, a rule with no peer, and a
+  namespace selector that is empty or only excludes (`NotIn`, `DoesNotExist`) without a pod
+  selector. Ports are not read: a rule that only opens DNS to an application links to it.
+- Over `links_max_per_subject`, the applications first by name are kept; the run carries a warning
+  with the count and logs each subject cut.
+- It lists `networkpolicies`, which the chart grants only with
+  `collect.kubernetes.rbac.networkPolicies`. A refused list makes the run partial. Policies of
+  other kinds (Calico, Cilium) are not read.
 
 ## What is collected
 
@@ -350,6 +380,15 @@ With `endpoints_nginx`, add this rule to the cluster role (the chart does it wit
 ```yaml
   - apiGroups: [k8s.nginx.org]
     resources: [virtualservers]
+    verbs: [get, list, watch]
+```
+
+With `links_network_policies`, add this rule to the cluster role (the chart does it with
+`collect.kubernetes.rbac.networkPolicies`):
+
+```yaml
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
     verbs: [get, list, watch]
 ```
 

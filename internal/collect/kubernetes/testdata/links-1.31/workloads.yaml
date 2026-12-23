@@ -1,0 +1,201 @@
+# Synthesised (see ../README.md), not recorded.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: shop
+  uid: 00000000-0000-4000-8000-000000000110
+  labels:
+    app: web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        app.kubernetes.io/component: web
+        app.kubernetes.io/part-of: shop
+    spec:
+      containers:
+      - name: web
+        image: registry.example.test/shop/web:1.0.0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: shop
+  uid: 00000000-0000-4000-8000-000000000111
+  labels:
+    app: worker
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+        app.kubernetes.io/component: worker
+        app.kubernetes.io/part-of: shop
+    spec:
+      containers:
+      - name: worker
+        image: registry.example.test/shop/worker:1.0.0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: debug
+  namespace: shop
+  uid: 00000000-0000-4000-8000-000000000112
+  labels:
+    app: debug
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: debug
+  template:
+    metadata:
+      labels:
+        app: debug
+    spec:
+      containers:
+      - name: debug
+        image: registry.example.test/shop/debug:1.0.0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: payments
+  uid: 00000000-0000-4000-8000-000000000113
+  labels:
+    app: api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: payments
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: payments
+    spec:
+      containers:
+      - name: api
+        image: registry.example.test/payments/api:1.0.0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin
+  namespace: payments
+  uid: 00000000-0000-4000-8000-000000000114
+  labels:
+    app: admin
+    app.kubernetes.io/component: admin
+    app.kubernetes.io/part-of: backoffice
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: admin
+  template:
+    metadata:
+      labels:
+        app: admin
+        app.kubernetes.io/component: admin
+        app.kubernetes.io/part-of: backoffice
+    spec:
+      containers:
+      - name: admin
+        image: registry.example.test/payments/admin:1.0.0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  namespace: data
+  uid: 00000000-0000-4000-8000-000000000115
+  labels:
+    app: db
+    app.kubernetes.io/component: db
+    app.kubernetes.io/part-of: database
+spec:
+  replicas: 1
+  serviceName: db
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+        app.kubernetes.io/component: db
+        app.kubernetes.io/part-of: database
+    spec:
+      containers:
+      - name: db
+        image: registry.example.test/data/db:1.0.0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cache
+  namespace: data
+  uid: 00000000-0000-4000-8000-000000000116
+  labels:
+    app: cache
+    app.kubernetes.io/component: cache
+    app.kubernetes.io/part-of: cache
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cache
+  template:
+    metadata:
+      labels:
+        app: cache
+        app.kubernetes.io/component: cache
+        app.kubernetes.io/part-of: cache
+    spec:
+      containers:
+      - name: cache
+        image: registry.example.test/data/cache:1.0.0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dns
+  namespace: kube-system
+  uid: 00000000-0000-4000-8000-000000000117
+  labels:
+    app: dns
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dns
+  template:
+    metadata:
+      labels:
+        app: dns
+    spec:
+      containers:
+      - name: dns
+        image: registry.example.test/kube-system/dns:1.0.0

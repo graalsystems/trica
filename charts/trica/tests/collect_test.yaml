@@ -150,6 +150,18 @@ tests:
       - equal: {path: "rules[5].resources", value: [persistentvolumeclaims]}
       - equal: {path: "rules[6].resources", value: [storageclasses]}
       - equal: {path: "rules[7].resources", value: [virtualservers]}
+  - it: grants the NetworkPolicies only with rbac.networkPolicies
+    template: templates/collect-rbac.yaml
+    documentIndex: 0
+    set:
+      collect.enabled: true
+      collect.targets: [{kind: kubernetes, name: prod, address: in-cluster}]
+      collect.kubernetes.rbac.enabled: true
+      collect.kubernetes.rbac.networkPolicies: true
+    asserts:
+      - isKind: {of: ClusterRole}
+      - lengthEqual: {path: rules, count: 6}
+      - equal: {path: "rules[5]", value: {apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: [get, list, watch]}}
   - it: grants nothing on Argo CD unless asked
     template: templates/collect-rbac.yaml
     set:

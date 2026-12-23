@@ -73,6 +73,9 @@ type builder struct {
 	links map[string]bool
 	// reliances are the evidence links found, one per pair.
 	reliances map[linkPair]*reliance
+	// egress are the findings of the egress rules, by subject and
+	// application, before the cap.
+	egress map[string]map[string]*finding
 }
 
 // buildBatch maps snap into b. Everything is sorted, so that two runs on an
@@ -82,7 +85,7 @@ func buildBatch(b *sdk.Batch, cfg *config, snap *snapshot) {
 	x := &builder{
 		b: b, snap: snap, cfg: cfg,
 		nsEnv: map[string]string{}, argo: map[string]argoEntry{}, workloadInstance: map[string]string{},
-		svcInstances: map[string][]string{}, reliances: map[linkPair]*reliance{}, instances: map[string]bool{}, links: map[string]bool{},
+		svcInstances: map[string][]string{}, reliances: map[linkPair]*reliance{}, egress: map[string]map[string]*finding{}, instances: map[string]bool{}, links: map[string]bool{},
 		nodes: map[string]string{}, namespaces: map[string]string{}, services: map[string]string{},
 		workloads: map[types.UID]string{}, replicaSetOwner: map[types.UID]types.UID{}, jobOwner: map[types.UID]types.UID{}, podWorkload: map[string]string{},
 	}
@@ -103,6 +106,7 @@ func buildBatch(b *sdk.Batch, cfg *config, snap *snapshot) {
 	x.argoInstances()
 	x.argoLinks()
 	x.storageLinks()
+	x.egressLinks()
 	x.relations()
 }
 

@@ -48,6 +48,9 @@ const (
 	// Dev131 is the 3-node K3s v1.31 cluster Argo CD deploys the development
 	// applications to: labelled workloads, one ingress, no Argo CD.
 	Dev131 = "dev-1.31"
+	// Links131 is a small synthesised cluster whose egress rules cross
+	// namespaces.
+	Links131 = "links-1.31"
 )
 
 // kubevirtGroup and argocdGroup are the API groups served by the dynamic fake;
