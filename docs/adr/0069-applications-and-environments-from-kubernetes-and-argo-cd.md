@@ -133,3 +133,17 @@ label: such a workload is its Application's, and filing it by namespace while th
 not read would give it a second identity. Without a component in the entry, the component is the
 `app.kubernetes.io/name` label (else the workload's name) without the application prefix.
 An Argo CD Application stays the better source when there is one.
+
+## Amendment (2026-12-23): the project naming convention is two options (issue 242)
+
+Point 3 had one estate's convention compiled in: the project `tenant-<x>` is the application
+`<x>`, and `tenant-<x>-ci` is its CI. Both are now options of the target:
+`argocd_project_prefix` (default `tenant-`) and `argocd_project_suffixes` (default `[-ci]`;
+the first listed suffix that matches is removed, once; `[]` removes nothing). An explicit empty
+prefix means the project name starts with `<x>`, for estates named `<x>-prod`; `default` still
+names nothing. With neither option set, no identity changes. The application `platform` and the
+component rule (the Application's name without the application's prefix and the environment's
+suffix) stay built in; `trica.io/application` and `trica.io/component` override them.
+
+A deployment that relies on the defaults should set both options: a later release may empty the
+defaults, with an upgrade note.

@@ -74,6 +74,10 @@ type options struct {
 	EnvironmentKind string `yaml:"environment_kind" enum:"prod,staging,dev,test,build,other" doc:"What this cluster's environment is for; empty guesses it from the environment's name when that says so."`
 	// Argocd reads the Argo CD Applications of the cluster.
 	Argocd bool `yaml:"argocd" default:"false" doc:"Also list the Argo CD Applications (applications.argoproj.io, read-only) of this cluster: each one is an instance of a component in the environment of its destination cluster. Needs the chart's collect.kubernetes.rbac.argocd."`
+	// ArgocdProjectPrefix and ArgocdProjectSuffixes are the project naming
+	// convention; pointers, so that an explicit empty value is not the default.
+	ArgocdProjectPrefix   *string   `yaml:"argocd_project_prefix" default:"tenant-" doc:"Naming convention of the Argo CD projects: a project <prefix><x> deploys the application <x>. Empty: there is no prefix, every project but \"default\" is read as <x>, with its suffix removed."`
+	ArgocdProjectSuffixes *[]string `yaml:"argocd_project_suffixes" default:"-ci" doc:"Suffixes that do not make another application: with the prefix removed, the first listed suffix the project name ends with is removed too (tenant-<x>-ci deploys <x>). An empty list removes nothing."`
 	// ArgocdNamespace is where Argo CD keeps its Applications.
 	ArgocdNamespace string `yaml:"argocd_namespace" default:"argocd" doc:"Namespace Argo CD keeps its Applications in."`
 	// ArgocdClusters maps a destination cluster to the environment it is.
@@ -130,6 +134,7 @@ func (o options) config(endpoint string) *config {
 	for kind, app := range o.LinksArgocdResources {
 		c.linksArgocdResources[strings.TrimSpace(kind)] = slug(app)
 	}
+	c.names.projectPrefix, c.names.projectSuffixes = o.ArgocdProjectPrefix, o.ArgocdProjectSuffixes
 	for _, ns := range o.PlatformNamespaces {
 		if ns = strings.TrimSpace(ns); ns != "" {
 			c.platformNS[ns] = true
