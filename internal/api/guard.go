@@ -63,6 +63,10 @@ func (g *Guard) ReadableTypes() (types []string, all bool) { return g.c.readable
 // are not covered. The second result is the id of the object's site.
 func (g *Guard) LoadObject(id string) (*store.Object, string, error) { return g.c.loadObject(id) }
 
+// HideParents clears, on objects just read from the store, the parent id the
+// caller may not read.
+func (g *Guard) HideParents(objs []*store.Object) error { return g.c.hideParents(objs) }
+
 // VisibleRefs loads the objects with these ids and keeps those the caller may read.
 func (g *Guard) VisibleRefs(ids []string) (map[string]ObjectRef, error) { return g.c.visibleRefs(ids) }
 

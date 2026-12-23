@@ -170,8 +170,7 @@ func (c *call) runSearch(q *tql.Query, label string, pp pageParams) error {
 	}
 	items := objectViews(res.Items)
 	// The site of each item, in one query for the page, as GET /objects/{id}
-	// gives it (#100). The caller reads these types across all sites, so the
-	// site reveals nothing it could not read.
+	// gives it (#100).
 	ids := make([]string, len(items))
 	for i := range items {
 		ids[i] = items[i].ID
@@ -186,6 +185,14 @@ func (c *call) runSearch(q *tql.Query, label string, pp pageParams) error {
 	// The parent of each item, named when the caller may read it, so that a
 	// list says what a component belongs to without a request per row.
 	if err := c.nameParents(items); err != nil {
+		return err
+	}
+	// The ids of a parent or a site the caller cannot read are left out.
+	views := make([]*ObjectView, len(items))
+	for i := range items {
+		views[i] = &items[i]
+	}
+	if err := c.hideViewRefs(views...); err != nil {
 		return err
 	}
 	return c.json(200, SearchPage{
@@ -276,7 +283,7 @@ func (c *call) objectAt(id string, at *time.Time) (*ObjectView, error) {
 	view := objectView(o)
 	view.SiteID = site
 	if at == nil {
-		return &view, nil
+		return &view, c.hideViewRefs(&view)
 	}
 	state, err := c.s.st.AsOf(c.ctx(), id, *at)
 	if err != nil {
@@ -286,7 +293,7 @@ func (c *call) objectAt(id string, at *time.Time) (*ObjectView, error) {
 		return nil, notFound("object %s had no state at %s", id, at.Format(time.RFC3339))
 	}
 	v := c.s.asOfView(view, o.Type, state, *at)
-	return &v, nil
+	return &v, c.hideViewRefs(&v)
 }
 
 // asOfView replaces the current state of view by the one at time at. System
@@ -844,6 +851,9 @@ func (s *Server) hRelations(c *call) error {
 		if okF && okT {
 			out = append(out, RelationLink{Relation: r, From: from, To: to})
 		}
+	}
+	if err := c.hideEndRefs(out); err != nil {
+		return err
 	}
 	return c.json(200, pageOf(out, pp, len(rels) >= maxScan))
 }
