@@ -2,17 +2,21 @@
 // known of its links (ADR 0077). The filters are in the address, so a review
 // ("evidence without declaration") can be sent to someone.
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent } from "react";
+import { lazy, Suspense, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AppLink, AppNode, ApplicationMap, QueryOf } from "../api/types";
-import { Async } from "../components/Async";
+import { Async, Loading } from "../components/Async";
 import { ObjectLink } from "../components/ObjectLink";
-import { Table } from "../components/ui";
+import { Table, TabPanel, Tabs, useTabParam } from "../components/ui";
 import { useI18n, type MessageKey } from "../i18n";
 import { usePageTitle } from "../usePageTitle";
 import { AppHealth } from "./AppHealth";
 import { countLinks, instanceTotal, valuesOf } from "./links";
+
+// The map is its own chunk, with the graph engine: the list opens without it.
+const AppMap = lazy(() => import("./AppMap").then((m) => ({ default: m.AppMap })));
+const TABS = ["list", "map"] as const;
 
 type LinkFilter = NonNullable<QueryOf<"/applications/map">["filter"]>;
 const LINK_FILTERS: LinkFilter[] = ["undeclared", "unevidenced"];
@@ -25,6 +29,7 @@ export function ApplicationsPage() {
   const filter = LINK_FILTERS.find((f) => f === params.get("filter"));
   const domain = params.get("domain") ?? "";
   const hosting = params.get("hosting") ?? "";
+  const [tab, setTab] = useTabParam(TABS, "list");
   usePageTitle(t("applications.title"));
 
   const query = useQuery({
@@ -74,12 +79,35 @@ export function ApplicationsPage() {
               />
               <button type="submit">{t("filter.apply")}</button>
             </form>
-            <List map={map} filter={filter} domain={domain} hosting={hosting} />
+            <Tabs
+              tabs={TABS.map((id) => ({ id, label: t(`applications.tab.${id}`) }))}
+              active={tab}
+              onSelect={setTab}
+              label={t("applications.views")}
+              idPrefix="applications"
+            />
+            <TabPanel idPrefix="applications" id={tab}>
+              {tab === "map" ? (
+                <Suspense fallback={<Loading />}>
+                  <AppMap map={shownOn(map, domain, hosting)} evidenceOnly={filter === "undeclared"} />
+                </Suspense>
+              ) : (
+                <List map={map} filter={filter} domain={domain} hosting={hosting} />
+              )}
+            </TabPanel>
           </>
         )}
       </Async>
     </>
   );
+}
+
+/** The part of the map the domain and hosting filters keep: those applications and the links between them. */
+function shownOn(map: ApplicationMap, domain: string, hosting: string): ApplicationMap {
+  if (!domain && !hosting) return map;
+  const applications = map.applications.filter((a) => (!domain || a.domain === domain) && (!hosting || a.hosting === hosting));
+  const ids = new Set(applications.map((a) => a.id));
+  return { ...map, applications, links: map.links.filter((l) => ids.has(l.from) && ids.has(l.to)) };
 }
 
 function Choice({ name, label, value, values, text = (v) => v }: { name: string; label: string; value: string; values: string[]; text?: (v: string) => string }) {

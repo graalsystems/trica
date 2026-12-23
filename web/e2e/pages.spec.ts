@@ -15,6 +15,7 @@ const pages: { name: string; path: string; heading: RegExp; also?: RegExp }[] = 
   { name: "object with its faces", path: `/objects/${ID.srvP1}`, heading: /^srv-p1$/, also: /Front and rear/ },
   { name: "applications", path: "/applications", heading: /^Applications$/, also: /team-web/ },
   { name: "applications, evidence without declaration", path: "/applications?filter=undeclared", heading: /^Applications$/, also: /used by Reports/ },
+  { name: "applications, map", path: "/applications?tab=map", heading: /^Applications$/, also: /Solid line: a declared link/ },
   { name: "discrepancies", path: "/discrepancies", heading: /^Discrepancies$/, also: /os_version|OS version/ },
   { name: "proposals", path: "/proposals", heading: /^Proposals$/ },
   { name: "proposal", path: "/proposals/12", heading: /./, also: /Record the rack unit of sw-a1/ },
