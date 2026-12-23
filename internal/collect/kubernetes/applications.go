@@ -222,6 +222,7 @@ func (x *builder) instanceOfWorkload(w workloadInfo, wref string) {
 	setIfAbsent(o, "version", workloadVersion(w))
 	x.b.Relate("runs_on", o.Ref, wref)
 	x.workloadInstance[wref] = o.Ref
+	x.registryLinks(o.Ref, w.images)
 }
 
 // workloadVersion is the version label of the workload, else the tag of its

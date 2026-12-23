@@ -48,8 +48,10 @@ find, per pair (rule 5).
 |---|---|---|
 | `links_argocd` | the Argo CD Applications, already listed | `argocd_application` |
 | `links_argocd_resources` | the group, kind and namespace in their `status.resources` | `argocd_resource` |
+| `links_registries` | the image references the workloads already report | `registry` |
 
-Whose evidence it is. The subject is the instance made from the Application. One exception: an
+Whose evidence it is. For an image, the instance running the workload; a workload of no application has
+no link. For Argo CD, the subject is the instance made from the Application. One exception: an
 Application filed under `platform` that deploys into a namespace where other applications have
 instances (the secrets and policies of a tenant) speaks of those instances, not of the platform.
 With several applications in the namespace, each gets the link: nothing says which one consumes
