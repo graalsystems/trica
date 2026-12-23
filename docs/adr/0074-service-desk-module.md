@@ -90,6 +90,26 @@ ADRs.
   and fallbacks that holds somebody who is neither the requester, the filer nor the decider of
   another line.
 
+## The engine: decisions
+
+- **A decision is the act of a signed-in person**: the principal is `Interactive` (ADR 0013),
+  or the answer is `human-only`. An API token, a token exchanged for a person and another
+  client are refused.
+- **Eligibility is worked out when deciding**, from the verified address and the definitions in
+  force: the person is in the group that holds the line now, which is its own group or the
+  first fallback that holds somebody who may; they are neither the requester nor the filer and
+  have decided no other line of the ticket, whether under the same address or the same account.
+  Anything else is `not-eligible`.
+- **Stages**: the lines of one stage are asked for together, the next stage when they are all
+  approved. One rejection, which needs a reason, rejects the ticket and cancels the lines left.
+  All approved opens it. Nothing is approved by a delay.
+- **Each decision keeps the fingerprint of the form**, and is refused if the stored form no
+  longer has it.
+- **An activation reassesses** who holds every requested line, in its own transaction: a line
+  may move to a fallback, become blocked, or be freed.
+- **The reason** of a decision is text a person wrote: it is stored in an erasable column, and
+  enters neither an event nor the audit log.
+
 ## Consequences
 
 - A second domain in the product, with its own tables and its own rules; the inventory's rules

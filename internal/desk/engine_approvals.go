@@ -105,11 +105,7 @@ func (e *Engine) settle(ctx context.Context, t *Tx, b *Bundle, ticket *Ticket, a
 			}
 		}
 	}
-	// Neither the requester, the filer nor who decided a line decides another.
-	excluded := map[string]bool{ticket.RequesterEmail: true, ticket.FiledByEmail: true}
-	for _, l := range lines {
-		excluded[l.DecidedByEmail] = true
-	}
+	excluded := excludedFrom(ticket, lines)
 	for _, l := range lines {
 		asked := l.State == ApprovalPending && l.Stage == stage
 		if !asked && l.State != ApprovalRequested {
