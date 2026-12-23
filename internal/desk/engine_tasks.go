@@ -195,6 +195,10 @@ func (e *Engine) CompleteTask(ctx context.Context, ticketID, taskID, note string
 			WHERE id = $1`, task.ID, state, nullable(note), actor); err != nil {
 			return err
 		}
+		// Done by other means: it is not to be delivered any more.
+		if err := t.dropDelivery(ctx, task.ID); err != nil {
+			return err
+		}
 		if _, err := t.AddEvent(ctx, Event{TicketID: ticket.ID, Actor: actor, Kind: "task." + state,
 			Data: map[string]any{"task": task.ID, "key": task.Key, "from": task.State, "note_length": len(note)}}); err != nil {
 			return err
@@ -237,11 +241,7 @@ func (e *Engine) Cancel(ctx context.Context, ticketID string, by Viewer) (*Ticke
 		if err != nil {
 			return err
 		}
-		requester := ticket.RequesterEmail
-		if requester == "" {
-			requester = ticket.FiledByEmail
-		}
-		if requester != email {
+		if !actsAsRequester(ticket, email) {
 			return ErrNotAllowed
 		}
 		lines, err := t.lines(ctx, ticket.ID)
@@ -282,6 +282,9 @@ func (t *Tx) cancelTasks(ctx context.Context, ticketID, actor string) error {
 			return err
 		}
 		if _, err := t.tx.Exec(ctx, `UPDATE desk_tasks SET state = $2 WHERE id = $1`, k.ID, state); err != nil {
+			return err
+		}
+		if err := t.dropDelivery(ctx, k.ID); err != nil {
 			return err
 		}
 		if _, err := t.AddEvent(ctx, Event{TicketID: ticketID, Actor: actor, Kind: "task." + state,
