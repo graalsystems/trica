@@ -1196,6 +1196,16 @@ details > summary:hover {
 }
 
 /* ───────────────────────────── tables ───────────────────────────── */
+/* The Applications page: the second line of a cell, and the links of a row. */
+.app-about {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.app-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .table-wrap {
   width: 100%;
   overflow-x: auto;

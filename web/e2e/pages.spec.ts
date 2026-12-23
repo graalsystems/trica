@@ -13,6 +13,8 @@ const pages: { name: string; path: string; heading: RegExp; also?: RegExp }[] = 
   { name: "object relations", path: `/objects/${ID.swA1}?tab=relations`, heading: /^sw-a1$/, also: /r12/ },
   { name: "object history", path: `/objects/${ID.swA1}?tab=history`, heading: /^sw-a1$/, also: /Hostname set to sw-a1/ },
   { name: "object with its faces", path: `/objects/${ID.srvP1}`, heading: /^srv-p1$/, also: /Front and rear/ },
+  { name: "applications", path: "/applications", heading: /^Applications$/, also: /team-web/ },
+  { name: "applications, evidence without declaration", path: "/applications?filter=undeclared", heading: /^Applications$/, also: /used by Reports/ },
   { name: "discrepancies", path: "/discrepancies", heading: /^Discrepancies$/, also: /os_version|OS version/ },
   { name: "proposals", path: "/proposals", heading: /^Proposals$/ },
   { name: "proposal", path: "/proposals/12", heading: /./, also: /Record the rack unit of sw-a1/ },
@@ -35,6 +37,19 @@ for (const p of pages) {
     await expectAccessible(page);
   });
 }
+
+test("on a phone the application list is a stack of cards", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signInWithToken(page, "/applications");
+  const row = page.locator('tr[data-application="shop"]');
+  await expect(row).toBeVisible();
+  // Each cell sits under the previous one, and nothing scrolls sideways.
+  const boxes = await row.locator("th, td").evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().top));
+  expect([...boxes].sort((a, b) => a - b)).toEqual(boxes);
+  expect(new Set(boxes).size).toBe(boxes.length);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectAccessible(page);
+});
 
 test("the sign-in page is accessible", async ({ page }) => {
   await page.goto("/");
