@@ -27,6 +27,20 @@ a pasted secret stops the start instead of collecting nothing.
 | `options` | Collector-specific settings; unknown keys are an error. |
 | `options.vlan_domain` | Arista, MikroTik, pfSense: the layer-2 domain the target's VLANs are identified in (`<domain>:<vid>`), `default` when unset. Targets on the same network use the same domain, so a VLAN seen by a switch and by the firewall is one object ([ADR 0050](../adr/0050-vlan-layer2-domain.md)). MAAS has `options.vlan_domains`, a map from fabric name to domain (a fabric not listed is its own domain), and `options.untagged_vids`, a map from fabric name to the VID the switches use for the fabric's untagged VLAN, which MAAS reports as VID 0. |
 
+### Checking a targets file
+
+`trica collector check --targets FILE` builds every target the way the server and the remote
+collector do at start, and stops there: no equipment is contacted and no password is read, so
+it runs in a merge request. It prints one `refused:` line per target that cannot be built (an
+unknown kind, an unknown option, a value the collector refuses, a bad `domain`) and exits
+non-zero; a file that does not parse (unknown key, duplicate `kind:name`, a password that is not
+a reference) is reported first, alone, and a file with no target is refused. Run it with the
+binary of the version that will read the file: options differ between versions.
+
+It does not prove that a target can collect. Addresses, credentials and rights are only tried by
+a run. One thing is read from disk: the `tls.ca_file` of the collectors that load it while being
+built, so those files must exist where the check runs.
+
 One example per kind (documentation addresses, names and MACs; nothing here is a real device):
 
 ```yaml
@@ -250,6 +264,13 @@ hit every device at once.
 A target removed from the file stays on the Collectors page as "reported" for as long as its row
 exists on the health board: nothing is deleted (a source nobody runs any more is only silent).
 
+## Platform tools as applications
+
+The `kubernetes` collector files the Applications of `argocd_platform_projects` under one
+application, `platform`. The option `platform_applications` maps the exact name of an Argo CD
+Application, without its environment suffix, to an application of its own (no wildcard). See
+[the module's README](../../internal/collect/kubernetes/README.md#platform-tools-as-applications).
+
 ## Collector modules
 
 Every collector is a module that describes itself ([ADR 0055](../adr/0055-collector-modules-describe-themselves.md)):
@@ -277,10 +298,51 @@ domain, TLS settings and options; a secret-kind option or one named like a secre
 reference, never as a value. The username and the secret reference of a target are shown to an
 administrator only; a plain password written in the file (which the runner refuses) shows as
 `[redacted]`. A remote `trica collector` keeps its targets on its own host: the server sees only
-its health, so its instances show as "reported", with no configuration.
+its health and the interval and timeout each run declares, so its instances show as "reported",
+with no configuration.
 
 An instance is `ok` or `failing` after its last run, `pending` before its first, and `stale` when
-its last attempt is older than three intervals plus a timeout (the collector is not running at all).
+it has been silent too long: the collector is not running, or what it sends does not arrive.
+
+| Source | Stale when its last attempt is older than |
+|---|---|
+| A target of the server's targets file | three intervals plus a timeout |
+| A source that declared its interval (a remote `trica collector`; any collector that sets `Health.Interval`) | the same, from what it declared, and never less than 15 minutes |
+| A source that declared none (the host agent, an older collector, one that does not set it) | never |
+
+A remote collector declares on every run, so upgrade the server first, then the collectors: an
+older server ignores the two fields, and an older collector is never stale. A source that is
+removed for good (a target taken out of a remote targets file, or renamed) keeps its health
+record, and so stays stale until it is [retired](#retiring-a-source).
+
+### Retiring a source
+
+Once a source is gone for good, whoever has access to the database removes its health record:
+
+```
+trica source retire arista:sw-a1 --reason "switch replaced" --config /etc/trica/trica.yaml
+```
+
+It leaves the health board, the Collectors pages and the two `trica_source_*` metrics at once, so
+its alert clears. No claim, relation or object changes: the inventory keeps what the source
+reported, and its history.
+
+The command refuses:
+
+- a source that reported within the silence after which it is stale (the table above), or, when it
+  declared no interval, within the last 24 hours;
+- a target still listed in the server's `collect.targets_file`: take it out and restart the server
+  first. A remote collector's targets file is not visible to the server: take the target out there
+  and restart the collector, or it will report again;
+- a source with no health record.
+
+Each retirement is one `source.retire` entry of the audit log (actor `cli`, with the last health
+record and the reason), committed with the removal. A source that reports again, after a
+retirement made too early or a spool replayed late, gets a new record.
+
+Retiring does not revoke the client certificate of the machine that reported: the command warns
+when one is still valid for the source. For a machine that must no longer report, see
+[revocation](transport.md).
 
 ### Adding a module
 
@@ -351,6 +413,9 @@ enrol_token_files:                    # only until a target has its certificate
 - **No loss when the server is away.** A batch the server could not take is spooled on disk and
   resent every `flush_interval`; the spool is bounded and drops the oldest batch when full.
 - Credentials of the equipment are file or environment references, exactly as in mode 1.
+- Renewal, a full spool, a cut and a refused batch are tested on the transport client the
+  collector uses ([transport](transport.md)), not on a collector left running for days.
+
 ### A certificate that expired or was revoked
 
 Certificates live 7 days and are renewed by themselves. Run the server commands next to the
@@ -382,8 +447,37 @@ A class token (`--prefix`, [ADR 0035](../adr/0035-class-enrolment-tokens.md)) is
 while one stays mounted and valid, it enrols an expired target again each time. Prefer one-time
 tokens here, and revoke class tokens after use.
 
-- Renewal, a full spool, a cut and a refused batch are tested on the transport client the
-  collector uses ([transport](transport.md)), not on a collector left running for days.
+### On Kubernetes
+
+The chart's `remoteCollector` block runs `trica collector` as a Deployment of its own, in the
+release of the server or, with `server.enabled: false`, alone in another cluster
+([example](../../charts/trica/examples/remote-collector.yaml); every key is in the
+[chart README](../../charts/trica/README.md#remote-collector)). The server side needs
+`transport.enabled` and a route from the collector to its transport port that does not terminate
+TLS.
+
+1. Print the server's CA certificate (public) and put it in a ConfigMap where the collector runs:
+
+   ```bash
+   kubectl exec deploy/trica -- trica enrol ca --config /etc/trica/trica.yaml > ca.pem
+   kubectl create configmap trica-transport-ca --from-file=ca.pem
+   ```
+
+2. Create one token per target on the server and store them as keys of a Secret where the
+   collector runs, the key being `<kind>_<name>`:
+
+   ```bash
+   kubectl exec deploy/trica -- trica enrol create --config /etc/trica/trica.yaml \
+     --binding arista:sw-a1 --ttl 24h > arista_sw-a1
+   kubectl create secret generic trica-enrol --from-file=arista_sw-a1
+   ```
+
+3. Set `remoteCollector.serverUrl`, `ca.existingConfigMap`, `enrolment.existingSecret` and the
+   targets. When `serverUrl` is an address, `serverName` is one of the server's `transport.hosts`.
+
+Once every target has its certificate (`trica_collector_sent_batches_total` counts for each) the
+token Secret can be deleted. The state volume is what must be kept. A target added later needs
+its own token.
 
 ## Metrics
 
@@ -401,5 +495,20 @@ Mode 1 serves them on the server's `/metrics`, mode 2 on `metrics_addr`. Labels 
 | `trica_collector_sent_batches_total` | Mode 2: batches the server accepted. |
 | `trica_collector_dropped_batches_total` | Mode 2: batches lost to a full spool. |
 | `trica_collector_rejected_batches_total` | Mode 2: spooled batches lost because the server refused them on resend (4xx other than 401, 408, 429). |
+
+The server also exposes, on its own `/metrics` and for every source that has a health record,
+remote ones included, with the label `source` (`<kind>:<name>`):
+
+| Metric | Meaning |
+|---|---|
+| `trica_source_last_attempt_age_seconds` | Seconds since the last run the source reported. |
+| `trica_source_stale_after_seconds` | The threshold above; absent for a source that is never stale. |
+
+A silent target is `trica_source_last_attempt_age_seconds > trica_source_stale_after_seconds`.
+The series of a [retired](#retiring-a-source) source disappear.
+
+Alert on that rather than on a collector's own metrics, which may not be scraped once its link is
+down. The values are read from the database, so every replica exposes the same ones: aggregate
+with `max by (source)`.
 
 Logs are JSON with the keys `source`, `collector` and `target`; they never contain a credential.

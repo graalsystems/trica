@@ -358,6 +358,23 @@ func (r *Registry) IsRevoked(ctx context.Context, serial string) (bool, error) {
 	return revoked, nil
 }
 
+// ValidBindings lists the bindings that hold an unexpired, unrevoked
+// certificate allowed to report as source (see [pki.Allows]).
+func (r *Registry) ValidBindings(ctx context.Context, source string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT c.binding FROM issued_certs c
+		WHERE (c.binding = $1 OR starts_with($1, c.binding || ':')) AND c.not_after > $2
+		  AND NOT EXISTS (SELECT 1 FROM revoked_certs r WHERE r.serial = c.serial)
+		ORDER BY c.binding`, source, r.now())
+	if err != nil {
+		return nil, fmt.Errorf("transport: list certificates: %w", err)
+	}
+	bindings, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("transport: list certificates: %w", err)
+	}
+	return bindings, nil
+}
+
 // IssuedTo lists the serials of the certificates issued for binding, newest
 // first: what an operator needs to revoke one.
 func (r *Registry) IssuedTo(ctx context.Context, binding string) ([]string, error) {

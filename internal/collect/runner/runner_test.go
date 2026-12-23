@@ -445,3 +445,33 @@ func TestTheTargetDomainScopesItsAddresses(t *testing.T) {
 		t.Errorf("invalid domain: %v", err)
 	}
 }
+
+// Whatever ends a run (the collector's own record, a record made for an error
+// or for a collector that reports none), it says how often the target is run:
+// the server calls a remote target silent from that.
+func TestEveryHealthRecordDeclaresTheSchedule(t *testing.T) {
+	s := &sink{}
+	r, err := runner.New(runner.Config{
+		Targets: []collect.Target{target("ok", time.Hour), target("broken", time.Hour), target("mute", time.Hour)},
+		Emitter: s,
+		Log:     quiet,
+		Build: builder(map[string]func(context.Context, collect.Target, sdk.Emitter) error{
+			"ok":     healthy,
+			"broken": func(context.Context, collect.Target, sdk.Emitter) error { return errors.New("unreachable") },
+			"mute":   func(context.Context, collect.Target, sdk.Emitter) error { return nil },
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.RunOnce(context.Background())
+	batches := s.all()
+	if len(batches) != 3 {
+		t.Fatalf("batches: %d", len(batches))
+	}
+	for _, b := range batches {
+		if b.Health == nil || b.Health.Interval != time.Hour || b.Health.Timeout != time.Second {
+			t.Errorf("%s: %+v", b.Source, b.Health)
+		}
+	}
+}

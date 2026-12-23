@@ -145,6 +145,9 @@ func runCollector(ctx context.Context, args []string, stdout, stderr io.Writer, 
 	if len(args) > 0 && args[0] == "reset-identity" {
 		return runCollectorReset(args[1:], stdout, stderr, getenv)
 	}
+	if len(args) > 0 && args[0] == "check" {
+		return runCollectorCheck(args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("collector", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", getenv("TRICA_COLLECTOR_CONFIG"), "collector configuration file (YAML)")

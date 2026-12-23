@@ -67,6 +67,12 @@ trica enrol create --prefix agent --ttl 24h            # a class token for a fle
 trica enrol revoke --id 0123456789abcdef                # the id is printed on stderr at creation
 ```
 
+`trica enrol ca` prints the CA certificate alone on stdout, in PEM, from `transport.ca_dir`: what a
+client is given as `ca_file`. It needs no database, never creates a CA (the server does, at its
+first start) and re-encodes the certificate it parsed, so nothing else reaches the output. The
+server image is distroless, so this is how the file is read out of a running pod:
+`kubectl exec deploy/trica -- trica enrol ca --config /etc/trica/trica.yaml`.
+
 ## Operator: list and revoke certificates
 
 ```bash
@@ -83,7 +89,7 @@ out: renewing leaves the earlier certificates valid until they expire, so `--ser
 others (the command says how many). Revocation does not touch enrolment tokens: revoke with
 `--id` any unused or class token the machine may hold.
 
-Run it next to the server, with the server's configuration ([getting started](../getting-started.md#first-credentials)).
+Run `enrol create` next to the server, with the server's configuration ([getting started](../getting-started.md#first-credentials)).
 The binding is validated with `pki.ValidBinding`; `--ttl` defaults to one hour. On stderr it says
 where the CA certificate is for the client (`<transport.ca_dir>/ca.pem` on the server, public) and
 what the client dials. From Go, with a `Registry` on the server's pool:
