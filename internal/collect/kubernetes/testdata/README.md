@@ -16,7 +16,10 @@ history, resources and operation state, Secrets and ConfigMaps (never read; the
 Argo CD cluster Secrets, which hold tokens, were not read at all).
 `build-1.31/applications-synthesised.yaml` is **synthesised**: a multi-source
 Application with a credentialed repository address (a fake `EXAMPLE-NOT-A-SECRET`),
-one annotated `trica.io/application`, one with an unmapped destination.
+one annotated `trica.io/application` (with a `status.resources` of two InfisicalSecrets and one
+Certificate), one with an unmapped destination. The `status.resources` of
+`orion-tenant-base-dev` in `build-1.31/applications.yaml` (secrets, a network policy, a storage
+class: what provisions a tenant) is **synthesised** too, in the same shape.
 `status.resources` of `orion-app-dev` and `orion-ci` in `build-1.31/applications.yaml` were
 added on 2026-10-28 in the shape recorded from a tenant Application on Argo CD v3.3.18 (group,
 kind, name, namespace, status, version; no per-resource health in that version), names anonymised.

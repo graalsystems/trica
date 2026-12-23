@@ -29,7 +29,7 @@ const (
 		`Follows the dependency graph (cabling, power, hosting, runs-on). Each affected object says whether it is down or degraded, why, and from which failed object: a workload that lost some pods, or all of them while its cluster has a node left with room to restart them (CPU and memory requests against what the node has allocatable, when the cluster reports them), is degraded, and is down (rule capacity) when no node has room for any of its pods; an application is down when all its instances are, degraded when one is. ` +
 		`The answer starts with the counts per type, then lists the affected objects you may read, down first.`
 	descPath = `How two objects are connected: the chain of objects and relations from one to the other (a server to a firewall, an application to its database host). ` +
-		`Follows relations in either direction (restrict with relation_types, e.g. cabled_to). Answers found:false when there is no path. ` +
+		`Follows relations in either direction (restrict with relation_types, e.g. cabled_to; relies_on links are evidence and are followed only when named). Answers found:false when there is no path. ` +
 		`It is the connectivity declared or discovered in the inventory, not the traffic that actually flows.`
 	maxFailed = 50
 )
@@ -97,9 +97,12 @@ func (s *Server) toolImpact(t *tc, in ImpactInput) (any, error) {
 		return nil, err
 	}
 	// The graph knows every object; the caller reads some of them only.
-	ids := make([]string, 0, len(res.Affected))
+	ids := make([]string, 0, 2*len(res.Affected))
 	for _, a := range res.Affected {
 		ids = append(ids, a.ID)
+		if a.Cause != "" {
+			ids = append(ids, a.Cause)
+		}
 	}
 	visible, err := visibleIDs(t, ids)
 	if err != nil {
@@ -111,6 +114,11 @@ func (s *Server) toolImpact(t *tc, in ImpactInput) (any, error) {
 	for _, a := range res.Affected {
 		if _, ok := visible[a.ID]; !ok {
 			continue
+		}
+		// A readable object may have fallen because of one the caller does not
+		// read: it is listed without naming it.
+		if _, ok := visible[a.Cause]; !ok {
+			a.Cause = ""
 		}
 		sum.Affected++
 		if a.State == StateDown {
@@ -161,7 +169,7 @@ func visibleIDs(t *tc, ids []string) (map[string]api.ObjectRef, error) {
 type PathInput struct {
 	From          string   `json:"from" jsonschema:"where the path starts: an id, a name or an address"`
 	To            string   `json:"to" jsonschema:"where it ends"`
-	RelationTypes []string `json:"relation_types,omitempty" jsonschema:"follow these relation types only, e.g. cabled_to (default: all)"`
+	RelationTypes []string `json:"relation_types,omitempty" jsonschema:"follow these relation types only, e.g. cabled_to (default: all but relies_on, which is evidence, not a connection)"`
 }
 
 // PathSummary says first whether the objects are connected.
