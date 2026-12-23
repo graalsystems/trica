@@ -32,7 +32,10 @@ const adminUsage = `usage:
   trica token revoke --id N [--config FILE]
   trica enrol create --binding KIND:NAME [--ttl 24h] [--config FILE]
   trica enrol create --prefix KIND [--ttl 24h] [--config FILE]   (class token, ADR 0035)
-  trica enrol revoke --id HEX [--config FILE]`
+  trica enrol list   [--binding KIND:NAME] [--all] [--config FILE]   (certificates issued)
+  trica enrol revoke --id HEX [--config FILE]                        (a token)
+  trica enrol revoke --binding KIND:NAME [--reason TEXT] [--config FILE]   (every certificate)
+  trica enrol revoke --serial HEX [--reason TEXT] [--config FILE]          (one certificate)`
 
 // tokenFlags holds the flags of "trica token"; the pointers of an action's
 // flags are nil for the others.
@@ -187,24 +190,38 @@ func tokenList(ctx context.Context, ts *auth.TokenStore, stdout io.Writer) error
 	return w.Flush()
 }
 
-// runEnrol is "trica enrol create|revoke".
+// enrolFlags holds the flags of "trica enrol"; the pointers of an action's
+// flags are nil for the others.
+type enrolFlags struct {
+	binding, prefix, id, serial, reason *string
+	ttl                                 *time.Duration
+	all                                 *bool
+}
+
+// runEnrol is "trica enrol create|list|revoke".
 func runEnrol(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) error {
-	if len(args) == 0 || (args[0] != "create" && args[0] != "revoke") {
+	if len(args) == 0 || (args[0] != "create" && args[0] != "list" && args[0] != "revoke") {
 		fmt.Fprintln(stderr, adminUsage)
-		return errors.New("enrol: want create or revoke")
+		return errors.New("enrol: want create, list or revoke")
 	}
 	action, args := args[0], args[1:]
 	fs := flag.NewFlagSet("enrol "+action, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", getenv("TRICA_CONFIG"), "configuration file (YAML)")
-	var binding, prefix, id *string
-	var ttl *time.Duration
-	if action == "create" {
-		binding = fs.String("binding", "", "source the machine may report as, e.g. agent:host-01; the token works once")
-		prefix = fs.String("prefix", "", "class token: each client names itself one segment below, e.g. agent for agent:<hostname>, once per name; the token works until it expires or is revoked")
-		ttl = fs.Duration("ttl", transport.DefaultTokenTTL, "validity of the token")
-	} else {
-		id = fs.String("id", "", "id of the token, printed when it was created (required)")
+	var f enrolFlags
+	switch action {
+	case "create":
+		f.binding = fs.String("binding", "", "source the machine may report as, e.g. agent:host-01; the token works once")
+		f.prefix = fs.String("prefix", "", "class token: each client names itself one segment below, e.g. agent for agent:<hostname>, once per name; the token works until it expires or is revoked")
+		f.ttl = fs.Duration("ttl", transport.DefaultTokenTTL, "validity of the token")
+	case "list":
+		f.binding = fs.String("binding", "", "only the certificates of this identity, e.g. arista:sw-a1")
+		f.all = fs.Bool("all", false, "include the expired certificates")
+	case "revoke":
+		f.id = fs.String("id", "", "revoke a token: its id, printed when it was created")
+		f.binding = fs.String("binding", "", "revoke every certificate of this identity, e.g. arista:sw-a1")
+		f.serial = fs.String("serial", "", "revoke one certificate: its serial, as listed by enrol list")
+		f.reason = fs.String("reason", "", "why the certificates are revoked, kept with the revocation")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -212,12 +229,22 @@ func runEnrol(ctx context.Context, args []string, stdout, stderr io.Writer, gete
 	if fs.NArg() > 0 {
 		return fmt.Errorf("enrol %s: unexpected argument %q", action, fs.Arg(0))
 	}
-	if action == "create" {
-		if err := checkEnrolCreate(*binding, *prefix, *ttl); err != nil {
+	// Validate before touching the database.
+	switch action {
+	case "create":
+		if err := checkEnrolCreate(*f.binding, *f.prefix, *f.ttl); err != nil {
 			return err
 		}
-	} else if *id == "" {
-		return errors.New("enrol revoke: --id is required")
+	case "list":
+		if *f.binding != "" {
+			if err := pki.ValidBinding(*f.binding); err != nil {
+				return fmt.Errorf("enrol list: %w", err)
+			}
+		}
+	case "revoke":
+		if err := checkEnrolRevoke(*f.id, *f.binding, *f.serial, *f.reason); err != nil {
+			return err
+		}
 	}
 	cfg, err := server.LoadConfig(*cfgPath)
 	if err != nil {
@@ -229,31 +256,141 @@ func runEnrol(ctx context.Context, args []string, stdout, stderr io.Writer, gete
 	}
 	defer st.Close()
 	reg := transport.NewRegistry(st.Pool)
-	if action == "revoke" {
-		found, err := reg.RevokeEnrolmentToken(ctx, *id)
-		if err != nil {
+	switch action {
+	case "list":
+		return enrolList(ctx, reg, *f.binding, *f.all, stdout)
+	case "revoke":
+		switch {
+		case *f.binding != "":
+			return enrolRevokeBinding(ctx, reg, *f.binding, *f.reason, stderr)
+		case *f.serial != "":
+			return enrolRevokeSerial(ctx, reg, strings.ToLower(*f.serial), *f.reason, stderr)
+		}
+		return enrolRevokeToken(ctx, reg, *f.id, stderr)
+	}
+	return enrolCreate(ctx, cfg, reg, *f.binding, *f.prefix, *f.ttl, stdout, stderr)
+}
+
+func checkEnrolRevoke(id, binding, serial, reason string) error {
+	n := 0
+	for _, v := range []string{id, binding, serial} {
+		if v != "" {
+			n++
+		}
+	}
+	switch {
+	case n != 1:
+		return errors.New("enrol revoke: give exactly one of --id (a token), --binding and --serial (certificates)")
+	case id != "" && reason != "":
+		return errors.New("enrol revoke: --reason goes with --binding or --serial")
+	case binding != "":
+		if err := pki.ValidBinding(binding); err != nil {
 			return fmt.Errorf("enrol revoke: %w", err)
 		}
-		if !found {
-			return fmt.Errorf("enrol revoke: no usable token with id %s (unknown, used, expired or already revoked)", *id)
-		}
-		fmt.Fprintf(stderr, "enrolment token %s revoked; the certificates it minted are not: revoke those by binding\n", *id)
-		return nil
 	}
+	return nil
+}
+
+func enrolRevokeToken(ctx context.Context, reg *transport.Registry, id string, stderr io.Writer) error {
+	found, err := reg.RevokeEnrolmentToken(ctx, id)
+	if err != nil {
+		return fmt.Errorf("enrol revoke: %w", err)
+	}
+	if !found {
+		return fmt.Errorf("enrol revoke: no usable token with id %s (unknown, used, expired or already revoked)", id)
+	}
+	fmt.Fprintf(stderr, "enrolment token %s revoked; the certificates it minted are not: revoke those by binding\n", id)
+	return nil
+}
+
+// tokensStay reminds the operator that revoking certificates is not enough
+// against someone who still holds a token.
+const tokensStay = "enrolment tokens not used yet, class tokens included, still work: revoke them with trica enrol revoke --id" //nolint:gosec // a reminder printed to the operator, no credential
+
+func enrolRevokeBinding(ctx context.Context, reg *transport.Registry, binding, reason string, stderr io.Writer) error {
+	n, err := reg.RevokeBinding(ctx, binding, reason)
+	if err != nil {
+		return fmt.Errorf("enrol revoke: %w", err)
+	}
+	if n == 0 {
+		return fmt.Errorf("enrol revoke: no certificate to revoke for %s (none issued, expired or already revoked; see trica enrol list)", binding)
+	}
+	fmt.Fprintf(stderr, "%d certificate(s) of %s revoked: refused from the next request on\n%s\n", n, binding, tokensStay)
+	return nil
+}
+
+func enrolRevokeSerial(ctx context.Context, reg *transport.Registry, serial, reason string, stderr io.Writer) error {
+	certs, err := reg.Certificates(ctx)
+	if err != nil {
+		return fmt.Errorf("enrol revoke: %w", err)
+	}
+	i := slices.IndexFunc(certs, func(c transport.Certificate) bool { return c.Serial == serial })
+	if i < 0 {
+		return fmt.Errorf("enrol revoke: no certificate with serial %s was issued here (see trica enrol list)", serial)
+	}
+	if certs[i].RevokedAt != nil {
+		return fmt.Errorf("enrol revoke: certificate %s is already revoked", serial)
+	}
+	if err := reg.Revoke(ctx, serial, reason); err != nil {
+		return fmt.Errorf("enrol revoke: %w", err)
+	}
+	binding := certs[i].Binding
+	fmt.Fprintf(stderr, "certificate %s of %s revoked: refused from the next request on\n", serial, binding)
+	// Listed again: a renewal may have happened until the revocation.
+	if certs, err = reg.Certificates(ctx); err != nil {
+		return fmt.Errorf("enrol revoke: %w", err)
+	}
+	others := 0
+	for _, c := range certs {
+		if c.Binding == binding && c.RevokedAt == nil && c.NotAfter.After(time.Now()) {
+			others++
+		}
+	}
+	if others > 0 {
+		fmt.Fprintf(stderr, "warning: %d other certificate(s) of %s are still valid; revoke them all with trica enrol revoke --binding %s\n", others, binding, binding)
+	}
+	fmt.Fprintln(stderr, tokensStay)
+	return nil
+}
+
+func enrolList(ctx context.Context, reg *transport.Registry, binding string, all bool, stdout io.Writer) error {
+	certs, err := reg.Certificates(ctx)
+	if err != nil {
+		return fmt.Errorf("enrol list: %w", err)
+	}
+	w := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "TARGET\tSERIAL\tISSUED\tEXPIRES\tREVOKED\tREASON")
+	now := time.Now()
+	for _, c := range certs {
+		if (binding != "" && c.Binding != binding) || (!all && !c.NotAfter.After(now)) {
+			continue
+		}
+		reason := c.Reason
+		if reason == "" {
+			reason = "-"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Binding, c.Serial, c.IssuedAt.UTC().Format(time.RFC3339),
+			c.NotAfter.UTC().Format(time.RFC3339), timeOrDash(c.RevokedAt), reason)
+	}
+	return w.Flush()
+}
+
+func enrolCreate(ctx context.Context, cfg *server.Config, reg *transport.Registry, binding, prefix string, ttl time.Duration, stdout, stderr io.Writer) error {
 	var token string
-	if *prefix != "" {
-		token, err = reg.NewClassEnrolmentToken(ctx, *prefix, *ttl)
+	var err error
+	if prefix != "" {
+		token, err = reg.NewClassEnrolmentToken(ctx, prefix, ttl)
 	} else {
-		token, err = reg.NewEnrolmentToken(ctx, *binding, *ttl)
+		token, err = reg.NewEnrolmentToken(ctx, binding, ttl)
 	}
 	if err != nil {
 		return fmt.Errorf("enrol create: %w", err)
 	}
-	if *prefix != "" {
+	if prefix != "" {
 		fmt.Fprintf(stderr, "class enrolment token %s for %s:<name>, valid %s, once per name not enrolled yet; revoke it with trica enrol revoke --id %s\n",
-			transport.TokenID(token), *prefix, *ttl, transport.TokenID(token))
+			transport.TokenID(token), prefix, ttl, transport.TokenID(token))
 	} else {
-		fmt.Fprintf(stderr, "enrolment token %s for %s, valid %s, usable once\n", transport.TokenID(token), *binding, *ttl)
+		fmt.Fprintf(stderr, "enrolment token %s for %s, valid %s, usable once\n", transport.TokenID(token), binding, ttl)
 	}
 	if t := cfg.Transport; t.Addr != "" {
 		fmt.Fprintf(stderr, "the client dials %s (server certificate hosts: %s)\n", t.Addr, strings.Join(t.Hosts, ", "))

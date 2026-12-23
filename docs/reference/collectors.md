@@ -344,12 +344,44 @@ enrol_token_files:                    # only until a target has its certificate
 - **One identity per target.** A client certificate is bound to a source, and a collector's
   source is `<kind>:<name>`, so each target is enrolled on its own: its own one-time token
   (`enrol_token_files`, a file reference, never a value in the configuration), certificate and
-  key in `state_dir/<kind>_<name>/` (key 0600), and its own spool there. The token is needed
-  once; after the certificate exists the file can be removed. A target without a token and
-  without a certificate delivers nothing.
+  key in `state_dir/<kind>_<name>/` (key 0600), and its own spool there. After the certificate
+  exists the token file can be removed. A target without a token and without a certificate
+  delivers nothing. The collector asks for its own target's name, so the token of another target
+  is refused and not consumed.
 - **No loss when the server is away.** A batch the server could not take is spooled on disk and
   resent every `flush_interval`; the spool is bounded and drops the oldest batch when full.
 - Credentials of the equipment are file or environment references, exactly as in mode 1.
+### A certificate that expired or was revoked
+
+Certificates live 7 days and are renewed by themselves. Run the server commands next to the
+server, with its configuration:
+
+```bash
+trica enrol list --binding arista:sw-a1 --all            # expiry and revocation
+trica enrol revoke --binding arista:sw-a1 --reason lost  # shut a collector out
+trica enrol create --binding arista:sw-a1 --ttl 24h      # a new token, on stdout
+```
+
+- **Expired during a cut.** The spool keeps the batches. Write a new token in the target's
+  `enrol_token_files` file: at its next attempt (`flush_interval`) the collector enrols again,
+  logs `certificate had expired: enrolled again with the enrolment token` and delivers the spool.
+  No restart and no file to remove. The token it used the first time is refused by the server.
+  In Kubernetes, mount the token Secret without `subPath`, or the file never changes.
+- **Revoked, or issued for the wrong target.** The certificate is still valid, so the collector
+  does not replace it. Write a new token in the file, then run, where the collector runs:
+
+```bash
+trica collector reset-identity --config /etc/trica/collector.yaml --target arista:sw-a1
+```
+
+  It removes `identity.pem` of that target, never the spool, and refuses if there is no token to
+  enrol with. **Restart the collector** afterwards: it reads the identity at start. The image has
+  no shell; run the binary itself (`/usr/local/bin/trica`, for example with `kubectl exec`).
+
+A class token (`--prefix`, [ADR 0035](../adr/0035-class-enrolment-tokens.md)) is not consumed:
+while one stays mounted and valid, it enrols an expired target again each time. Prefer one-time
+tokens here, and revoke class tokens after use.
+
 - Renewal, a full spool, a cut and a refused batch are tested on the transport client the
   collector uses ([transport](transport.md)), not on a collector left running for days.
 
