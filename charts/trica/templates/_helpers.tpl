@@ -161,6 +161,12 @@ rules:
     resources: [virtualservers]
     verbs: [get, list, watch]
   {{- end }}
+  {{- if .networkPolicies }}
+  # The collector's option links_network_policies: what the egress rules allow.
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

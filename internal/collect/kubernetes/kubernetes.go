@@ -42,7 +42,7 @@ var Descriptor = collect.Descriptor{
 	Summary:    schema.Label{EN: "Kubernetes clusters: nodes, namespaces, workloads, pods, services, ingresses, KubeVirt virtual machines, and the applications and environments they run (from workload labels and Argo CD).", FR: "Clusters Kubernetes : nœuds, namespaces, charges de travail, pods, services, ingresses, machines virtuelles KubeVirt, et les applications et environnements qu'ils portent (d'après les labels et Argo CD)."},
 	Deployment: collect.DeploymentTarget,
 	Collects:   []string{"application", "component", "component_instance", "endpoint", "environment", "ingress", "interface", "ip_address", "k8s_cluster", "k8s_node", "k8s_service", "namespace", "pod", "vm", "workload"},
-	ReadOnly:   "Only list calls and one GET /version; it never reads a Secret or a ConfigMap, and its ServiceAccount has only get, list and watch (on Argo CD Applications too, when argocd is on; on volume claims and storage classes, when links_storage is set; on VirtualServers, when endpoints_nginx is on).",
+	ReadOnly:   "Only list calls and one GET /version; it never reads a Secret or a ConfigMap, and its ServiceAccount has only get, list and watch (on Argo CD Applications too, when argocd is on; on volume claims and storage classes, when links_storage is set; on VirtualServers, when endpoints_nginx is on; on NetworkPolicies, when links_network_policies is on).",
 	Address:    "in-cluster, empty, or the API server URL (with options.kubeconfig, or with a password and tls.ca_file)",
 	Username:   collect.Credential{Use: collect.UseUnused},
 	Secret:     collect.Credential{Use: collect.UseOptional, Meaning: "Bearer token; without it the kubeconfig or the in-cluster ServiceAccount is used"},
@@ -101,6 +101,10 @@ type options struct {
 	EndpointsNginx bool `yaml:"endpoints_nginx" default:"false" doc:"Also list the VirtualServers (virtualservers.k8s.nginx.org) of the NGINX Ingress Controller: a host of one that leads to an instance is an endpoint of it, as an Ingress host is. A cluster without the CRD is not a failure. Needs the chart's collect.kubernetes.rbac.nginx."`
 	// LinksIngress is the application the ingress controller is (ADR 0075).
 	LinksIngress string `yaml:"links_ingress" doc:"Application that the ingress controller is: every instance exposed by an endpoint read from an Ingress or a VirtualServer gets a relies_on link to it (evidence ingress, no impact). Empty: no such link."`
+	// LinksNetworkPolicies reads what the egress rules allow.
+	LinksNetworkPolicies bool `yaml:"links_network_policies" default:"false" doc:"Also list the NetworkPolicies and read their egress rules to other namespaces: an instance whose pods may reach the pods of another application gets a relies_on link to it (evidence network_policy, level medium, no impact). Ingress rules, ipBlock peers, the policy's own namespace and rules open to every namespace are ignored. Needs the chart's collect.kubernetes.rbac.networkPolicies."`
+	// LinksMaxPerSubject caps the links the egress rules give one subject.
+	LinksMaxPerSubject int `yaml:"links_max_per_subject" default:"20" doc:"Most applications the egress rules may link one instance or workload to: those first by name are kept, the others are counted in a warning and logged."`
 	// PlatformNamespaces lists the namespaces of the platform's own tools.
 	PlatformNamespaces []string `yaml:"platform_namespaces" doc:"Namespaces holding the platform's own tools, installed outside Argo CD (kube-system, argocd...): a labelled workload there is a component of the application \"platform\", named after its app.kubernetes.io/part-of, instead of an application of its own."`
 }
@@ -124,6 +128,8 @@ type config struct {
 	linksStorage         map[string]string // keyed by StorageClass or provisioner
 	linksIngress         string
 	endpointsNginx       bool
+	linksNetworkPolicies bool
+	linksPerSubject      int
 }
 
 func (o options) config(endpoint string) *config {
@@ -136,9 +142,13 @@ func (o options) config(endpoint string) *config {
 		platformNS:     map[string]bool{},
 		linksArgocd:    slug(o.LinksArgocd), linksArgocdResources: map[string]string{},
 		linksIngress: slug(o.LinksIngress), endpointsNginx: o.EndpointsNginx,
-		linksRegistries: map[string]string{},
-		linksStorage:    map[string]string{},
-		namespaceApps:   map[string]namespaceApp{},
+		linksRegistries:      map[string]string{},
+		linksStorage:         map[string]string{},
+		namespaceApps:        map[string]namespaceApp{},
+		linksNetworkPolicies: o.LinksNetworkPolicies, linksPerSubject: o.LinksMaxPerSubject,
+	}
+	if c.linksPerSubject == 0 {
+		c.linksPerSubject = defaultLinksPerSubject
 	}
 	for host, app := range o.LinksRegistries {
 		c.linksRegistries[registryKey(host)] = slug(app)
@@ -289,6 +299,9 @@ func newCollector(t collect.Target, connect connectFunc) (*Collector, error) {
 	if o.LinksIngress != "" && slug(o.LinksIngress) == "" {
 		return nil, fmt.Errorf("target %s: option links_ingress %q is not an application name", t.Source(), o.LinksIngress)
 	}
+	if o.LinksMaxPerSubject < 0 {
+		return nil, fmt.Errorf("target %s: option links_max_per_subject must be positive", t.Source())
+	}
 	kinds := map[string]bool{}
 	for kind, app := range o.LinksArgocdResources {
 		k := strings.TrimSpace(kind)
@@ -389,6 +402,11 @@ func (c *Collector) run(ctx context.Context, started time.Time) *sdk.Batch {
 	b := sdk.NewBatch(c.target.Source(), sdk.ScopeFull)
 	buildBatch(b, cfg, snap)
 	problems := snap.problems
+	for _, s := range snap.capped {
+		slog.Warn("links of the egress rules left out, over links_max_per_subject",
+			"source", c.target.Source(), "collector", Kind, "target", c.target.Name,
+			"subject", s.subject, "left_out", s.left)
+	}
 	collect.Succeeded(b, c.target, Kind, ver.GitVersion, started, append(problems.warnings(), snap.warnings...))
 	if len(problems) > 0 {
 		// Something could not be read: what was read is kept, nothing else

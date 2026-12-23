@@ -24,7 +24,8 @@ class: what provisions a tenant) is **synthesised** too, in the same shape.
 added on 2026-10-28 in the shape recorded from a tenant Application on Argo CD v3.3.18 (group,
 kind, name, namespace, status, version; no per-resource health in that version), names anonymised.
 `dev-1.31/virtualservers.yaml` is **synthesised** (nginx VirtualServers, `k8s.nginx.org/v1`, in the
-shape of the CRD's documentation), served by the dynamic fake. `k3s-1.31/` and `kubeadm-1.29/` below
+shape of the CRD's documentation), served by the dynamic fake. `links-1.31/` is **synthesised** (namespaces, workloads and
+egress rules that cross them), for the evidence links. `k3s-1.31/` and `kubeadm-1.29/` below
 are still synthesised.
 
 **These fixtures are synthesised from the Kubernetes and KubeVirt API
@@ -50,6 +51,7 @@ for `ip_address` (see the package README).
 | `k3s-1.31/` | K3s v1.31.4+k3s1 with Cilium 1.16 and KubeVirt 1.4 | 3 nodes (1 control plane with etcd, 2 workers, one of them without role label), 8 namespaces, CoreDNS, local-path-provisioner, metrics-server, Traefik, Cilium (operator + DaemonSet), node-exporter, an application (Deployment of 2 replicas with a sidecar, StatefulSet, CronJob and its finished Job), 6 services (ClusterIP, headless, LoadBalancer, no selector), 1 Ingress with two hosts, 2 KubeVirt VirtualMachineInstances with their virt-launcher pods, and a Secret (see below) |
 | `build-1.31/` | Recorded: the build cluster (Argo CD and Harbor namespaces) | See above; `applications.yaml` is read through the dynamic fake. |
 | `dev-1.31/` | Recorded: a development cluster | 3 nodes, namespaces `orion` and `lyra`, no Argo CD. |
+| `links-1.31/` | Synthesised: egress rules between namespaces | 4 namespaces, 8 workloads, NetworkPolicies of which some are evidence and some are not; no nodes, pods nor services. |
 | `kubeadm-1.29/` | kubeadm v1.29.9 | 2 nodes (one `NotReady`, the control-plane label has an empty value as kubeadm sets it), CoreDNS (2 replicas, 1 ready), kube-proxy, one application, a NodePort service; no Ingress, no KubeVirt |
 
 In `k3s-1.31/`, synthesised for the capacity rule of impact analysis: the node

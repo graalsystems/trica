@@ -47,6 +47,10 @@ type snapshot struct {
 	// claims and classes are read when links_storage is set.
 	claims  []corev1.PersistentVolumeClaim
 	classes []storagev1.StorageClass
+	// networkPolicies are read when links_network_policies is set.
+	networkPolicies []networkingv1.NetworkPolicy
+	// capped are the subjects the egress links were cut for.
+	capped []capped
 	// virtualServers are read when endpoints_nginx is on;
 	// noVirtualServers says the cluster does not have the resource.
 	virtualServers   []unstructured.Unstructured
@@ -167,6 +171,16 @@ func gather(ctx context.Context, cl *clients, finishedPods bool, cfg *config) (*
 		step("storageclasses", false, func() (err error) {
 			s.classes, err = listAll(ctx, cl.kube.StorageV1().StorageClasses().List,
 				func(l *storagev1.StorageClassList) ([]storagev1.StorageClass, string) { return l.Items, l.Continue })
+			return err
+		})
+	}
+
+	if cfg.linksNetworkPolicies {
+		step("networkpolicies", false, func() (err error) {
+			s.networkPolicies, err = listAll(ctx, net.NetworkPolicies(metav1.NamespaceAll).List,
+				func(l *networkingv1.NetworkPolicyList) ([]networkingv1.NetworkPolicy, string) {
+					return l.Items, l.Continue
+				})
 			return err
 		})
 	}

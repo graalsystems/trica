@@ -20,6 +20,7 @@ const (
 	evidenceArgoResource    = "argocd_resource"
 	evidenceRegistry        = "registry"
 	evidenceStorage         = "storage"
+	evidenceNetworkPolicy   = "network_policy"
 	evidenceIngress         = "ingress"
 )
 

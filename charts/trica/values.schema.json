@@ -552,6 +552,9 @@
                 },
                 "nginx": {
                   "type": "boolean"
+                },
+                "networkPolicies": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false

@@ -159,6 +159,9 @@ collect:
       # Also read the VirtualServers of the NGINX Ingress Controller (the
       # collector's option endpoints_nginx). Turn it on with that option.
       nginx: false
+      # Also read the NetworkPolicies (the collector's option
+      # links_network_policies, ADR 0075). Turn it on with that option.
+      networkPolicies: false
 
 # A collector that runs apart from the server (`trica collector`, mode 2 of
 # docs/reference/collectors.md), next to equipment the server cannot reach, and
