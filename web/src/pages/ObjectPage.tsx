@@ -6,7 +6,7 @@ import type { Change, ObjectView, Provenance, ProvenanceEntry, RelationView } fr
 import { Async, ErrorBox } from "../components/Async";
 import { Confidence, Status } from "../components/Badge";
 import { ObjectLink } from "../components/ObjectLink";
-import { Time } from "../components/Time";
+import { Empty, Time } from "../components/Time";
 import { formatValue, Value } from "../components/Value";
 import { useCrumbs } from "../components/crumbs";
 import { Quantity } from "../components/Quantity";
@@ -398,6 +398,7 @@ function RelationsSection({ id, lookup }: { id: string; lookup: SchemaLookup }) 
                 const first = rels[0];
                 if (!first) return null;
                 const heading = lookup.relationLabel(first.type, first.direction);
+                const detailed = rels.some((r) => shownAttributes(r, lookup).length > 0);
                 return (
                   <div key={k} className="relation-group" data-relation={first.type} data-direction={first.direction}>
                     <h3>{heading}</h3>
@@ -410,6 +411,7 @@ function RelationsSection({ id, lookup }: { id: string; lookup: SchemaLookup }) 
                           <th scope="col">{t("relations.source")}</th>
                           <th scope="col">{t("relations.confidence")}</th>
                           <th scope="col">{t("relations.since")}</th>
+                          {detailed ? <th scope="col">{t("relations.details")}</th> : null}
                         </tr>
                       </thead>
                       <tbody>
@@ -426,6 +428,11 @@ function RelationsSection({ id, lookup }: { id: string; lookup: SchemaLookup }) 
                             <td data-label={t("relations.since")}>
                               <Time iso={r.valid_from} />
                             </td>
+                            {detailed ? (
+                              <td data-label={t("relations.details")}>
+                                <RelationDetails relation={r} lookup={lookup} />
+                              </td>
+                            ) : null}
                           </tr>
                         ))}
                       </tbody>
@@ -439,6 +446,51 @@ function RelationsSection({ id, lookup }: { id: string; lookup: SchemaLookup }) 
         }}
       </Async>
     </section>
+  );
+}
+
+/** The attributes of a relation worth showing: those of the schema in its order, then the others by name. */
+function shownAttributes(relation: RelationView, lookup: SchemaLookup): [string, unknown][] {
+  const attributes = relation.attributes ?? {};
+  const declared = lookup.relationAttributes(relation.type).map((a) => a.name);
+  const others = Object.keys(attributes)
+    .filter((k) => !declared.includes(k))
+    .sort();
+  return [...declared, ...others]
+    .filter((k) => !k.startsWith("_"))
+    .map((k): [string, unknown] => [k, attributes[k]])
+    .filter(([, v]) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0));
+}
+
+function RelationDetails({ relation, lookup }: { relation: RelationView; lookup: SchemaLookup }) {
+  const { t } = useI18n();
+  const shown = shownAttributes(relation, lookup);
+  if (shown.length === 0) return <Empty />;
+  const docs = lookup.relationAttributes(relation.type);
+  return (
+    <ul className="relation-details">
+      {shown.map(([key, value]) => {
+        const doc = docs.find((a) => a.name === key);
+        // Several free values (the reasons of a link) are sentences: one line each.
+        const lines = Array.isArray(value) && value.length > 1 && !doc?.values?.length ? value : null;
+        return (
+          <li key={key}>
+            <span className="muted">{t("relations.detailLabel", { label: lookup.relationAttributeLabel(relation.type, key) })} </span>
+            {lines ? (
+              <ul>
+                {lines.map((v, i) => (
+                  <li key={i}>
+                    <Value value={v} unit={doc?.unit} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Quantity value={value} unit={doc?.unit} />
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

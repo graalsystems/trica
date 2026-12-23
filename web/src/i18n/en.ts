@@ -261,6 +261,8 @@ export const en = {
   "relations.source": "Source",
   "relations.confidence": "Confidence",
   "relations.since": "Since",
+  "relations.details": "Details",
+  "relations.detailLabel": "{label}:",
   "relations.out": "{label}",
   "relations.in": "{label}",
 
