@@ -223,6 +223,29 @@ func (s *Store) Active(ctx context.Context) (*Definitions, error) {
 	return &d, nil
 }
 
+// Revision returns the definitions of one revision, the one in force or an earlier one:
+// those a ticket was filed under. store.ErrNotFound when it was never activated.
+func (s *Store) Revision(ctx context.Context, revision int) (*Definitions, error) {
+	return readDefinitions(ctx, s.DB.Pool, revision)
+}
+
+func readDefinitions(ctx context.Context, q querier, revision int) (*Definitions, error) {
+	d := Definitions{Revision: revision}
+	var content storedContent
+	err := q.QueryRow(ctx, `SELECT digest, content, activated_at FROM desk_definitions WHERE revision = $1`, revision).
+		Scan(&d.Digest, &content, &d.ActivatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if d.Bundle, err = content.bundle(); err != nil {
+		return nil, fmt.Errorf("desk: definitions of revision %d: %w", revision, err)
+	}
+	return &d, nil
+}
+
 // Fingerprint is the fingerprint of a whole set of definitions: its revision and the
 // fingerprint of every entry, so that comments and the order of keys do not count.
 func (b *Bundle) Fingerprint() (string, error) {
@@ -277,6 +300,14 @@ func (t *Tx) replaceGroups(ctx context.Context, b *Bundle) error {
 			SELECT $1, 'person', unnest($2::text[])
 			UNION SELECT $1, 'source', unnest($3::text[])`, name, people, g.Sources); err != nil {
 			return fmt.Errorf("desk: group %s: %w", name, err)
+		}
+	}
+	// Who watches each type, for the visibility of its tickets. The rows of the previous
+	// set went with its groups.
+	for _, rt := range b.Types {
+		if _, err := t.tx.Exec(ctx, `INSERT INTO desk_type_watchers (type_key, group_name)
+			SELECT DISTINCT $1::text, unnest($2::text[])`, rt.Key, rt.Watchers); err != nil {
+			return fmt.Errorf("desk: watchers of %s: %w", rt.Key, err)
 		}
 	}
 	return nil

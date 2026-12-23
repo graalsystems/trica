@@ -110,6 +110,33 @@ ADRs.
 - **The reason** of a decision is text a person wrote: it is stored in an erasable column, and
   enters neither an event nor the audit log.
 
+## The engine: tasks, transitions and visibility
+
+- **Tasks are created when the ticket opens**, at filing for a type without approvals, else
+  with the last approval, in the same transaction. They come from the type in the revision the
+  ticket was filed under, and each `when` is read against the form as filed: what was approved
+  is what is done, whatever is in force by then. All are open at once; their order is that of
+  the type, and version 1 makes no task wait for another.
+- **The ticket follows**: all lines approved, it opens; one rejected, it is rejected and the
+  lines left are cancelled; its last task done, it is resolved; cancelled, its lines and its
+  unfinished tasks are cancelled with it. A ticket without any task stays open until somebody
+  resolves it.
+- **A task is done by a person of its group**, as the definitions in force have it. A desk
+  administrator who is not in the group does not do it.
+- **A ticket is cancelled by its requester only**, or by its filer while the requester is a
+  future colleague without an address.
+- **One visibility rule, one SQL predicate**, used for a single ticket and for lists: the
+  requester, the filer, who decided one of the lines, the group that holds a line being asked
+  for, the group of one of the tasks, the group that handles the ticket, the groups that watch
+  its type, and desk administrators. A member of a line's group loses sight of the ticket once
+  a colleague has decided, unless another of these applies. People are known by their verified
+  address; a program sees nothing.
+- **Invisible is not found**: the answer for a ticket somebody may not see is the answer for a
+  ticket that does not exist.
+- **Watchers are those of the definitions in force**, copied to a table by each activation, as
+  the groups are: taking a group off a type takes the tickets of the type from it, the old ones
+  too.
+
 ## Consequences
 
 - A second domain in the product, with its own tables and its own rules; the inventory's rules

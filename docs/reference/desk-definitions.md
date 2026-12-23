@@ -36,6 +36,13 @@ Labels (`label`, `title`, `description`, `help`) map a language code to a text.
 | `agents` | `mode` (`none`, `analysis`, `act`), `groups`, `may_resolve` |
 | `retention` | `keep_days` |
 
+## Tasks and watchers
+
+The tasks of a type are created when a ticket opens, in the order written, those whose `when`
+holds on the answers as filed. A ticket keeps the revision it was filed under: changing the
+tasks of a type does not change the tickets already filed. A group named by `watchers` sees
+every ticket of the type, and stops seeing them when it is taken off.
+
 ## Answers
 
 A `text` answer holds at most `max_length` characters, 500 when the field sets none; a

@@ -107,7 +107,7 @@ func (e *Engine) Decide(ctx context.Context, ticketID, lineID string, v Verdict,
 		if !ok {
 			return ErrNotEligible
 		}
-		if err := t.checkForm(ctx, ticket); err != nil {
+		if _, err := t.filedForm(ctx, ticket); err != nil {
 			return err
 		}
 
@@ -172,28 +172,28 @@ func excludedFrom(ticket *Ticket, lines []ApprovalLine) map[string]bool {
 	return out
 }
 
-// checkForm refuses a decision on a form that no longer has the fingerprint it was filed
-// with.
-func (t *Tx) checkForm(ctx context.Context, ticket *Ticket) error {
+// filedForm returns the form of a ticket as it was filed, and refuses one that no longer
+// has the fingerprint it was filed with.
+func (t *Tx) filedForm(ctx context.Context, ticket *Ticket) (map[string]any, error) {
 	var form map[string]any
 	var raw []byte
 	err := t.tx.QueryRow(ctx, `SELECT form FROM desk_tickets WHERE id = $1`, ticket.ID).Scan(&raw)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
+		return nil, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	if err := dec.Decode(&form); err != nil {
-		return fmt.Errorf("desk: form of %s: %w", ticket.Key, err)
+		return nil, fmt.Errorf("desk: form of %s: %w", ticket.Key, err)
 	}
 	digest, err := FormDigest(form)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if digest != ticket.FormDigest {
-		return fmt.Errorf("desk: the form of %s is not the one that was filed", ticket.Key)
+		return nil, fmt.Errorf("desk: the form of %s is not the one that was filed", ticket.Key)
 	}
-	return nil
+	return form, nil
 }
 
 // advance follows an approval: the other lines get their holder or their turn, and the
@@ -212,14 +212,23 @@ func (e *Engine) advance(ctx context.Context, t *Tx, b *Bundle, ticket *Ticket, 
 		return err
 	}
 	open, err := t.move(ctx, ticket, TicketApproved, actor)
-	if err != nil || e.Opened == nil {
+	if err != nil {
 		return err
 	}
-	return e.Opened(ctx, t, open)
+	return e.open(ctx, t, open, actor)
 }
 
 // reject cancels the lines still waiting and rejects the ticket.
 func (e *Engine) reject(ctx context.Context, t *Tx, ticket *Ticket, lines []ApprovalLine, decided, actor string) error {
+	if err := t.cancelLines(ctx, lines, decided); err != nil {
+		return err
+	}
+	_, err := t.move(ctx, ticket, TicketRejected, actor)
+	return err
+}
+
+// cancelLines cancels the lines still waiting for a decision, but the one just decided.
+func (t *Tx) cancelLines(ctx context.Context, lines []ApprovalLine, decided string) error {
 	for _, l := range lines {
 		if l.ID == decided || (l.State != ApprovalPending && l.State != ApprovalRequested) {
 			continue
@@ -233,8 +242,7 @@ func (e *Engine) reject(ctx context.Context, t *Tx, ticket *Ticket, lines []Appr
 			return err
 		}
 	}
-	_, err := t.move(ctx, ticket, TicketRejected, actor)
-	return err
+	return nil
 }
 
 // move changes the state of a ticket as its machine says, with the event of it.

@@ -90,14 +90,14 @@ type Preview struct {
 type Engine struct {
 	Store *Store
 	// Opened, when set, runs in the transaction that brings a ticket to "open", at filing
-	// or at its last approval. Its error cancels the whole change.
+	// or at its last approval, once its tasks exist. Its error cancels the whole change.
 	Opened func(ctx context.Context, tx *Tx, t *Ticket) error
 	// Blocked, when set, runs in the transaction that finds nobody to decide a requested
 	// line, for the administrators to be told. Its error cancels the whole change.
 	Blocked func(ctx context.Context, tx *Tx, t *Ticket, line ApprovalLine) error
 
 	mu     sync.Mutex
-	parsed *Definitions // the last set read, by digest
+	parsed map[int]*Definitions // by revision, which never changes once activated
 }
 
 // querier is the pool or a transaction.
@@ -105,33 +105,36 @@ type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// definitions returns the set in force as q sees it, parsing it once.
+// definitions returns the set in force as q sees it.
 func (e *Engine) definitions(ctx context.Context, q querier) (*Definitions, error) {
 	var revision int
-	var digest string
-	err := q.QueryRow(ctx, `SELECT revision, digest FROM desk_definitions ORDER BY revision DESC LIMIT 1`).
-		Scan(&revision, &digest)
+	err := q.QueryRow(ctx, `SELECT revision FROM desk_definitions ORDER BY revision DESC LIMIT 1`).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoDefinitions
 	}
 	if err != nil {
 		return nil, err
 	}
+	return e.definitionsAt(ctx, q, revision)
+}
+
+// definitionsAt returns the set of a revision, parsing it once. A ticket is served by the
+// revision it was filed under.
+func (e *Engine) definitionsAt(ctx context.Context, q querier, revision int) (*Definitions, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.parsed != nil && e.parsed.Digest == digest && e.parsed.Revision == revision {
-		return e.parsed, nil
+	if d := e.parsed[revision]; d != nil {
+		return d, nil
 	}
-	var content storedContent
-	if err := q.QueryRow(ctx, `SELECT content FROM desk_definitions WHERE revision = $1`, revision).Scan(&content); err != nil {
+	d, err := readDefinitions(ctx, q, revision)
+	if err != nil {
 		return nil, err
 	}
-	b, err := content.bundle()
-	if err != nil {
-		return nil, fmt.Errorf("desk: definitions of revision %d, in force: %w", revision, err)
+	if e.parsed == nil {
+		e.parsed = map[int]*Definitions{}
 	}
-	e.parsed = &Definitions{Revision: revision, Digest: digest, Bundle: b}
-	return e.parsed, nil
+	e.parsed[revision] = d
+	return d, nil
 }
 
 // person returns the address of a caller who is a person. An API token is a program
@@ -383,8 +386,8 @@ func (e *Engine) File(ctx context.Context, s Submission, p *auth.Principal) (*Ti
 		}
 		if got.State == StateAwaitingApproval {
 			err = e.settle(ctx, t, d.Bundle, got, p.Subject)
-		} else if e.Opened != nil {
-			err = e.Opened(ctx, t, got)
+		} else {
+			err = e.open(ctx, t, got, p.Subject)
 		}
 		if err != nil {
 			return err
