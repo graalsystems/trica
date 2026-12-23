@@ -156,6 +156,9 @@ size of the whole result for the caller, not of the page. Lists that are post-fi
 - No id of an object the caller may not read, in the change feed: a relation change on a readable
   object stays in `/changes`, but its `other_id` is blank when the caller may not read the other
   end (by type or by site). The change is kept, only the id is redacted.
+- No id of a parent or a site the caller may not read: `parent_id` and `site_id` are left out of
+  an object (`/objects/{id}`, its `?at=` state, `/objects`, `/search`, `/faces`, the ends of
+  `/relations`, and the MCP tools), which is itself returned as usual.
 - A caller who cannot read all types does not learn object ids from a batch result: `objects` and
   `touched` are empty for them.
 - Error answers do not carry driver or panic messages; the access log has no query string and
