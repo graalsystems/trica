@@ -22,7 +22,7 @@ collector it stands for, and gets a warning instead ([ADR 0005](../adr/0005-sing
 | `GET /healthz`, `GET /readyz` | none | Liveness; readiness (the database answers). No credential needed |
 | `GET /openapi.json` | read | The generated OpenAPI document |
 | `GET /me` | read | Who the caller is and which actions it holds globally (`actions`). The web UI uses it to decide which controls to offer; a grant limited to some types or sites can still be refused on one object, and every call is checked again |
-| `GET /health/collection` | read | Last run of every source; `module` is the kind of the collector module the source belongs to (its prefix), when this build has one |
+| `GET /health/collection` | read | Last run of every source; `module` is the kind of the collector module the source belongs to (its prefix), when this build has one. `interval_seconds` is what the source declared, `stale_after_seconds` the silence after which it is stale and `stale: true` when it is past it (each absent otherwise; see [collectors](collectors.md)) |
 | `GET /collectors` | read | The collector modules of this build (ADR 0055): `{modules: [{kind, title, vendors, protocol, summary: {en, fr}, deployment, collects, read_only, address, credentials: {username, secret: {use, meaning}}, options: [{name, type, default, values, description}], tested, evidence, docs, docs_url, counts: {instances, ok, failing, pending, stale}}], unregistered: [<health row>]}`; `unregistered` are the sources no module claims (a collector built with the SDK) |
 | `GET /collectors/{kind}` | read | One module (404 when this build has none of that kind) |
 | `GET /collectors/{kind}/instances` | read | Its instances, failing first then stale, pending and ok; `status` filters (400 on another value). Each is `{source, kind, name, origin: server\|reported, status, config, health}`: `config` is the target of the targets file (`address`, `interval_seconds`, `timeout_seconds`, `domain`, `tls`, `options`, and `credentials: {username, secret_ref}` for an `admin` caller, `credentials_hidden: true` for the others), absent for a reported instance; `health` is the row of the health board, absent while pending |
@@ -157,8 +157,15 @@ size of the whole result for the caller, not of the page. Lists that are post-fi
 - No id of an object the caller may not read, in the change feed: a relation change on a readable
   object stays in `/changes`, but its `other_id` is blank when the caller may not read the other
   end (by type or by site). The change is kept, only the id is redacted.
+- No id of a parent or a site the caller may not read: `parent_id` and `site_id` are left out of
+  an object (`/objects/{id}`, its `?at=` state, `/objects`, `/search`, `/faces`, the ends of
+  `/relations`, and the MCP tools), which is itself returned as usual.
+- No former or new parent the caller may not read, in the history, provenance and timeline of an
+  object and in `/changes`: the entry stays, without the id.
 - A caller who cannot read all types does not learn object ids from a batch result: `objects` and
   `touched` are empty for them.
+  In the planned changes they are shown (preview, batch, proposal, approval), the other end of a
+  relation and the parent of a move are left out when they may not read them.
 - Error answers do not carry driver or panic messages; the access log has no query string and
   no token; every answer has `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 

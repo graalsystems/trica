@@ -222,6 +222,9 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 	if err != nil {
 		return err
 	}
+	if d.Metrics != nil {
+		d.Metrics.MustRegister(srv.SourceMetrics())
+	}
 	mux.Handle(api.Prefix+"/", c.refusals(limit(c.limiter, c.authz, srv.Handler())))
 	return nil
 }

@@ -5002,6 +5002,9 @@
           "error": {
             "type": "string"
           },
+          "interval": {
+            "type": "integer"
+          },
           "items": {
             "type": "integer"
           },
@@ -5010,6 +5013,9 @@
           },
           "target": {
             "type": "string"
+          },
+          "timeout": {
+            "type": "integer"
           },
           "version": {
             "type": "string"
@@ -8997,6 +9003,9 @@
           "failures": {
             "type": "integer"
           },
+          "interval_seconds": {
+            "type": "integer"
+          },
           "items": {
             "type": "integer"
           },
@@ -9019,6 +9028,12 @@
           },
           "source": {
             "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "stale_after_seconds": {
+            "type": "integer"
           },
           "target": {
             "type": "string"

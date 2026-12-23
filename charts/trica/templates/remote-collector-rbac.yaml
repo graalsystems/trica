@@ -1,0 +1,10 @@
+{{- $rc := .Values.remoteCollector }}
+{{- if and $rc.enabled $rc.kubernetes.rbac.enabled }}
+{{- include "trica.collectorRBAC" (dict
+      "name" (include "trica.remoteCollector.fullname" .)
+      "serviceAccount" (include "trica.remoteCollector.serviceAccountName" .)
+      "namespace" .Release.Namespace
+      "labels" (include "trica.remoteCollector.labels" .)
+      "argocd" $rc.kubernetes.rbac.argocd
+      "argocdNamespace" $rc.kubernetes.rbac.argocdNamespace) }}
+{{- end }}

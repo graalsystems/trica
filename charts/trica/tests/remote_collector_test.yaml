@@ -1,0 +1,295 @@
+suite: remote collector
+release:
+  namespace: inventory
+set:
+  database.existingSecret: trica-db
+  remoteCollector.enabled: true
+  remoteCollector.serverUrl: https://192.0.2.1:8443
+  remoteCollector.ca.existingConfigMap: transport-ca
+  remoteCollector.targets:
+    - {kind: arista, name: sw-a1, address: "https://192.0.2.10", password: "file:/var/run/secrets/collect/arista/password"}
+tests:
+  - it: renders nothing of the collector by default
+    set:
+      remoteCollector.enabled: false
+    templates:
+      - templates/remote-collector-deployment.yaml
+      - templates/remote-collector-configmap.yaml
+      - templates/remote-collector-serviceaccount.yaml
+      - templates/remote-collector-pvc.yaml
+      - templates/remote-collector-rbac.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: renders the collector configuration and its targets
+    template: templates/remote-collector-configmap.yaml
+    set:
+      remoteCollector.serverName: trica.example.test
+      remoteCollector.flushInterval: 45s
+    asserts:
+      - equal: {path: metadata.name, value: RELEASE-NAME-trica-remote-collector}
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'server_url: https://192.0.2.1:8443'}
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'server_name: trica.example.test'}
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'ca_file: /etc/trica/ca/ca.pem'}
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'state_dir: /var/lib/trica-collector'}
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'targets_file: /etc/trica/collect/targets.yaml'}
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'flush_interval: 45s'}
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'metrics_addr: :9102'}
+      - notMatchRegex: {path: 'data["collector.yaml"]', pattern: enrol_token_files}
+      - matchRegex: {path: 'data["targets.yaml"]', pattern: 'name: sw-a1'}
+
+  - it: runs trica collector, one replica, recreated, with no API token
+    template: templates/remote-collector-deployment.yaml
+    asserts:
+      - equal: {path: spec.replicas, value: 1}
+      - equal: {path: spec.strategy, value: {type: Recreate}}
+      - equal: {path: 'spec.template.spec.containers[0].args', value: [collector, --config, /etc/trica/collector.yaml]}
+      - equal: {path: spec.template.spec.serviceAccountName, value: RELEASE-NAME-trica-remote-collector}
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal: {path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true}
+      # Not the server's labels: its Service and NetworkPolicy must not select this pod.
+      - equal:
+          path: spec.selector.matchLabels
+          value: {app.kubernetes.io/name: trica-remote-collector, app.kubernetes.io/instance: RELEASE-NAME}
+      - equal: {path: 'spec.template.metadata.labels["app.kubernetes.io/name"]', value: trica-remote-collector}
+      - exists: {path: 'spec.template.metadata.annotations["checksum/config"]'}
+
+  - it: mounts the CA from the ConfigMap, the state claim, credentials and catalogs
+    template: templates/remote-collector-deployment.yaml
+    set:
+      remoteCollector.secrets: [{name: arista}]
+      remoteCollector.configMaps: [{name: trica-catalog}]
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: ca, configMap: {name: transport-ca, items: [{key: ca.pem, path: ca.pem}]}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: ca, mountPath: /etc/trica/ca, readOnly: true}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: collect-targets, mountPath: /etc/trica/collect/targets.yaml, subPath: targets.yaml, readOnly: true}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: collect-secret-arista, mountPath: /var/run/secrets/collect/arista, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: collect-secret-arista, secret: {secretName: arista, defaultMode: 288}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: collect-configmap-trica-catalog, mountPath: /etc/trica/collect/configmaps/trica-catalog, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: state, persistentVolumeClaim: {claimName: RELEASE-NAME-trica-remote-collector-state}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: state, mountPath: /var/lib/trica-collector}
+      - notContains:
+          path: spec.template.spec.volumes
+          any: true
+          content: {name: enrolment}
+
+  - it: creates the state claim, kept on uninstall
+    template: templates/remote-collector-pvc.yaml
+    set:
+      remoteCollector.state.storageClassName: fast
+    asserts:
+      - equal: {path: metadata.name, value: RELEASE-NAME-trica-remote-collector-state}
+      - equal: {path: 'metadata.annotations["helm.sh/resource-policy"]', value: keep}
+      - equal: {path: spec.accessModes, value: [ReadWriteOnce]}
+      - equal: {path: spec.resources.requests.storage, value: 2Gi}
+      - equal: {path: spec.storageClassName, value: fast}
+  - it: uses an existing state claim and creates none
+    set:
+      remoteCollector.state.existingClaim: my-state
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/remote-collector-pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: state, persistentVolumeClaim: {claimName: my-state}}
+        template: templates/remote-collector-deployment.yaml
+
+  - it: names one token file per inline target, and another key when told
+    template: templates/remote-collector-configmap.yaml
+    set:
+      remoteCollector.targets:
+        - {kind: arista, name: sw-a1}
+        - {kind: redfish, name: bmc-1}
+      remoteCollector.enrolment.existingSecret: enrol-tokens
+      remoteCollector.enrolment.files: {"redfish:bmc-1": other-key}
+    asserts:
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'arista:sw-a1: /var/run/secrets/enrol/arista_sw-a1'}
+      - matchRegex: {path: 'data["collector.yaml"]', pattern: 'redfish:bmc-1: /var/run/secrets/enrol/other-key'}
+      - notMatchRegex: {path: 'data["collector.yaml"]', pattern: redfish_bmc-1}
+  - it: mounts the token Secret, optional so that it can be removed after enrolment
+    template: templates/remote-collector-deployment.yaml
+    set:
+      remoteCollector.enrolment.existingSecret: enrol-tokens
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: enrolment, secret: {secretName: enrol-tokens, defaultMode: 288, optional: true}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: enrolment, mountPath: /var/run/secrets/enrol, readOnly: true}
+
+  - it: takes the targets from an existing ConfigMap
+    set:
+      remoteCollector.targets: []
+      remoteCollector.targetsConfigMap: site-targets
+      remoteCollector.targetsKey: site.yaml
+      remoteCollector.enrolment.existingSecret: enrol-tokens
+      remoteCollector.enrolment.files: {"arista:sw-a1": arista-token}
+    asserts:
+      - notExists: {path: 'data["targets.yaml"]'}
+        template: templates/remote-collector-configmap.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: collect-targets, configMap: {name: site-targets}}
+        template: templates/remote-collector-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: collect-targets, mountPath: /etc/trica/collect/targets.yaml, subPath: site.yaml, readOnly: true}
+        template: templates/remote-collector-deployment.yaml
+
+  - it: has a service account of its own, without an automatic token
+    template: templates/remote-collector-serviceaccount.yaml
+    asserts:
+      - equal: {path: metadata.name, value: RELEASE-NAME-trica-remote-collector}
+      - equal: {path: automountServiceAccountToken, value: false}
+  - it: mounts the token for rights granted outside the chart, and renders no role
+    set:
+      remoteCollector.kubernetes.serviceAccountToken: true
+    asserts:
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: true}
+        template: templates/remote-collector-deployment.yaml
+      - hasDocuments: {count: 0}
+        template: templates/remote-collector-rbac.yaml
+  - it: binds the read-only role to the collector's service account, not the server's
+    template: templates/remote-collector-rbac.yaml
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.argocd: true
+      remoteCollector.kubernetes.rbac.argocdNamespace: gitops
+    asserts:
+      - hasDocuments: {count: 4}
+      - documentIndex: 0
+        equal: {path: metadata.name, value: RELEASE-NAME-trica-remote-collector}
+      - documentIndex: 0
+        lengthEqual: {path: rules, count: 5}
+      - documentIndex: 0
+        equal: {path: "rules[0].resources", value: [nodes, namespaces, pods, services]}
+      - documentIndex: 0
+        equal: {path: "rules[0].verbs", value: [get, list, watch]}
+      - documentIndex: 1
+        equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: RELEASE-NAME-trica-remote-collector, namespace: inventory}]
+      - documentIndex: 2
+        equal: {path: metadata.namespace, value: gitops}
+      - documentIndex: 2
+        equal: {path: rules, value: [{apiGroups: [argoproj.io], resources: [applications], verbs: [get, list, watch]}]}
+      - documentIndex: 3
+        equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: RELEASE-NAME-trica-remote-collector, namespace: inventory}]
+  - it: mounts the token with the role
+    template: templates/remote-collector-deployment.yaml
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+    asserts:
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: true}
+
+  - it: installs without a server or a database
+    set:
+      server.enabled: false
+      database.existingSecret: ""
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/deployment.yaml
+      - hasDocuments: {count: 0}
+        template: templates/configmap.yaml
+      - hasDocuments: {count: 0}
+        template: templates/service.yaml
+      - hasDocuments: {count: 0}
+        template: templates/serviceaccount.yaml
+      - hasDocuments: {count: 0}
+        template: templates/networkpolicy.yaml
+      - hasDocuments: {count: 0}
+        template: templates/collect-rbac.yaml
+      - hasDocuments: {count: 1}
+        template: templates/remote-collector-deployment.yaml
+      - hasDocuments: {count: 1}
+        template: templates/remote-collector-configmap.yaml
+      - hasDocuments: {count: 1}
+        template: templates/remote-collector-serviceaccount.yaml
+      - hasDocuments: {count: 1}
+        template: templates/remote-collector-pvc.yaml
+  - it: keeps the Kubernetes default strategy for the server
+    template: templates/deployment.yaml
+    asserts:
+      - notExists: {path: spec.strategy}
+  - it: passes the server strategy through
+    template: templates/deployment.yaml
+    set:
+      strategy: {type: Recreate}
+    asserts:
+      - equal: {path: spec.strategy, value: {type: Recreate}}
+
+  - it: refuses an install of nothing
+    template: templates/deployment.yaml
+    set: {server.enabled: false, remoteCollector.enabled: false}
+    asserts:
+      - failedTemplate: {errorPattern: "nothing to install"}
+  - it: refuses the in-server collectors without a server
+    template: templates/deployment.yaml
+    set: {server.enabled: false, collect.enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: "collect.enabled needs server.enabled"}
+  - it: still requires the database of an installed server
+    template: templates/deployment.yaml
+    set: {database.existingSecret: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "database.existingSecret is required"}
+  - it: requires the server URL
+    template: templates/remote-collector-deployment.yaml
+    set: {remoteCollector.serverUrl: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "serverUrl is required"}
+  - it: requires the CA
+    template: templates/remote-collector-deployment.yaml
+    set: {remoteCollector.ca.existingConfigMap: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "ca.existingConfigMap is required"}
+  - it: requires targets
+    template: templates/remote-collector-deployment.yaml
+    set: {remoteCollector.targets: []}
+    asserts:
+      - failedTemplate: {errorPattern: "targetsConfigMap is required"}
+  - it: refuses token keys without the Secret
+    template: templates/remote-collector-deployment.yaml
+    set: {remoteCollector.enrolment.files: {"arista:sw-a1": k}}
+    asserts:
+      - failedTemplate: {errorPattern: "needs remoteCollector.enrolment.existingSecret"}
+  - it: requires the token keys when it cannot read the targets
+    template: templates/remote-collector-deployment.yaml
+    set:
+      remoteCollector.targets: []
+      remoteCollector.targetsConfigMap: site-targets
+      remoteCollector.enrolment.existingSecret: enrol-tokens
+    asserts:
+      - failedTemplate: {errorPattern: "files is required with targetsConfigMap"}
+  - it: refuses the server's service account for the collector
+    template: templates/remote-collector-deployment.yaml
+    set: {remoteCollector.serviceAccount.name: RELEASE-NAME-trica}
+    asserts:
+      - failedTemplate: {errorPattern: "must not be the server's service account"}
+  - it: never binds the role to the default account
+    template: templates/remote-collector-deployment.yaml
+    set:
+      remoteCollector.serviceAccount.create: false
+      remoteCollector.kubernetes.rbac.enabled: true
+    asserts:
+      - failedTemplate: {errorPattern: "never bound to the default account"}
