@@ -7,17 +7,21 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/graalsystems/trica/internal/collect/arista"
+	"github.com/graalsystems/trica/internal/pki"
 	"github.com/graalsystems/trica/internal/server"
 	"github.com/graalsystems/trica/internal/store"
 	"github.com/graalsystems/trica/internal/testdb"
 	"github.com/graalsystems/trica/internal/transport"
+	"github.com/graalsystems/trica/internal/transport/uplink"
 	"github.com/graalsystems/trica/internal/wiring"
 )
 
@@ -260,5 +264,38 @@ func TestCollectorConfigIsStrict(t *testing.T) {
 	}
 	if _, err := runCmd(t, "collector"); err == nil {
 		t.Error("collector without --config accepted")
+	}
+}
+
+// Every way a batch can be lost has a counter an operator can alert on.
+func TestRemoteCollectorExposesLostBatches(t *testing.T) {
+	ca, err := pki.NewCA("trica test CA", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	caFile := filepath.Join(dir, "ca.pem")
+	if err := os.WriteFile(caFile, ca.CertPEM(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := uplink.NewClient(uplink.ClientConfig{ServerURL: "https://127.0.0.1:1", CAFile: caFile, Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	reg := prometheus.NewRegistry()
+	registerClientMetrics(reg, "arista:sw-a1", c)
+	families, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range families {
+		names = append(names, f.GetName())
+	}
+	for _, want := range []string{"trica_collector_dropped_batches_total", "trica_collector_rejected_batches_total"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("no %s in %v", want, names)
+		}
 	}
 }
