@@ -93,6 +93,11 @@ func TestServerCollectsTheConfiguredTargets(t *testing.T) {
 		if strings.Contains(body, `trica_collect_failures_total{collector="arista",target="sw-a1"} 0`) == false {
 			t.Fatalf("the healthy target counts failures:\n%s", body)
 		}
+		for _, series := range []string{`trica_source_last_attempt_age_seconds{source="arista:sw-a1"}`, `trica_source_stale_after_seconds{source="arista:sw-a1"}`} {
+			if !strings.Contains(body, series) {
+				t.Fatalf("no %s in /metrics", series)
+			}
+		}
 	})
 
 	t.Run("the collector only reads", func(t *testing.T) {
