@@ -67,7 +67,7 @@ Argo CD describes them.
   amendment below their controllers) until a collector runs there; their pods and nodes are not
   in the inventory.
 - `platform-apps` (project `default`) becomes an application of its own unless `default` is listed in
-  `argocd_platform_projects` (done at Diametral).
+  `argocd_platform_projects` (the reference deployment does).
 - The `<application>-<component>-<env>` naming is a convention: an estate that does not follow
   it sets `trica.io/application` and `trica.io/component` on the Application.
 - A scp-style repository address (`git@host:org/repo`) is kept as `host:org/repo`.
