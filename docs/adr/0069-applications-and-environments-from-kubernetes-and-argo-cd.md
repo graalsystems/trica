@@ -106,3 +106,18 @@ follow it, as the component of their `component` label (else the Application's),
 `part-of` label or namespace says. An annotation whose value is `platform` changes nothing. This
 needs the Application to be read: when the list of Applications fails, those workloads are placed
 by their labels alone, as before.
+
+## Amendment (2026-12-23): platform tools as applications
+
+One `platform` application hides the tools one actually asks about (the registry, the storage
+driver...). The option `platform_applications` maps the name of an Argo CD Application without
+its environment suffix, exactly, to an application; the Applications of the platform projects it
+does not list stay under `platform`. No wildcard: each tool that leaves `platform` changes the
+identity of its instances, so each is named.
+
+A split tool keeps the component label of its workloads as their component, and the table is
+also applied to the Argo CD label of a workload whose Application was not read (Argo CD off, or
+the list failed). Identities are therefore the same with and without that read, where otherwise
+a failed list would file the workloads by `part-of` and create a second set of objects. Two
+things live only on the Application and are lost without the read: `trica.io/component` and
+`trica.io/application`.

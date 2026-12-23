@@ -250,6 +250,13 @@ hit every device at once.
 A target removed from the file stays on the Collectors page as "reported" for as long as its row
 exists on the health board: nothing is deleted (a source nobody runs any more is only silent).
 
+## Platform tools as applications
+
+The `kubernetes` collector files the Applications of `argocd_platform_projects` under one
+application, `platform`. The option `platform_applications` maps the exact name of an Argo CD
+Application, without its environment suffix, to an application of its own (no wildcard). See
+[the module's README](../../internal/collect/kubernetes/README.md#platform-tools-as-applications).
+
 ## Collector modules
 
 Every collector is a module that describes itself ([ADR 0055](../adr/0055-collector-modules-describe-themselves.md)):

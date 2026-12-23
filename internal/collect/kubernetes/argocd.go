@@ -182,19 +182,34 @@ type argoPlacement struct {
 // component and environment names. It holds what the options say.
 type namer struct {
 	platformProjects map[string]bool
+	// platformApps is options.platform_applications: the application of a
+	// platform tool, keyed by its Application's name without the environment.
+	platformApps map[string]string
+}
+
+// tool returns the application options.platform_applications gives the Argo CD
+// Application name of environment env, and that name without the environment.
+func (n namer) tool(name, env string) (app, stripped string, ok bool) {
+	stripped = stripEnvSuffix(name, env)
+	app, ok = n.platformApps[stripped]
+	return app, stripped, ok
 }
 
 // application names the trica application an Argo CD Application belongs to,
 // and says whether it is filed under the platform, in order: the
-// trica.io/application annotation or label; the platform projects (all one application); the app.kubernetes.io/part-of label; the
-// tenant-<x> project; any other project but "default"; the Application's own
-// name without its environment suffix.
+// trica.io/application annotation or label; the platform projects (all one
+// application, but for the tools platform_applications names); the
+// app.kubernetes.io/part-of label; the tenant-<x> project; any other project but
+// "default"; the Application's own name without its environment suffix.
 func (n namer) application(a *argoApp, env string) (app string, platform bool) {
 	switch {
 	case slug(a.annotated) != "":
 		app = slug(a.annotated)
 		return app, app == platformApplication && n.platformProjects[a.project]
 	case n.platformProjects[a.project]:
+		if tool, _, ok := n.tool(a.name, env); ok {
+			return tool, false
+		}
 		return platformApplication, true
 	case slug(a.partOf) != "":
 		return slug(a.partOf), false
