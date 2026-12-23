@@ -33,8 +33,32 @@ of an external tracker (the `ticket` object type).
 - **Request types are files**, validated as a whole, like the application catalogue: adding a
   type needs no release.
 
-The format of those files, the storage, the portal listener and the MCP endpoint are decided by
-their own ADRs.
+The format of those files, the portal listener and the MCP endpoint are decided by their own
+ADRs.
+
+## Storage and activation
+
+- **Ordinary tables, one migration per capability** (00010 for the core). The personal data is in
+  columns commented `erasable`, all nullable, so that a ticket can be anonymised and keep its
+  history. Actors (`user:<subject>`, `token:<id>`) are pseudonymous identifiers, as in the audit
+  log, and stay. `desk_events` is append-only and takes identifiers, states, counts and sizes
+  only: the store refuses a string with a space or an `@`.
+- **Desk writes take turns.** Each holds the advisory lock 7426206 from its first statement to its
+  commit, so that event identifiers grow in commit order and no two writers can deadlock. A
+  help desk writes little enough for that. A ticket also carries a version, so that a writer who
+  read an older state is told so (`stale-version`).
+- **The definitions in force are in the database**, so that every replica serves the same ones and
+  a ticket can keep the revision it was filed under. A server reads `desk.definitions_dir` when it
+  starts, or when a person asks it to (the route comes later); it never reloads on a timer, so that
+  who may approve changes at a moment somebody chose.
+- **A revision only goes up.** A directory is activated when it passes the validator and its
+  revision is strictly higher than the one in force, under the lock 7426207. The same content at
+  the same revision changes nothing. A lower revision (a replica restarting on old files), another
+  content at the same revision, and an invalid directory are refused: what is in force stays, the
+  server keeps running, and `trica_desk_definitions_refused_total{reason}` counts it.
+- **An activation is in the audit log**, with the revision, the fingerprint of the whole set and the
+  names of the groups whose members changed, never their members. It is written before the
+  activation commits: if it cannot be, nothing is activated.
 
 ## Consequences
 

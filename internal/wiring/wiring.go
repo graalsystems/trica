@@ -100,6 +100,9 @@ func (w *Wiring) Components() []server.Component {
 	if w.cfg.Transport.Addr != "" {
 		cs = append(cs, server.Component{Name: "transport", Run: w.runTransport})
 	}
+	if w.cfg.Desk != nil {
+		cs = append(cs, server.Component{Name: "desk", Run: w.runDesk})
+	}
 	if w.cfg.Collect.TargetsFile != "" {
 		cs = append(cs, server.Component{Name: "collect", Run: w.runCollect})
 	}
