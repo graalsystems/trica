@@ -93,6 +93,25 @@ token bucket per principal (per peer address before authentication), answering 4
 `Retry-After`. A credential that cannot be checked because the identity provider or database is
 down gets a 503, never a pass.
 
+### A person or a program (amendment)
+
+"Some person decided" cannot be read from the principal kind: every JWT of the issuer is a
+"user", including client-credentials and exchanged tokens. The principal therefore carries the
+verified e-mail (lower-cased, kept only when `email_verified` is true), the name, the authorised
+party (`azp`, else the only audience), `act`, the token's scopes, and an `Interactive` flag:
+
+- verified e-mail, **and** authorised party in `auth.oidc.interactive_clients`, **and** no `act`
+  claim, **and** no `offline_access` scope. Whatever cannot be read says no. An API token is
+  never interactive.
+- With at least one interactive client the verifier also refuses ID tokens (401), recognised by
+  `typ: ID`, `at_hash` or `c_hash`; the audience check alone lets them through when the web
+  client id is an accepted audience. It follows that `web.oidc.bearer: id_token` cannot be
+  combined with the list, and the server refuses that configuration at start. With no list,
+  nothing changes.
+- Token exchange is not required to add `act` (some providers do not), so the client list is
+  what keeps an exchanged token out; `act` is a second barrier.
+- No setting turns the verified-e-mail condition off.
+
 ## Consequences
 
 - One new direct dependency, `github.com/go-jose/go-jose/v4`.

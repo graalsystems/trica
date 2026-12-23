@@ -122,6 +122,28 @@ and when a token carries an unknown `kid` (key rotation), at most once per
 does not answer, it is retried when a JWT arrives, at most once per `MinRefreshInterval`, and the
 JWT gets a 503 until it succeeds ([ADR 0031](../adr/0031-oidc-issuer-down-at-start.md)).
 
+## A person or a program
+
+A JWT of your issuer is a "user" to the API whether a person signed in or a program obtained it
+(client credentials, token exchange). `auth.oidc.interactive_clients` names the clients where a
+person signs in by hand, and a token is *interactive* only when all of these hold:
+
+- its `email` claim is verified (`email_verified` is `true`);
+- it was issued to one of those clients: its `azp` claim or, without one, its only audience;
+- it carries no `act` claim (nobody acts for the subject);
+- its `scope` (or `scp`) does not include `offline_access`.
+
+An API token is never interactive. Nothing served today requires an interactive caller; the rule
+exists for the actions only a person may perform.
+
+With at least one interactive client, a token recognisable as an ID token (`typ: ID`, `at_hash`
+or `c_hash`) gets a 401. A provider that marks its ID tokens with none of these is protected by
+`auth.oidc.audience` alone: keep the web client id out of it where the provider allows.
+
+What the rule does not cover: it trusts your identity provider. Do not let users edit their own
+e-mail address, keep `offline_access` away from the interactive clients, and do not register an
+interactive client that a program can obtain tokens for.
+
 ## Roles and actions
 
 | Action | Meaning |
