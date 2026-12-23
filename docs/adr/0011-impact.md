@@ -117,3 +117,10 @@ What changes for a reader of the snapshot:
 - Device-type sync: absent devices are no longer matched to a model (no model link is written for them).
 
 Tests: `TestCacheLoadsOnlyWhatExists`, `TestAbsentObjectsAreRefusedByTheGraphToolsAndStillReadable`.
+
+## Amendment (2026-12): a relation type without an impact mode
+
+A relation type with no impact mode propagates nothing. `relies_on`, the evidence links of
+[ADR 0075](0075-evidence-links-between-applications.md), is one: it stays outside impact until a
+person declares `depends_on` or `calls`. `network_path` also leaves `relies_on` out unless it is
+named.

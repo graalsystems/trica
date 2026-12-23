@@ -23,7 +23,7 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: postgres:17
+          image: postgres:18
           env:
             - {name: POSTGRES_USER, value: trica}
             - {name: POSTGRES_DB, value: trica}

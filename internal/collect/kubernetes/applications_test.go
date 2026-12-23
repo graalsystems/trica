@@ -418,6 +418,172 @@ func TestPlatformProjectsOption(t *testing.T) {
 	}
 }
 
+// TestAnnotatedPlatformApplication: an Application of a platform project that
+// carries trica.io/application is that application, and so are its workloads:
+// neither the platform project nor a part-of label files them elsewhere.
+func TestAnnotatedPlatformApplication(t *testing.T) {
+	x := &builder{
+		cfg:   &config{environment: "dev", platformNS: map[string]bool{"tools": true}},
+		nsEnv: map[string]string{},
+	}
+	n := namer{platformProjects: map[string]bool{"infra": true}}
+	for _, a := range []argoApp{
+		{name: "registry-dev", project: "infra", annotated: "Registry"},
+		// annotated "platform": nothing changes, it is still the platform.
+		{name: "dns-dev", project: "infra", annotated: platformApplication},
+	} {
+		if x.argo == nil {
+			x.argo = map[string]argoEntry{}
+		}
+		x.argo[a.name] = argoEntry{app: &a, pl: n.place(&a, "dev")}
+	}
+	for _, tc := range []struct {
+		name, ns  string
+		labels    map[string]string
+		app, comp string
+	}{
+		{"no label", "registry", map[string]string{labelArgoInstance: "registry-dev"}, "registry", "registry"},
+		{"component label", "registry", map[string]string{labelArgoInstance: "registry-dev", labelComponent: "core"}, "registry", "core"},
+		{"part-of", "registry", map[string]string{labelArgoInstance: "registry-dev", labelPartOf: "other"}, "registry", "registry"},
+		{"part-of in a platform namespace", "tools", map[string]string{labelArgoInstance: "registry-dev", labelPartOf: "other"}, "registry", "registry"},
+		{"annotated platform", "dns", map[string]string{labelArgoInstance: "dns-dev", labelComponent: "server"}, platformApplication, "dns"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, comp, ok := x.placeWorkload(workloadInfo{kind: "deployment", name: "w", namespace: tc.ns, labels: tc.labels})
+			if !ok || app != tc.app || comp != tc.comp {
+				t.Errorf("got %q/%q (%v), want %q/%q", app, comp, ok, tc.app, tc.comp)
+			}
+		})
+	}
+}
+
+// TestPlatformApplicationsOption: a platform tool listed in
+// platform_applications is an application of its own, the others stay under
+// platform, and its workloads have the same identity whether the list of
+// Argo CD Applications was read or not.
+func TestPlatformApplicationsOption(t *testing.T) {
+	extra := map[string]any{"platform_applications": map[string]string{"harbor": "Image Registry", "ceph-csi": "storage"}}
+	_, b := collectBuild(t, extra)
+
+	for _, key := range []string{
+		"image-registry/harbor/build/harbor", // the Application
+		"image-registry/core/build/harbor",   // a workload, by its component label
+		"storage/ceph-csi/prod/ceph",         // on a cluster no collector reads
+		"platform/coredns/build/kube-system", // not listed
+	} {
+		instance(t, b, key)
+	}
+	for _, k := range instanceKeys(b) {
+		if strings.HasPrefix(k, "platform/harbor/") || strings.HasPrefix(k, "platform/ceph-csi/") {
+			t.Errorf("%s: a listed tool is still under platform", k)
+		}
+	}
+
+	f := FakeKubernetesVersion(Build131).Forbid("applications")
+	failed := collectOne(t, f, withOptions(t, argoOptions(extra)))
+	read, unread := harborInstances(b), harborInstances(failed)
+	if len(read) == 0 || !reflect.DeepEqual(read, unread) {
+		t.Errorf("harbor workloads are\n%v\nwith Argo CD read and\n%v\nwithout", read, unread)
+	}
+}
+
+// harborInstances says which instance runs on each workload of the harbor
+// namespace.
+func harborInstances(b *sdk.Batch) map[string]string {
+	out := map[string]string{}
+	for _, r := range b.Relations {
+		if r.Type == "runs_on" && strings.HasPrefix(r.To.Ref, "workload/harbor/") {
+			out[r.To.Ref] = r.From.Ref
+		}
+	}
+	return out
+}
+
+func TestListedTool(t *testing.T) {
+	x := &builder{
+		cfg: &config{environment: "build", platformNS: map[string]bool{"tools": true},
+			names: namer{platformApps: map[string]string{"storage-driver": "storage", "registry": "registry"}}},
+		nsEnv: map[string]string{"eu": "prod-eu"},
+		argo: map[string]argoEntry{
+			// a tenant's Application that happens to bear a listed name
+			"registry-build": {pl: argoPlacement{app: "orion", component: "registry"}},
+		},
+	}
+	for _, tc := range []struct {
+		name, ns  string
+		labels    map[string]string
+		app, comp string
+	}{
+		{"not read: the component label", "x", map[string]string{labelArgoInstance: "storage-driver-build", labelComponent: "Node Plugin", labelPartOf: "other"}, "storage", "node-plugin"},
+		{"not read: the Application's component", "tools", map[string]string{labelArgoInstance: "storage-driver-build", labelPartOf: "other"}, "storage", "driver"},
+		{"not read: a name without environment", "x", map[string]string{labelArgoInstance: "registry"}, "registry", "registry"},
+		{"not read: the namespace's environment", "eu", map[string]string{labelArgoInstance: "registry-prod-eu"}, "registry", "registry"},
+		{"exact name: no prefix match", "x", map[string]string{labelArgoInstance: "storage-driver-extra-build", labelPartOf: "other"}, "other", "w"},
+		{"a read Application that is not of the platform wins", "x", map[string]string{labelArgoInstance: "registry-build"}, "orion", "registry"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, comp, ok := x.placeWorkload(workloadInfo{kind: "deployment", name: "w", namespace: tc.ns, labels: tc.labels})
+			if !ok || app != tc.app || comp != tc.comp {
+				t.Errorf("got %q/%q (%v), want %q/%q", app, comp, ok, tc.app, tc.comp)
+			}
+		})
+	}
+}
+
+// TestNamespaceApplicationsOption: the unlabelled tools of a listed namespace
+// become applications, and nothing that another rule files changes.
+func TestNamespaceApplicationsOption(t *testing.T) {
+	_, before := collectBuild(t, nil)
+	_, after := collectBuild(t, map[string]any{"namespace_applications": map[string]string{"argocd": "argocd", "harbor": "registry"}})
+
+	// Argo CD's image updater carries neither part-of nor the Argo CD label.
+	const updater = "argocd/image-updater/build/argocd"
+	instance(t, after, updater)
+	// Everything else, including the workloads of the listed namespace harbor
+	// (all owned by an Application), keeps its identity.
+	want := append(instanceKeys(before), updater)
+	sort.Strings(want)
+	if got := instanceKeys(after); !reflect.DeepEqual(got, want) {
+		t.Errorf("instances are\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestNamespaceTool(t *testing.T) {
+	o := options{Cluster: "c", NamespaceApplications: map[string]string{
+		"cert-manager": "Cert Manager", "ingress" + " ": "ingress-controller/Controller", "tools": "tools",
+	}, PlatformNamespaces: []string{"tools"}}
+	x := &builder{
+		cfg:   o.config(""),
+		nsEnv: map[string]string{},
+		argo:  map[string]argoEntry{"orion-app": {pl: argoPlacement{app: "orion", component: "app"}}},
+	}
+	for _, tc := range []struct {
+		name, ns, kind, workload string
+		labels                   map[string]string
+		app, comp                string
+		ok                       bool
+	}{
+		{"the workload's name", "cert-manager", "deployment", "cert-manager-webhook", nil, "cert-manager", "webhook", true},
+		{"the name label", "cert-manager", "deployment", "x", map[string]string{labelName: "cainjector"}, "cert-manager", "cainjector", true},
+		{"the name of the application", "cert-manager", "deployment", "cert-manager", nil, "cert-manager", "cert-manager", true},
+		{"the component of the entry", "ingress", "daemonset", "nginx-ingress", map[string]string{labelName: "nginx"}, "ingress-controller", "controller", true},
+		{"part-of wins", "cert-manager", "deployment", "x", map[string]string{labelPartOf: "orion", labelComponent: "web"}, "orion", "web", true},
+		{"part-of in a platform namespace wins", "tools", "deployment", "x", map[string]string{labelPartOf: "cilium"}, platformApplication, "cilium", true},
+		{"a known Application wins", "cert-manager", "deployment", "x", map[string]string{labelArgoInstance: "orion-app"}, "orion", "app", true},
+		{"an Application not read is not overridden", "cert-manager", "deployment", "x", map[string]string{labelArgoInstance: "nova-build"}, "", "", false},
+		{"a job is never an instance", "cert-manager", "job", "x", nil, "", "", false},
+		{"not listed", "kube-system", "deployment", "coredns", nil, "", "", false},
+		{"exact name: no prefix match", "cert-manager-extra", "deployment", "x", nil, "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, comp, ok := x.placeWorkload(workloadInfo{kind: tc.kind, name: tc.workload, namespace: tc.ns, labels: tc.labels})
+			if ok != tc.ok || app != tc.app || comp != tc.comp {
+				t.Errorf("got %q/%q (%v), want %q/%q (%v)", app, comp, ok, tc.app, tc.comp, tc.ok)
+			}
+		})
+	}
+}
+
 // TestEndpoints: a host of an ingress that serves a service whose pods are an
 // instance is an endpoint of it.
 func TestEndpoints(t *testing.T) {
@@ -493,6 +659,19 @@ func TestEnvironmentOptions(t *testing.T) {
 		{"unknown kind", map[string]any{"cluster": "c", "environment_kind": "production"}, "environment_kind"},
 		{"argocd clusters", map[string]any{"cluster": "c", "argocd_clusters": map[string]string{"https://x": "dev"}}, ""},
 		{"argocd clusters, empty environment", map[string]any{"cluster": "c", "argocd_clusters": map[string]string{"https://x": " "}}, "argocd_clusters"},
+		{"platform applications", map[string]any{"cluster": "c", "platform_applications": map[string]string{"registry": "registry"}}, ""},
+		{"platform applications, empty application", map[string]any{"cluster": "c", "platform_applications": map[string]string{"registry": " "}}, "platform_applications"},
+		{"platform applications, empty name", map[string]any{"cluster": "c", "platform_applications": map[string]string{" ": "a"}}, "platform_applications"},
+		{"platform applications, a wildcard", map[string]any{"cluster": "c", "platform_applications": map[string]string{"ceph-*": "a"}}, "exact names"},
+		{"platform applications, into platform", map[string]any{"cluster": "c", "platform_applications": map[string]string{"a": "Platform"}}, "leave it out"},
+		{"platform applications, twice", map[string]any{"cluster": "c", "platform_applications": map[string]string{"a": "b", "a" + " ": "c"}}, "twice"},
+		{"namespace applications", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"cert-manager": "cert-manager", "ingress": "ingress/controller"}}, ""},
+		{"namespace applications, empty application", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"a": " "}}, "namespace_applications"},
+		{"namespace applications, empty namespace", map[string]any{"cluster": "c", "namespace_applications": map[string]string{" ": "a"}}, "namespace_applications"},
+		{"namespace applications, a wildcard", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"cert-*": "a"}}, "exact namespaces"},
+		{"namespace applications, empty component", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"a": "b/"}}, "application/component"},
+		{"namespace applications, two slashes", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"a": "b/c/d"}}, "application/component"},
+		{"namespace applications, twice", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"a": "b", "a" + " ": "c"}}, "twice"},
 		{"argocd clusters, not a map", map[string]any{"cluster": "c", "argocd_clusters": "dev"}, "unmarshal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
