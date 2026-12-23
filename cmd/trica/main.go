@@ -8,7 +8,7 @@
 //	trica backup  [--config FILE] (--file F | --dir D)
 //	trica restore [--config FILE] --file F [--replace]
 //	trica token   [--config FILE] create|list|revoke   (API tokens)
-//	trica enrol   [--config FILE] create|revoke (agent and collector enrolment tokens)
+//	trica enrol   [--config FILE] create|revoke|ca (enrolment tokens, CA certificate)
 //	trica version
 //
 // Logic lives in internal packages; this package only wires flags.
@@ -66,7 +66,8 @@ commands:
            existing one (--replace, server stopped); runs migrations up
   token    create (prints the token once on stdout), list or revoke API tokens
   enrol    create an enrolment token for an agent or collector (prints it once
-           on stdout; --prefix for a class token shared by a fleet), or revoke one
+           on stdout; --prefix for a class token shared by a fleet), revoke one,
+           or print the transport CA's public certificate (ca)
   theme    check a UI theme (theme check ARCHIVE.zip|DIR): the checks the server runs
   catalog  check an application catalog (catalog check FILE|DIR): the checks a
            catalog target runs before declaring anything

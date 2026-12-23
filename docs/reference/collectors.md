@@ -353,6 +353,38 @@ enrol_token_files:                    # only until a target has its certificate
 - Not proven: renewal of the client certificate over a long run (the transport tests cover it;
   the collector's use of it is not run for longer than the tests).
 
+### On Kubernetes
+
+The chart's `remoteCollector` block runs `trica collector` as a Deployment of its own, in the
+release of the server or, with `server.enabled: false`, alone in another cluster
+([example](../../charts/trica/examples/remote-collector.yaml); every key is in the
+[chart README](../../charts/trica/README.md#remote-collector)). The server side needs
+`transport.enabled` and a route from the collector to its transport port that does not terminate
+TLS.
+
+1. Print the server's CA certificate (public) and put it in a ConfigMap where the collector runs:
+
+   ```bash
+   kubectl exec deploy/trica -- trica enrol ca --config /etc/trica/trica.yaml > ca.pem
+   kubectl create configmap trica-transport-ca --from-file=ca.pem
+   ```
+
+2. Create one token per target on the server and store them as keys of a Secret where the
+   collector runs, the key being `<kind>_<name>`:
+
+   ```bash
+   kubectl exec deploy/trica -- trica enrol create --config /etc/trica/trica.yaml \
+     --binding arista:sw-a1 --ttl 24h > arista_sw-a1
+   kubectl create secret generic trica-enrol --from-file=arista_sw-a1
+   ```
+
+3. Set `remoteCollector.serverUrl`, `ca.existingConfigMap`, `enrolment.existingSecret` and the
+   targets. When `serverUrl` is an address, `serverName` is one of the server's `transport.hosts`.
+
+Once every target has its certificate (`trica_collector_sent_batches_total` counts for each) the
+token Secret can be deleted. The state volume is what must be kept. A target added later needs
+its own token.
+
 ## Metrics
 
 Mode 1 serves them on the server's `/metrics`, mode 2 on `metrics_addr`. Labels `collector` and
