@@ -23,6 +23,15 @@ rules:
   - apiGroups: [kubevirt.io]
     resources: [virtualmachineinstances]
     verbs: [get, list, watch]
+  {{- if .Values.collect.kubernetes.rbac.storage }}
+  # The collector's option links_storage: which storage an application sits on.
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list, watch]
+  {{- end }}
   {{- if .Values.collect.kubernetes.rbac.nginx }}
   # The collector's option endpoints_nginx: the hosts the ingress serves.
   - apiGroups: [k8s.nginx.org]

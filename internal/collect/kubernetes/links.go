@@ -18,6 +18,7 @@ const (
 	// controls the whole set).
 	evidenceArgoApplication = "argocd_application"
 	evidenceArgoResource    = "argocd_resource"
+	evidenceStorage         = "storage"
 	evidenceIngress         = "ingress"
 )
 
@@ -34,7 +35,8 @@ type reliance struct {
 	level             string
 }
 
-// rely records that the instance subject relies on application app. A link of
+// rely records that subject, an instance or a workload that belongs to no
+// application, relies on application app. A link of
 // an instance to its own application says nothing and is dropped.
 func (x *builder) rely(subject, app, evidence, level, reason string) {
 	if app == "" || instanceApplication(subject) == app {
@@ -79,10 +81,11 @@ func (x *builder) relations() {
 }
 
 // instanceApplication is the application in an instance ref,
-// "instance/<application>/<component>/<environment>/<location>".
+// "instance/<application>/<component>/<environment>/<location>", empty for
+// any other ref (a workload's second part is its namespace).
 func instanceApplication(ref string) string {
 	parts := strings.Split(ref, "/")
-	if len(parts) < 2 {
+	if len(parts) < 2 || parts[0] != "instance" {
 		return ""
 	}
 	return parts[1]
