@@ -266,6 +266,13 @@ type SourceHealth struct {
 	Items       int        `json:"items"`
 	Warnings    []string   `json:"warnings"`
 	Failures    int        `json:"failures"`
+	// IntervalSeconds is how often the source says it runs; absent when it
+	// does not say. StaleAfterSeconds is the silence after which it is stale;
+	// absent when nothing tells how often it runs, and it then never is.
+	IntervalSeconds   int64 `json:"interval_seconds,omitempty"`
+	StaleAfterSeconds int64 `json:"stale_after_seconds,omitempty"`
+	// Stale is true when the last attempt is older than that.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // SavedQueryInput is the body that creates a saved query.

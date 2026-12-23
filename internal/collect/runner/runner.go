@@ -192,9 +192,19 @@ func (r *Runner) tick(ctx context.Context, j *job, wg *sync.WaitGroup) {
 // gives the target's domain to the addresses of every batch.
 type recorder struct {
 	next    sdk.Emitter
+	target  collect.Target
 	domain  string
 	health  *sdk.Health
 	emitErr error
+}
+
+// declare puts on a health record how often this runner collects its target:
+// it is how the server, which does not read a remote collector's targets file,
+// knows when that target has gone silent (ADR 0026).
+func declare(b *sdk.Batch, t collect.Target) {
+	if b.Health != nil {
+		b.Health.Interval, b.Health.Timeout = t.EffectiveInterval(), t.EffectiveTimeout()
+	}
 }
 
 // builtin is the registry the domain is stamped against. Custom scoped types
@@ -204,6 +214,7 @@ var builtin = sync.OnceValue(schema.Builtin)
 func (e *recorder) Emit(ctx context.Context, b *sdk.Batch) error {
 	if b != nil && b.Health != nil {
 		e.health = b.Health
+		declare(b, e.target)
 	}
 	if b != nil && e.domain != "" {
 		// Validated by New: it cannot fail here.
@@ -223,7 +234,7 @@ func (r *Runner) runOne(ctx context.Context, j *job) {
 	t := j.target
 	log := r.log.With("source", t.Source(), "collector", t.Kind, "target", t.Name)
 	started := time.Now()
-	rec := &recorder{next: r.cfg.Emitter, domain: t.Domain}
+	rec := &recorder{next: r.cfg.Emitter, target: t, domain: t.Domain}
 
 	err := r.collect(ctx, j, rec)
 
@@ -240,6 +251,7 @@ func (r *Runner) runOne(ctx context.Context, j *job) {
 		// A collector that emits no record: report a healthy empty run so
 		// the board shows the target is being collected.
 		b := collect.Succeeded(sdk.NewBatch(t.Source(), sdk.ScopePartial), t, t.Kind, "", started, nil)
+		declare(b, t)
 		if e := r.cfg.Emitter.Emit(ctx, b); e != nil {
 			err = e
 		}
@@ -283,7 +295,9 @@ func (r *Runner) emitFailed(ctx context.Context, log *slog.Logger, t collect.Tar
 	if ctx.Err() != nil {
 		return
 	}
-	if e := r.cfg.Emitter.Emit(ectx, collect.Failed(t, t.Kind, "", started, err)); e != nil {
+	b := collect.Failed(t, t.Kind, "", started, err)
+	declare(b, t)
+	if e := r.cfg.Emitter.Emit(ectx, b); e != nil {
 		log.Error("could not report the failure", "error", e.Error())
 	}
 }
