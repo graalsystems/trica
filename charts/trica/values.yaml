@@ -156,6 +156,9 @@ collect:
       # Also read the volume claims and the storage classes (the collector's
       # option links_storage, ADR 0075). Turn it on with that option.
       storage: false
+      # Also read the VirtualServers of the NGINX Ingress Controller (the
+      # collector's option endpoints_nginx). Turn it on with that option.
+      nginx: false
 
 # A collector that runs apart from the server (`trica collector`, mode 2 of
 # docs/reference/collectors.md), next to equipment the server cannot reach, and

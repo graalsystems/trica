@@ -155,6 +155,12 @@ rules:
     resources: [storageclasses]
     verbs: [get, list, watch]
   {{- end }}
+  {{- if .nginx }}
+  # The collector's option endpoints_nginx: the hosts the ingress serves.
+  - apiGroups: [k8s.nginx.org]
+    resources: [virtualservers]
+    verbs: [get, list, watch]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

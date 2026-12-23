@@ -6,5 +6,6 @@
       "labels" (include "trica.labels" .)
       "argocd" .Values.collect.kubernetes.rbac.argocd
       "argocdNamespace" .Values.collect.kubernetes.rbac.argocdNamespace
-      "storage" .Values.collect.kubernetes.rbac.storage) }}
+      "storage" .Values.collect.kubernetes.rbac.storage
+      "nginx" .Values.collect.kubernetes.rbac.nginx) }}
 {{- end }}

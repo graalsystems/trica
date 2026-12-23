@@ -55,13 +55,14 @@ const (
 const (
 	kubevirtGroup = "kubevirt.io"
 	argocdGroup   = "argoproj.io"
+	nginxGroup    = "k8s.nginx.org"
 )
 
 // custom reports whether an object is a custom resource, which the dynamic
 // fake serves.
 func custom(u *unstructured.Unstructured) bool {
 	g := u.GroupVersionKind().Group
-	return g == kubevirtGroup || g == argocdGroup
+	return g == kubevirtGroup || g == argocdGroup || g == nginxGroup
 }
 
 // Fake is a simulated Kubernetes API server: the typed and the dynamic fake
@@ -97,7 +98,10 @@ func FakeKubernetesVersion(fixture string, objects ...runtime.Object) *Fake {
 	f := &Fake{
 		kube: kubefake.NewClientset(typed...),
 		dyn: dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
-			map[schema.GroupVersionResource]string{vmiResource: "VirtualMachineInstanceList", applicationResource: "ApplicationList"}, virt...),
+			map[schema.GroupVersionResource]string{
+				vmiResource: "VirtualMachineInstanceList", applicationResource: "ApplicationList",
+				virtualServerResource: "VirtualServerList",
+			}, virt...),
 	}
 	f.kube.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = ver
 	return f
@@ -269,6 +273,15 @@ func (f *Fake) Slow(d time.Duration) *Fake {
 func (f *Fake) WithoutKubeVirt() *Fake {
 	f.dyn.PrependReactor("list", "virtualmachineinstances", func(clienttesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewNotFound(vmiResource.GroupResource(), "")
+	})
+	return f
+}
+
+// WithoutNginx makes the cluster answer "not found" for VirtualServers, as a
+// cluster without the NGINX Ingress Controller's CRDs does.
+func (f *Fake) WithoutNginx() *Fake {
+	f.dyn.PrependReactor("list", "virtualservers", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewNotFound(virtualServerResource.GroupResource(), "")
 	})
 	return f
 }

@@ -47,6 +47,10 @@ type snapshot struct {
 	// claims and classes are read when links_storage is set.
 	claims  []corev1.PersistentVolumeClaim
 	classes []storagev1.StorageClass
+	// virtualServers are read when endpoints_nginx is on;
+	// noVirtualServers says the cluster does not have the resource.
+	virtualServers   []unstructured.Unstructured
+	noVirtualServers bool
 
 	problems problems
 	// warnings are what the run noticed and that does not make it partial:
@@ -163,6 +167,18 @@ func gather(ctx context.Context, cl *clients, finishedPods bool, cfg *config) (*
 		step("storageclasses", false, func() (err error) {
 			s.classes, err = listAll(ctx, cl.kube.StorageV1().StorageClasses().List,
 				func(l *storagev1.StorageClassList) ([]storagev1.StorageClass, string) { return l.Items, l.Continue })
+			return err
+		})
+	}
+
+	if cfg.endpointsNginx {
+		// Optional, as KubeVirt is: a cluster without the CRD has none.
+		step("virtualservers.k8s.nginx.org", true, func() (err error) {
+			s.virtualServers, err = listAll(ctx, cl.dyn.Resource(virtualServerResource).Namespace(metav1.NamespaceAll).List,
+				func(l *unstructured.UnstructuredList) ([]unstructured.Unstructured, string) {
+					return l.Items, l.GetContinue()
+				})
+			s.noVirtualServers = err != nil && notInstalled(err)
 			return err
 		})
 	}

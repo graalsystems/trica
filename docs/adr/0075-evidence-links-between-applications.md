@@ -50,6 +50,7 @@ find, per pair (rule 5).
 | `links_argocd_resources` | the group, kind and namespace in their `status.resources` | `argocd_resource` |
 | `links_registries` | the image references the workloads already report | `registry` |
 | `links_storage` | PersistentVolumeClaims and StorageClasses (and the claim names of pods and templates) | `storage` |
+| `links_ingress` | the Ingresses, and with `endpoints_nginx` the VirtualServers | `ingress` |
 
 Whose evidence it is. For an image, the instance running the workload; a workload of no application has
 no link. For Argo CD, the subject is the instance made from the Application. One exception: an
@@ -62,9 +63,15 @@ none, or in a namespace of `platform_namespaces`, the Application's own instance
 Storage (`links_storage`, level `high`: a volume on a class is a runtime fact). The operator maps
 a StorageClass or a provisioner to the application that serves it: nothing in the cluster says which
 workloads run a CSI driver. The class name wins over the provisioner. The subject is the instance of
-the workload that mounts the claim, else the workload. It is the one source so far that needs a new
+the workload that mounts the claim, else the workload. It needs a new
 right, two list rules, which the chart grants only with `collect.kubernetes.rbac.storage`. Never a
 Secret nor a ConfigMap; of a volume, only its claim name.
+
+Ingress (`links_ingress`, level `high`: the controller serves the host at run time). The subject is
+each instance an endpoint exposes. `endpoints_nginx` adds VirtualServers as a source of endpoints:
+host and upstream services only, an absent CRD is not a failure, and the chart grants the list only
+with `collect.kubernetes.rbac.nginx`. TransportServers are left out (their endpoint would not be
+`https://`, and a wrong strong identity is re-keyed later) and so are VirtualServerRoutes.
 
 ## Consequences
 

@@ -20,6 +20,7 @@ const (
 	evidenceArgoResource    = "argocd_resource"
 	evidenceRegistry        = "registry"
 	evidenceStorage         = "storage"
+	evidenceIngress         = "ingress"
 )
 
 // dockerHub is the registry of an image reference that names none.

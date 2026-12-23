@@ -549,6 +549,9 @@
                 },
                 "storage": {
                   "type": "boolean"
+                },
+                "nginx": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false
