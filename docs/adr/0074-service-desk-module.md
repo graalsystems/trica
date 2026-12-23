@@ -60,6 +60,36 @@ ADRs.
   names of the groups whose members changed, never their members. It is written before the
   activation commits: if it cannot be, nothing is activated.
 
+## The engine: filing
+
+- **Three fixed state machines** (ticket, approval line, task), the same for every type and
+  pure: they list which moves exist, the engine says who makes them and when, and it makes no
+  change of state they refuse. No move of an approval line is triggered by a delay.
+- **Only a person files.** An API token never does. A token exchanged for a person files for
+  that person only. The desk knows somebody by the verified e-mail of their token; without one,
+  nothing is filed.
+- **The requester is the beneficiary.** A filer of `filing.on_behalf` names them, either a
+  colleague by address or a future colleague (name, arrival date, entity, no address), in which
+  case the filer is who can be written to.
+- **A form is filed once.** Answers are checked against the fields of the type and stored in
+  one shape (trimmed texts, choices in the order the field declares them, nothing for no
+  answer); their SHA-256, as JSON with sorted keys, is the fingerprint of the form. The
+  database refuses to change what was filed (the form and its fingerprint, the type and
+  revision, the amount, the beneficiary, the filer), except to blank it at anonymisation and to
+  give an address to a beneficiary who had none.
+- **The approval plan is drawn from the definitions in force**, read under the write lock, so
+  that the lines and the revision a ticket keeps are those in force when it commits. Each line
+  keeps its group, its fallbacks in order and its delay; the ticket keeps the revision and the
+  fingerprint of its type.
+- **Never opened for lack of a line.** A type that declares approvals and whose lines all leave
+  a request out refuses it (`no-approval-route`), whatever the validator proved.
+- **A preview** says what filing would do and refuses what filing would refuse; it writes
+  nothing.
+- **A line nobody may decide** stays requested, marked blocked, and is reported (an event, and
+  a hook for the message to the administrators). The holder of a line is the first of its group
+  and fallbacks that holds somebody who is neither the requester, the filer nor the decider of
+  another line.
+
 ## Consequences
 
 - A second domain in the product, with its own tables and its own rules; the inventory's rules

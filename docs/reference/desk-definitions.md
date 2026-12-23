@@ -36,6 +36,12 @@ Labels (`label`, `title`, `description`, `help`) map a language code to a text.
 | `agents` | `mode` (`none`, `analysis`, `act`), `groups`, `may_resolve` |
 | `retention` | `keep_days` |
 
+## Answers
+
+A `text` answer holds at most `max_length` characters, 500 when the field sets none; a
+`long_text` one 4000. Texts are trimmed, and only `long_text` takes line breaks. A
+`multi_choice` answer is stored in the order the field declares its choices.
+
 ## Conditions
 
 A condition is a mapping with exactly one operator. A value is a string, a boolean or an

@@ -229,7 +229,7 @@ func TestThemeTablesGoWithTheirMigration(t *testing.T) {
 	}
 }
 
-// The desk's tables belong to migration 00010 (ADR 0074): down drops them, up brings
+// The desk's tables belong to migrations 00010 and 00011 (ADR 0074): down drops them, up brings
 // them back, the constraints the code relies on are in place, the history is
 // append-only, and every column that holds personal data can be blanked.
 func TestDeskTablesGoWithTheirMigration(t *testing.T) {
@@ -322,13 +322,29 @@ func TestDeskTablesGoWithTheirMigration(t *testing.T) {
 		"desk_comments.author_email", "desk_comments.author_name", "desk_comments.body",
 		"desk_outbox.last_error", "desk_outbox.recipient",
 		"desk_tasks.handoff_text", "desk_tasks.result_note",
-		"desk_tickets.filed_by_email", "desk_tickets.form", "desk_tickets.idempotency_digest",
+		"desk_tickets.arrival_date", "desk_tickets.arrival_entity",
+		"desk_tickets.filed_by_email", "desk_tickets.form", "desk_tickets.form_digest", "desk_tickets.idempotency_digest",
 		"desk_tickets.requester_email", "desk_tickets.requester_name", "desk_tickets.requester_sub",
 		"desk_tickets.resolution", "desk_tickets.title",
 	}
 	if !slices.Equal(erasable, wantErasable) {
 		t.Errorf("erasable columns:\n got %v\nwant %v", erasable, wantErasable)
 	}
+	// What was filed is frozen (00011); anonymisation and a beneficiary who gets an address
+	// are the two ways it changes.
+	exec(`INSERT INTO desk_tickets (key, kind, type_key, definition_revision, type_digest, state, title, form,
+		requester_name, filed_by_actor, filed_by_email, filed_via)
+		VALUES ('REQ-000009', 'request', 't', 1, 'd', 'open', 't', '{"a":1}', 'New One', 'user:f', 'f@example.com', 'portal')`)
+	future := ` WHERE key = 'REQ-000009'`
+	for _, change := range []string{`form = '{"a":2}'`, `form_digest = 'sha256:' || repeat('b', 64)`, `type_key = 'u'`,
+		`amount_cents = 1`, `filed_by_email = 'g@example.com'`, `filed_by_actor = 'user:g'`, `requester_name = 'Other'`,
+		`requester_sub = 'user:g'`, `arrival_date = '2030-01-01'`} {
+		refused(`UPDATE desk_tickets SET ` + change + future)
+	}
+	exec(`UPDATE desk_tickets SET state = 'closed', title = 'u'` + future)
+	exec(`UPDATE desk_tickets SET requester_email = 'new.one@example.com'` + future)
+	refused(`UPDATE desk_tickets SET requester_email = 'else@example.com'` + future)
+
 	exec(`UPDATE desk_tickets SET anonymised_at = now(), title = NULL, form = NULL, requester_email = NULL`)
 	exec(`UPDATE desk_comments SET erased_at = now(), body = NULL`)
 
