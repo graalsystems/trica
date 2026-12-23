@@ -28,6 +28,11 @@
 {{- if and .Values.config.web (hasKey .Values.config.web "theme") }}
 {{- fail "set the theme in theme.*, not config.web.theme" }}
 {{- end }}
+{{- if .Values.desk.existingConfigMap }}
+{{- if ne (toString (get (default dict .Values.config.desk) "definitions_dir")) "/etc/trica/desk" }}
+{{- fail "desk.existingConfigMap is mounted at /etc/trica/desk: set config.desk.definitions_dir to that path" }}
+{{- end }}
+{{- end }}
 {{- if and .Values.collect.kubernetes.rbac.enabled (not .Values.collect.enabled) }}
 {{- fail "collect.kubernetes.rbac.enabled needs collect.enabled: the role is for the in-server collectors" }}
 {{- end }}
@@ -144,6 +149,18 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
+            {{- if .Values.desk.existingConfigMap }}
+            # config.desk.definitions_dir: a directory mount, never a subPath.
+            - name: desk-definitions
+              mountPath: /etc/trica/desk
+              readOnly: true
+            {{- end }}
+            {{- range .Values.desk.secrets }}
+            # config.desk refers to these with "file:/var/run/secrets/desk/<secret>/<key>".
+            - name: desk-secret-{{ .name }}
+              mountPath: /var/run/secrets/desk/{{ .name }}
+              readOnly: true
+            {{- end }}
             - name: tmp
               mountPath: /tmp
             {{- if .Values.deviceTypes.existingClaim }}
@@ -211,6 +228,18 @@ spec:
         - name: theme
           configMap:
             name: {{ .Values.theme.existingConfigMap }}
+        {{- end }}
+        {{- if .Values.desk.existingConfigMap }}
+        - name: desk-definitions
+          configMap:
+            name: {{ .Values.desk.existingConfigMap }}
+            defaultMode: 0444
+        {{- end }}
+        {{- range .Values.desk.secrets }}
+        - name: desk-secret-{{ .name }}
+          secret:
+            secretName: {{ .name }}
+            defaultMode: 0440
         {{- end }}
         {{- if .Values.live.enabled }}
         {{- range .Values.live.secrets }}

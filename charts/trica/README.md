@@ -55,6 +55,8 @@ restricted NetworkPolicy, collectors, transport). Where the image comes from is 
 | `live.enabled` | `false` | The live topology overlay ([reference](../../docs/reference/configuration.md#live-topology-overlay), ADR 0041): the server reads link throughput and state from a Prometheus-compatible endpoint. Needs `live.config.url` and `live.config.sources`. |
 | `live.config` | `{}` | The server's `live` block, rendered as is and checked by the values schema. Credentials are `file:` references to `live.secrets`, never values. |
 | `live.secrets` | `[]` | Existing Secrets to mount at `/var/run/secrets/live/<name>/` (one file per key), for `live.config`'s `file:` references. |
+| `desk.existingConfigMap` | `""` | An existing ConfigMap holding the service desk definitions (one key per file), mounted read-only at `/etc/trica/desk` (a directory mount). The render fails unless `config.desk.definitions_dir` is that path ([Service desk](#service-desk)). |
+| `desk.secrets` | `[]` | Existing Secrets to mount at `/var/run/secrets/desk/<name>/` (one file per key), for the `file:` references of `config.desk`. |
 | `backup.enabled` | `false` | Renders the backup CronJob below. |
 | `backup.schedule` | `17 2 * * *` | Cron schedule. |
 | `backup.existingClaim` | `""` (required when enabled) | PersistentVolumeClaim receiving the archives. |
@@ -128,6 +130,29 @@ live:
       - kind: arista
         matchers: {job: arista-exporter}
 ```
+
+## Service desk
+
+The desk is turned on by `config.desk` and needs `config.auth.oidc.interactive_clients`
+([ADR 0074](../../docs/adr/0074-service-desk-module.md)). Its definitions are files in a ConfigMap
+you create (`kubectl create configmap trica-desk --from-file=my-definitions/`), its credentials are
+files of Secrets you create; the chart holds neither.
+
+```yaml
+desk:
+  existingConfigMap: trica-desk
+  secrets: [{name: desk-credentials}]
+config:
+  auth:
+    oidc:
+      issuer: https://sso.example.com/realms/example
+      audience: [trica]
+      interactive_clients: [trica-ui]
+  desk:
+    definitions_dir: /etc/trica/desk
+```
+
+A Secret listed in `desk.secrets` is read at `/var/run/secrets/desk/<name>/<key>`.
 
 ## Backup
 
