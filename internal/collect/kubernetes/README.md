@@ -64,6 +64,7 @@ targets:
 | `options.argocd_clusters` | map server or name to environment | The environment of an Application's destination: `{"https://203.0.113.1:6443": dev}`. In-cluster destinations are this cluster. An unmapped one is named after its host and reported as a warning. Never read from Argo CD's cluster Secrets (they hold tokens). |
 | `options.argocd_platform_projects` | list of Argo CD projects | Applications of these projects are all components of the application `platform`. An Application that carries `trica.io/application` is that application instead, and so are its workloads, whatever their `part-of` label. |
 | `options.platform_applications` | map Application name to application | Platform tools that are applications of their own. See [Platform tools as applications](#platform-tools-as-applications). |
+| `options.namespace_applications` | map namespace to application | Tools nothing labels. See [Namespaces as applications](#namespaces-as-applications). |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
 | `timeout` | duration | Bounds the whole run (default 30 s), and each request. |
 
@@ -85,7 +86,7 @@ supports them; prefer a static ServiceAccount token for a collector.
 | KubeVirt `VirtualMachineInstance` | `vm` | identity `uuid` (firmware UUID, else the instance UID) and `name`; `namespace`, `vcpus` (cores x sockets x threads, when the instance declares a cpu block), `memory_bytes` (guest memory, else the pod's memory request or limit), `power_state` (Running -> running, Paused condition -> paused, Succeeded/Failed -> stopped, otherwise unknown), `os_name` (guest agent). Relation `hosts` node -> vm. |
 | VMI `status.interfaces` | `interface` in the `vm` | `name`, `kind: virtual`, `mac`; each address (loopback and link-local are dropped) is an `ip_address` `assigned_to` the interface. |
 
-| `app.kubernetes.io/part-of`, `name`, `component`, `version` of a workload | `application`, `component` (in it), `component_instance` (in the component) | Instance key `application/component/environment/namespace`; `runs_on` the workload; `deployed_in` the environment; `version` from the label, else the image tag. No label, no application. In a namespace of `platform_namespaces`, the application is `platform` and the component the `part-of` value. |
+| `app.kubernetes.io/part-of`, `name`, `component`, `version` of a workload | `application`, `component` (in it), `component_instance` (in the component) | Instance key `application/component/environment/namespace`; `runs_on` the workload; `deployed_in` the environment; `version` from the label, else the image tag. No label, no application, unless `namespace_applications` lists the namespace. In a namespace of `platform_namespaces`, the application is `platform` and the component the `part-of` value. |
 | Ingress host serving a service of an instance | `endpoint` | `url` `https://<host>`, `exposed_by` the instance. |
 | Argo CD `Application` (with `argocd`) | `component_instance` | Same key rule, in the environment of the destination cluster; `health`, `sync_status`, `version` (`targetRevision@sha7`, only if no label gave one); `repository` of the application (credentials stripped). See below. |
 | Its `status.resources` (Deployments, StatefulSets, DaemonSets, CronJobs), for a destination that is not this cluster | `k8s_cluster` (named after the environment, `api_endpoint` the destination), `namespace`, `workload` (`kind`) | `runs_on` instance -> workload; `deployed_in` cluster -> environment. No pods, nodes or replica counts: an Application does not carry them. A collector running on that cluster later meets these objects by name. |
@@ -141,6 +142,32 @@ collectors of the other clusters too). Set the component on the workload, not on
 
 Listing a tool changes the identity of its instances (`platform/<component>/...` to
 `<application>/<component>/...`): the old objects become `absent`, new ones appear.
+
+### Namespaces as applications
+
+Some tools carry no label and are deployed by no Argo CD Application (a certificate manager or
+an ingress controller installed by hand, the DNS server of the cluster...), so they belong to no
+application. `namespace_applications` names what the workloads of a namespace are:
+
+```yaml
+options:
+  namespace_applications:
+    cert-manager: cert-manager                 # one component per workload
+    ingress: ingress-controller/controller     # everything is this one component
+```
+
+A key is the exact name of a namespace (no wildcard); the value is `application` or
+`application/component`. Without a component in the entry, it is the workload's
+`app.kubernetes.io/name` label (else its name) without the application prefix.
+
+This is the last rule: a workload filed by any other one (a `part-of` label, an Argo CD
+Application, `platform_applications`...) is not affected, so listing a namespace that also holds
+a tenant's workloads does not change their identity. A workload with an
+`argocd.argoproj.io/instance` label is never filed by its namespace, whether its Application is
+read or not: it would otherwise change identity with a failed list. Jobs are never instances.
+
+A workload filed this way gets a new instance; if it later gains a label that files it
+elsewhere, the old object becomes `absent`.
 
 ### Caveats
 

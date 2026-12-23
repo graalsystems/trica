@@ -529,6 +529,60 @@ func TestListedTool(t *testing.T) {
 	}
 }
 
+// TestNamespaceApplicationsOption: the unlabelled tools of a listed namespace
+// become applications, and nothing that another rule files changes.
+func TestNamespaceApplicationsOption(t *testing.T) {
+	_, before := collectBuild(t, nil)
+	_, after := collectBuild(t, map[string]any{"namespace_applications": map[string]string{"argocd": "argocd", "harbor": "registry"}})
+
+	// Argo CD's image updater carries neither part-of nor the Argo CD label.
+	const updater = "argocd/image-updater/build/argocd"
+	instance(t, after, updater)
+	// Everything else, including the workloads of the listed namespace harbor
+	// (all owned by an Application), keeps its identity.
+	want := append(instanceKeys(before), updater)
+	sort.Strings(want)
+	if got := instanceKeys(after); !reflect.DeepEqual(got, want) {
+		t.Errorf("instances are\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestNamespaceTool(t *testing.T) {
+	o := options{Cluster: "c", NamespaceApplications: map[string]string{
+		"cert-manager": "Cert Manager", "ingress" + " ": "ingress-controller/Controller", "tools": "tools",
+	}, PlatformNamespaces: []string{"tools"}}
+	x := &builder{
+		cfg:   o.config(""),
+		nsEnv: map[string]string{},
+		argo:  map[string]argoEntry{"orion-app": {pl: argoPlacement{app: "orion", component: "app"}}},
+	}
+	for _, tc := range []struct {
+		name, ns, kind, workload string
+		labels                   map[string]string
+		app, comp                string
+		ok                       bool
+	}{
+		{"the workload's name", "cert-manager", "deployment", "cert-manager-webhook", nil, "cert-manager", "webhook", true},
+		{"the name label", "cert-manager", "deployment", "x", map[string]string{labelName: "cainjector"}, "cert-manager", "cainjector", true},
+		{"the name of the application", "cert-manager", "deployment", "cert-manager", nil, "cert-manager", "cert-manager", true},
+		{"the component of the entry", "ingress", "daemonset", "nginx-ingress", map[string]string{labelName: "nginx"}, "ingress-controller", "controller", true},
+		{"part-of wins", "cert-manager", "deployment", "x", map[string]string{labelPartOf: "orion", labelComponent: "web"}, "orion", "web", true},
+		{"part-of in a platform namespace wins", "tools", "deployment", "x", map[string]string{labelPartOf: "cilium"}, platformApplication, "cilium", true},
+		{"a known Application wins", "cert-manager", "deployment", "x", map[string]string{labelArgoInstance: "orion-app"}, "orion", "app", true},
+		{"an Application not read is not overridden", "cert-manager", "deployment", "x", map[string]string{labelArgoInstance: "nova-build"}, "", "", false},
+		{"a job is never an instance", "cert-manager", "job", "x", nil, "", "", false},
+		{"not listed", "kube-system", "deployment", "coredns", nil, "", "", false},
+		{"exact name: no prefix match", "cert-manager-extra", "deployment", "x", nil, "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, comp, ok := x.placeWorkload(workloadInfo{kind: tc.kind, name: tc.workload, namespace: tc.ns, labels: tc.labels})
+			if ok != tc.ok || app != tc.app || comp != tc.comp {
+				t.Errorf("got %q/%q (%v), want %q/%q (%v)", app, comp, ok, tc.app, tc.comp, tc.ok)
+			}
+		})
+	}
+}
+
 // TestEndpoints: a host of an ingress that serves a service whose pods are an
 // instance is an endpoint of it.
 func TestEndpoints(t *testing.T) {
@@ -610,6 +664,13 @@ func TestEnvironmentOptions(t *testing.T) {
 		{"platform applications, a wildcard", map[string]any{"cluster": "c", "platform_applications": map[string]string{"ceph-*": "a"}}, "exact names"},
 		{"platform applications, into platform", map[string]any{"cluster": "c", "platform_applications": map[string]string{"a": "Platform"}}, "leave it out"},
 		{"platform applications, twice", map[string]any{"cluster": "c", "platform_applications": map[string]string{"a": "b", "a" + " ": "c"}}, "twice"},
+		{"namespace applications", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"cert-manager": "cert-manager", "ingress": "ingress/controller"}}, ""},
+		{"namespace applications, empty application", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"a": " "}}, "namespace_applications"},
+		{"namespace applications, empty namespace", map[string]any{"cluster": "c", "namespace_applications": map[string]string{" ": "a"}}, "namespace_applications"},
+		{"namespace applications, a wildcard", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"cert-*": "a"}}, "exact namespaces"},
+		{"namespace applications, empty component", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"a": "b/"}}, "application/component"},
+		{"namespace applications, two slashes", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"a": "b/c/d"}}, "application/component"},
+		{"namespace applications, twice", map[string]any{"cluster": "c", "namespace_applications": map[string]string{"a": "b", "a" + " ": "c"}}, "twice"},
 		{"argocd clusters, not a map", map[string]any{"cluster": "c", "argocd_clusters": "dev"}, "unmarshal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

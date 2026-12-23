@@ -82,6 +82,8 @@ type options struct {
 	ArgocdPlatformProjects []string `yaml:"argocd_platform_projects" doc:"Argo CD projects whose Applications are the platform itself: all are filed under the one application \"platform\" instead of one application each."`
 	// PlatformApplications gives platform tools an application of their own.
 	PlatformApplications map[string]string `yaml:"platform_applications" doc:"Maps the name of an Argo CD Application without its environment suffix (exact, no wildcard) to the application it is, for instance {\"registry\": \"registry\"}: a tool listed here is that application instead of a component of \"platform\". Meant for the Applications of argocd_platform_projects."`
+	// NamespaceApplications files the workloads nothing else files.
+	NamespaceApplications map[string]string `yaml:"namespace_applications" doc:"Maps a namespace (exact name, no wildcard) to the application its otherwise unfiled workloads are, as \"application\" or \"application/component\", for instance {\"cert-manager\": \"cert-manager\"}: meant for the tools nothing labels. A workload that any other rule files, or that carries the Argo CD instance label, is not affected."`
 	// PlatformNamespaces lists the namespaces of the platform's own tools.
 	PlatformNamespaces []string `yaml:"platform_namespaces" doc:"Namespaces holding the platform's own tools, installed outside Argo CD (kube-system, argocd...): a labelled workload there is a component of the application \"platform\", named after its app.kubernetes.io/part-of, instead of an application of its own."`
 }
@@ -97,6 +99,7 @@ type config struct {
 	argocdClusters map[string]string
 	names          namer
 	platformNS     map[string]bool // options.platform_namespaces
+	namespaceApps  map[string]namespaceApp
 }
 
 func (o options) config(endpoint string) *config {
@@ -107,11 +110,15 @@ func (o options) config(endpoint string) *config {
 		argocdClusters: map[string]string{},
 		names:          namer{platformProjects: map[string]bool{}, platformApps: map[string]string{}},
 		platformNS:     map[string]bool{},
+		namespaceApps:  map[string]namespaceApp{},
 	}
 	for _, ns := range o.PlatformNamespaces {
 		if ns = strings.TrimSpace(ns); ns != "" {
 			c.platformNS[ns] = true
 		}
+	}
+	for ns, v := range o.NamespaceApplications {
+		c.namespaceApps[strings.TrimSpace(ns)] = parseNamespaceApp(v)
 	}
 	for name, app := range o.PlatformApplications {
 		c.names.platformApps[strings.TrimSpace(name)] = slug(app)
@@ -125,6 +132,38 @@ func (o options) config(endpoint string) *config {
 		}
 	}
 	return c
+}
+
+// namespaceApp is one entry of options.namespace_applications. component is
+// empty when the entry leaves it to each workload.
+type namespaceApp struct{ app, component string }
+
+func parseNamespaceApp(v string) namespaceApp {
+	app, comp, _ := strings.Cut(v, "/")
+	return namespaceApp{app: slug(app), component: slug(comp)}
+}
+
+// checkNamespaceApplications rejects the entries that would be ignored or
+// silently mean something else than what was written.
+func checkNamespaceApplications(m map[string]string) error {
+	seen := map[string]bool{}
+	for ns, v := range m {
+		n := strings.TrimSpace(ns)
+		a := parseNamespaceApp(v)
+		_, comp, hasComp := strings.Cut(v, "/")
+		switch {
+		case n == "" || a.app == "":
+			return fmt.Errorf("needs a namespace and an application in every entry")
+		case strings.ContainsAny(n, "*?["):
+			return fmt.Errorf("takes exact namespaces, not the pattern %q", n)
+		case hasComp && (a.component == "" || strings.Contains(comp, "/")):
+			return fmt.Errorf(`: %q must be given "application" or "application/component", not %q`, n, v)
+		case seen[n]:
+			return fmt.Errorf("names %q twice", n)
+		}
+		seen[n] = true
+	}
+	return nil
 }
 
 // clients is what a run needs from the cluster.
@@ -205,6 +244,9 @@ func newCollector(t collect.Target, connect connectFunc) (*Collector, error) {
 			return nil, fmt.Errorf("target %s: option platform_applications names %q twice", t.Source(), n)
 		}
 		seen[n] = true
+	}
+	if err := checkNamespaceApplications(o.NamespaceApplications); err != nil {
+		return nil, fmt.Errorf("target %s: option namespace_applications %w", t.Source(), err)
 	}
 	c := &Collector{target: t, opts: o, connect: connect}
 	if connect == nil {

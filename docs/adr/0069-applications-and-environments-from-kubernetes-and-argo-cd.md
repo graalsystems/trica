@@ -121,3 +121,15 @@ the list failed). Identities are therefore the same with and without that read, 
 a failed list would file the workloads by `part-of` and create a second set of objects. Two
 things live only on the Application and are lost without the read: `trica.io/component` and
 `trica.io/application`.
+
+## Amendment (2026-12-23): unlabelled tools by namespace
+
+Some tools are installed with no `part-of` label and by no Argo CD Application (certificate
+manager, ingress controller, cluster DNS, virtual IP...): "no label, no application" leaves them
+out of the application layer. The option `namespace_applications` maps an exact namespace to
+`application` or `application/component`. It is the last placement rule, so nothing that was
+already filed changes identity, and it skips any workload that carries the Argo CD instance
+label: such a workload is its Application's, and filing it by namespace while the Application is
+not read would give it a second identity. Without a component in the entry, the component is the
+`app.kubernetes.io/name` label (else the workload's name) without the application prefix.
+An Argo CD Application stays the better source when there is one.
