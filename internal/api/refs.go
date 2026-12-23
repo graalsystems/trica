@@ -99,3 +99,52 @@ func (c *call) hideParents(objs []*store.Object) error {
 	}
 	return nil
 }
+
+// parentKey is the system attribute an object's parent is historised under.
+const parentKey = "_parent"
+
+// hideIDValues empties those of the values that are the id of an object the
+// caller may not read.
+func (c *call) hideIDValues(values []*any) error {
+	var ids []string
+	for _, v := range values {
+		id, _ := (*v).(string)
+		ids = append(ids, id)
+	}
+	ok, err := c.readableIDs(ids)
+	if err != nil {
+		return err
+	}
+	for i, v := range values {
+		if ids[i] != "" && !ok[ids[i]] {
+			*v = nil
+		}
+	}
+	return nil
+}
+
+// visibleValues strips sensitive attributes from history rows and, in the
+// history of the parent, the ids the caller may not read. The rows stay: the
+// periods say when the object moved.
+func (c *call) visibleValues(in []store.Value) ([]store.Value, error) {
+	out := redactValues(in)
+	var ids []*any
+	for i := range out {
+		if out[i].Key == parentKey {
+			ids = append(ids, &out[i].Value)
+		}
+	}
+	return out, c.hideIDValues(ids)
+}
+
+// hideChangeParents empties, in place, the former and new parents the caller
+// may not read.
+func (c *call) hideChangeParents(changes []store.Change) error {
+	var ids []*any
+	for i := range changes {
+		if changes[i].Key == parentKey {
+			ids = append(ids, &changes[i].Before, &changes[i].After)
+		}
+	}
+	return c.hideIDValues(ids)
+}

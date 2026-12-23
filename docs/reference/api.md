@@ -159,8 +159,12 @@ size of the whole result for the caller, not of the page. Lists that are post-fi
 - No id of a parent or a site the caller may not read: `parent_id` and `site_id` are left out of
   an object (`/objects/{id}`, its `?at=` state, `/objects`, `/search`, `/faces`, the ends of
   `/relations`, and the MCP tools), which is itself returned as usual.
+- No former or new parent the caller may not read, in the history, provenance and timeline of an
+  object and in `/changes`: the entry stays, without the id.
 - A caller who cannot read all types does not learn object ids from a batch result: `objects` and
   `touched` are empty for them.
+  In the planned changes they are shown (preview, batch, proposal, approval), the other end of a
+  relation and the parent of a move are left out when they may not read them.
 - Error answers do not carry driver or panic messages; the access log has no query string and
   no token; every answer has `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 

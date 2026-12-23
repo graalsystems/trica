@@ -98,7 +98,10 @@ func (g *Guard) SiteIDs(ids []string) (map[string]string, error) {
 
 // Provenance returns where each attribute of an object comes from, sensitive attributes removed.
 // The caller's right to read the object is not checked here: call LoadObject first.
-func (g *Guard) Provenance(id string) (*Provenance, error) { return g.c.s.provenance(g.c.ctx(), id) }
+func (g *Guard) Provenance(id string) (*Provenance, error) { return g.c.provenance(id) }
+
+// VisibleValues strips sensitive attributes from history rows, and the parent ids the caller may not read.
+func (g *Guard) VisibleValues(in []store.Value) ([]store.Value, error) { return g.c.visibleValues(in) }
 
 // ObjectViewOf is the API's view of an object (sensitive attributes removed).
 func ObjectViewOf(o *store.Object) ObjectView { return objectView(o) }
@@ -116,7 +119,6 @@ func ErrorInfo(err error) (status int, slug, detail string, internal bool) {
 // says it holds a secret never leaves the server.
 var (
 	RedactMap       = redactMap
-	RedactValues    = redactValues
 	RedactClaims    = redactClaims
 	RedactChanges   = redactChanges
 	RedactRelations = redactRelations

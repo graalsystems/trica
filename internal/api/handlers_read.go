@@ -336,11 +336,26 @@ func (s *Server) hProvenance(c *call) error {
 	if _, _, err := c.loadObject(id); err != nil {
 		return err
 	}
-	out, err := s.provenance(c.ctx(), id)
+	out, err := c.provenance(id)
 	if err != nil {
 		return err
 	}
 	return c.json(200, out)
+}
+
+// provenance is Server.provenance without the parent ids the caller may not read.
+func (c *call) provenance(id string) (*Provenance, error) {
+	out, err := c.s.provenance(c.ctx(), id)
+	if err != nil {
+		return nil, err
+	}
+	var ids []*any
+	for i := range out.Attributes {
+		if out.Attributes[i].Key == parentKey {
+			ids = append(ids, &out.Attributes[i].Value)
+		}
+	}
+	return out, c.hideIDValues(ids)
 }
 
 // provenance reads where each attribute of an object comes from, sensitive
@@ -399,7 +414,11 @@ func (s *Server) hHistory(c *call) error {
 	if err != nil {
 		return err
 	}
-	return c.json(200, pageOf(redactValues(vals), pp, len(vals) >= maxScan))
+	visible, err := c.visibleValues(vals)
+	if err != nil {
+		return err
+	}
+	return c.json(200, pageOf(visible, pp, len(vals) >= maxScan))
 }
 
 func (s *Server) hObjectRelations(c *call) error {
@@ -907,7 +926,11 @@ func (s *Server) hTimeline(c *call) error {
 	if err != nil {
 		return err
 	}
-	return c.json(200, pageOf(redactChanges(changes), pp, len(changes) >= maxScan))
+	visible := redactChanges(changes)
+	if err := c.hideChangeParents(visible); err != nil {
+		return err
+	}
+	return c.json(200, pageOf(visible, pp, len(changes) >= maxScan))
 }
 
 func (s *Server) hChanges(c *call) error {
@@ -939,7 +962,8 @@ func (s *Server) hChanges(c *call) error {
 
 // filterChanges keeps the changes on objects the caller may read. A relation
 // change keeps its place in the feed but loses other_id when the caller may not
-// read the other end: the id of an unreadable object is not disclosed.
+// read the other end, and a move loses the parent the caller may not read: the
+// id of an unreadable object is not disclosed.
 func (c *call) filterChanges(in []store.Change) ([]store.Change, error) {
 	seen := map[string]bool{}
 	var ids, others []string
@@ -963,6 +987,9 @@ func (c *call) filterChanges(in []store.Change) ([]store.Change, error) {
 				others = append(others, ch.OtherID)
 			}
 		}
+	}
+	if err := c.hideChangeParents(kept); err != nil {
+		return nil, err
 	}
 	if len(others) == 0 {
 		return kept, nil
