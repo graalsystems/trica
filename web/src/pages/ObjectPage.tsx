@@ -11,6 +11,7 @@ import { formatValue, Value } from "../components/Value";
 import { useCrumbs } from "../components/crumbs";
 import { Quantity } from "../components/Quantity";
 import { ButtonLink, Card, Icon, KindIcon, ObjectHealthPill, Table, TabPanel, Tabs, useKindLabel, useTabParam, type TabDef } from "../components/ui";
+import { AppDependencies } from "./AppDependencies";
 import { AppInstancesSection } from "./AppInstances";
 import { ComponentsSection, OverviewSection, useChildren } from "./ObjectOverview";
 import { useSchemaLookup, type SchemaLookup } from "../hooks";
@@ -202,6 +203,7 @@ function ObjectDetail({ obj }: { obj: ObjectView }) {
           <>
             {CONTAINER_TYPES.includes(obj.type) ? <EditContainer obj={obj} /> : null}
             {obj.type === "application" ? <AppInstancesSection app={obj} /> : null}
+            {obj.type === "application" ? <AppDependencies app={obj} /> : null}
             <OverviewSection obj={obj} lookup={lookup} onProvenance={() => setTab("provenance")} />
             <ModelChoiceSection obj={obj} />
             <DeviceFacesSection obj={obj} lookup={lookup} />

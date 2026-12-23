@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // The list must open without loading the graph engine: the Map tab is a
 // lazy chunk, and the only way to the graph.
-const MAP = ["AppMap.tsx", "appgraph.ts"];
+const MAP = ["AppMap.tsx", "DependencyGraph.tsx", "appgraph.ts"];
 
 describe("the list chunk", () => {
   const files = readdirSync(__dirname).filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\./.test(f));
@@ -17,7 +17,11 @@ describe("the list chunk", () => {
   });
 
   it.each(files.filter((f) => !MAP.includes(f)))("%s imports neither the graph, cytoscape nor the map", (f) => {
-    expect(importsOf(f).filter((i) => /(^|\/)(graph|appgraph|AppMap)(\.tsx?)?$/.test(i) || /cytoscape/.test(i))).toEqual([]);
+    expect(importsOf(f).filter((i) => /(^|\/)(graph|appgraph|AppMap|DependencyGraph)(\.tsx?)?$/.test(i) || /cytoscape/.test(i))).toEqual([]);
+  });
+
+  it("the card of an application page loads no graph before it is drawn", () => {
+    expect(importsOf("../pages/AppDependencies.tsx").filter((i) => /(^|\/)(graph|appgraph|AppMap|DependencyGraph)(\.tsx?)?$/.test(i) || /cytoscape/.test(i))).toEqual([]);
   });
 
   it("the map makes its graph with the topology's factory, not with cytoscape itself", () => {

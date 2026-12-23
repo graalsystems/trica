@@ -106,6 +106,8 @@ export function appStylesheet(p: Palette): StylesheetJson {
         width: 1.5,
       },
     },
+    // The application the page is about, on the card of its dependencies.
+    { selector: "node.focus", style: { "underlay-color": p.nodeLine, "underlay-opacity": 0.3, "underlay-padding": 8 } },
     { selector: "edge.declared", style: { "line-style": "solid", "line-color": p.declared, "target-arrow-color": p.declared } },
     { selector: "edge.evidence", style: { "line-style": "dashed", "line-dash-pattern": [6, 4], "line-color": p.deduced, "target-arrow-color": p.deduced } },
   ];

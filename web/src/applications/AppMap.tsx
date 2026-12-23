@@ -7,8 +7,7 @@ import { ObjectLink } from "../components/ObjectLink";
 import { Table } from "../components/ui";
 import { useI18n, type MessageKey } from "../i18n";
 import { drawApplications, hubsOf, overlaps, toElements, visibleMap } from "./appgraph";
-
-const KINDS = new Set(["depends_on", "calls", "relies_on"]);
+import { linkText } from "./links";
 
 export function AppMap({ map, evidenceOnly }: { map: ApplicationMap; evidenceOnly: boolean }) {
   const { t, tp } = useI18n();
@@ -23,20 +22,11 @@ export function AppMap({ map, evidenceOnly }: { map: ApplicationMap; evidenceOnl
   const shown = useMemo(() => visibleMap(map, { evidence, hubs }), [map, evidence, hubs]);
   const names = new Map(map.applications.map((a) => [a.id, a.display]));
 
-  const kindText = (k: string) => (KINDS.has(k) ? t(`appmap.kind.${k}` as MessageKey) : k);
-  // A declared link says its declared kinds, not the evidence that confirms it.
-  const linkText = (l: AppLink) =>
-    l.declared
-      ? Object.keys(l.kinds)
-          .filter((k) => k !== "relies_on")
-          .sort()
-          .map(kindText)
-          .join(", ")
-      : kindText("relies_on");
+  const lineText = (l: AppLink) => linkText(l, t);
   const healthText = (h: string) => t(`appHealth.${h}` as MessageKey);
 
   const elements = useMemo(
-    () => toElements(shown, { health: healthText, link: linkText }),
+    () => toElements(shown, { health: healthText, link: lineText }),
     // The words change with the language only, which t follows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shown, t],
@@ -141,7 +131,7 @@ export function AppMap({ map, evidenceOnly }: { map: ApplicationMap; evidenceOnl
                 <td data-label={t("appmap.to")}>
                   <ObjectLink id={l.to} display={names.get(l.to)} />
                 </td>
-                <td data-label={t("appmap.nature")}>{linkText(l)}</td>
+                <td data-label={t("appmap.nature")}>{lineText(l)}</td>
               </tr>
             ))}
           </tbody>

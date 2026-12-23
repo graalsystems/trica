@@ -1651,6 +1651,16 @@ a.floor-rack:focus-visible {
   min-height: 320px;
   width: 100%;
 }
+.appmap-canvas-card {
+  height: 320px;
+  min-height: 240px;
+}
+.dependencies details summary {
+  cursor: pointer;
+}
+.dependencies h3 {
+  margin-bottom: 0.25rem;
+}
 .appmap-options {
   display: flex;
   flex-wrap: wrap;
