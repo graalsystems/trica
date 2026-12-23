@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,11 @@ type Result struct {
 	Changes []PlannedChange `json:"changes,omitempty"`
 	// Touched lists the ids of objects whose state changed.
 	Touched []string `json:"touched,omitempty"`
+	// Types maps every object id a change names (its own, the other end of a
+	// relation, a former or new parent) to its type, so that a front end can
+	// apply the caller's rights to it, including to an object a preview
+	// creates and rolls back. It is not part of the answer.
+	Types map[string]string `json:"-"`
 }
 
 // PlannedChange is one change, as shown in a proposal preview.
@@ -279,6 +285,9 @@ func (e *Engine) apply(ctx context.Context, tx pgx.Tx, b *sdk.Batch, author, rea
 			return nil, err
 		}
 	}
+	if err := r.typeChanges(ctx); err != nil {
+		return nil, err
+	}
 	r.res.Objects = r.ids
 	for id := range r.touched {
 		r.res.Touched = append(r.res.Touched, id)
@@ -293,6 +302,42 @@ func (e *Engine) apply(ctx context.Context, tx pgx.Tx, b *sdk.Batch, author, rea
 		return nil, err
 	}
 	return r.res, nil
+}
+
+// typeChanges gives every change the type of its object, and Result.Types the
+// type of every object a change names. It reads inside the transaction: an
+// object the batch creates is known there.
+func (r *run) typeChanges(ctx context.Context) error {
+	var ids []string
+	for _, c := range r.res.Changes {
+		ids = append(ids, c.ObjectID, c.OtherID)
+		if c.Key == "_parent" {
+			before, _ := c.Before.(string)
+			after, _ := c.After.(string)
+			ids = append(ids, before, after)
+		}
+	}
+	ids = slices.DeleteFunc(ids, func(id string) bool { return id == "" })
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := r.tx.Query(ctx, `SELECT id::text, type FROM objects WHERE id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	r.res.Types = map[string]string{}
+	for rows.Next() {
+		var id, typ string
+		if err := rows.Scan(&id, &typ); err != nil {
+			return err
+		}
+		r.res.Types[id] = typ
+	}
+	for i := range r.res.Changes {
+		r.res.Changes[i].Type = r.res.Types[r.res.Changes[i].ObjectID]
+	}
+	return rows.Err()
 }
 
 // ChangesChannel is the PostgreSQL notification channel on which every

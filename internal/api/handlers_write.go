@@ -171,31 +171,63 @@ func reasonParam(c *call) (string, error) {
 	return r, nil
 }
 
-// visibleResult drops from a result what the caller may not read: the planned
-// changes on types it may not read and, unless it may read every type, the ids
-// of the objects the batch touched (their types are not known here).
+// visibleResult drops from a result what the caller may not read. Unless it
+// reads every type in every site: the planned changes on objects of types it
+// may not read, the ids of the objects the batch touched, and in the changes
+// kept, the other end of a relation or the parent of a move it may not read.
 func (c *call) visibleResult(res *reconcile.Result) *reconcile.Result {
 	res = redactResult(res)
 	if res == nil {
 		return nil
 	}
-	if _, readsAll := c.readableTypes(); !readsAll {
-		res.Objects, res.Touched = map[string]string{}, nil
+	if _, readsAll := c.readableTypes(); readsAll {
+		return res
 	}
-	allowed := map[string]bool{}
+	res.Objects, res.Touched = map[string]string{}, nil
 	var keep []reconcile.PlannedChange
 	for _, ch := range res.Changes {
-		ok, seen := allowed[ch.Type]
-		if !seen {
-			ok = c.s.auth.Allow(c.p, ActionRead, ch.Type, "")
-			allowed[ch.Type] = ok
-		}
-		if ok {
+		// A change without a type is of an object nobody can name a right on.
+		if ch.Type != "" && c.s.auth.Allow(c.p, ActionRead, ch.Type, "") {
 			keep = append(keep, ch)
 		}
 	}
 	res.Changes = keep
+	c.hidePlannedRefs(res)
 	return res
+}
+
+// hidePlannedRefs empties the ids the changes name that the caller may not
+// read. The types come from the engine, not from the store: an object a preview
+// creates is not there. Its site is not known either, and neither is any site
+// when they cannot be read: a grant limited to sites then sees no id.
+func (c *call) hidePlannedRefs(res *reconcile.Result) {
+	var ids []string
+	for id := range res.Types {
+		ids = append(ids, id)
+	}
+	sites, err := c.s.siteIDs(c.ctx(), ids)
+	if err != nil {
+		sites = nil
+	}
+	hidden := func(id string) bool {
+		t := res.Types[id]
+		return id != "" && (t == "" || !c.s.auth.Allow(c.p, ActionRead, t, sites[id]))
+	}
+	for i := range res.Changes {
+		ch := &res.Changes[i]
+		if hidden(ch.OtherID) {
+			ch.OtherID = ""
+		}
+		if ch.Key != parentKey {
+			continue
+		}
+		if id, _ := ch.Before.(string); hidden(id) {
+			ch.Before = nil
+		}
+		if id, _ := ch.After.(string); hidden(id) {
+			ch.After = nil
+		}
+	}
 }
 
 func (s *Server) hSubmit(c *call) error {
