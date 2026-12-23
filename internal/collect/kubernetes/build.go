@@ -101,6 +101,7 @@ func buildBatch(b *sdk.Batch, cfg *config, snap *snapshot) {
 	x.virtualMachines()
 	x.argoInstances()
 	x.argoLinks()
+	x.storageLinks()
 	x.relations()
 }
 
@@ -208,6 +209,11 @@ func mergeLabels(own, fallback map[string]string) map[string]string {
 	return out
 }
 
+// workloadRef is the ref of a workload in the batch.
+func workloadRef(kind, namespace, name string) string {
+	return "workload/" + namespace + "/" + kind + "/" + name
+}
+
 func (x *builder) workloadObjects() {
 	var all []workloadInfo
 	for _, d := range x.snap.deployments {
@@ -254,7 +260,7 @@ func (x *builder) workloadObjects() {
 		return a.name < b.name
 	})
 	for _, w := range all {
-		ref := "workload/" + w.namespace + "/" + w.kind + "/" + w.name
+		ref := workloadRef(w.kind, w.namespace, w.name)
 		x.workloads[w.uid] = ref
 		o := x.b.Object(ref, "workload").In(x.namespace(w.namespace).Ref).
 			Identify("name", w.name).

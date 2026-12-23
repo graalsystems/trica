@@ -143,6 +143,9 @@ collect:
       # where Argo CD keeps the credentials of its clusters.
       argocd: false
       argocdNamespace: argocd
+      # Also read the volume claims and the storage classes (the collector's
+      # option links_storage, ADR 0075). Turn it on with that option.
+      storage: false
 
 # Live topology overlay (docs/reference/configuration.md#live-topology-overlay,
 # ADR 0041): link throughput and state read by the server from a
