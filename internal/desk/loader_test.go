@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/graalsystems/trica/internal/audit"
 	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/store"
@@ -156,7 +158,7 @@ func TestLoadRefuses(t *testing.T) {
 
 type brokenAudit struct{}
 
-func (brokenAudit) Append(context.Context, audit.Entry) (*audit.Entry, error) {
+func (brokenAudit) AppendTx(context.Context, pgx.Tx, audit.Entry) (*audit.Entry, error) {
 	return nil, errors.New("no audit")
 }
 

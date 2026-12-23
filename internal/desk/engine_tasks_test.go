@@ -7,10 +7,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/graalsystems/trica/internal/auth"
 	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/store"
+	"github.com/graalsystems/trica/internal/testdb"
 )
 
 func viewer(email string) desk.Viewer { return desk.Viewer{Principal: signedIn(email)} }
@@ -372,5 +374,54 @@ func TestWhoMayCancel(t *testing.T) {
 	}
 	if _, err := e.Cancel(ctx, future.ID, viewer(admin1)); err != nil {
 		t.Error("the filer of a future colleague:", err)
+	}
+}
+
+// An activation needs no second connection while it holds its own: with one only, a desk
+// activates.
+func TestAnActivationNeedsOneConnection(t *testing.T) {
+	url := testdb.NewURL(t)
+	ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+	defer stop()
+	s, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	narrow, err := store.Open(ctx, url+"&pool_max_conns=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer narrow.Close()
+	if a, err := newLoader(narrow, definitions(t)).Load(ctx, "system:test"); err != nil || a == nil {
+		t.Fatal(a, err)
+	}
+}
+
+// What was read of an activation that did not commit is not kept: its revision may be taken
+// by another content.
+func TestDefinitionsOfAFailedActivationAreNotKept(t *testing.T) {
+	e, s := newEngine(t)
+	ctx := context.Background()
+	file(t, e, hardware("laptop-a"), signedIn(alice)) // something to reassess
+	l := newLoader(s, definitions(t, revision("2")))
+	l.OnActivate = func(ctx context.Context, tx *desk.Tx, a desk.Activation) error {
+		if err := e.Reassess(ctx, tx, a); err != nil {
+			return err
+		}
+		return errors.New("no")
+	}
+	if _, err := l.Load(ctx, "system:test"); err == nil {
+		t.Fatal("activated")
+	}
+	if _, err := newLoader(s, definitions(t, revision("2"), [3]string{"types.yaml", "title: {en: Standard hardware,",
+		"title: {en: Renamed hardware,"})).Load(ctx, "system:test"); err != nil {
+		t.Fatal(err)
+	}
+	if got := file(t, e, hardware("laptop-a"), signedIn(alice)); !strings.HasPrefix(got.Title, "Renamed hardware") {
+		t.Error(got.Title)
 	}
 }

@@ -77,9 +77,10 @@ type Activation struct {
 	Groups           []GroupChange // by name
 }
 
-// Auditor is the audit log, as the loader uses it.
+// Auditor is the audit log, as the loader uses it: it appends inside the transaction of the
+// activation, so that one is never without the other and no second connection is needed.
 type Auditor interface {
-	Append(ctx context.Context, e audit.Entry) (*audit.Entry, error)
+	AppendTx(ctx context.Context, tx pgx.Tx, e audit.Entry) (*audit.Entry, error)
 }
 
 // Loader activates the definitions of a directory.
@@ -170,7 +171,7 @@ func (l *Loader) Load(ctx context.Context, actor string) (*Activation, error) {
 		for _, g := range a.Groups {
 			names = append(names, g.Name)
 		}
-		if _, err := l.Audit.Append(ctx, audit.Entry{
+		if _, err := l.Audit.AppendTx(ctx, t.tx, audit.Entry{
 			Actor: actor, Action: "desk.definitions.activate", Target: "desk/definitions/" + strconv.Itoa(a.Revision),
 			Details: map[string]any{"revision": a.Revision, "previous_revision": current, "digest": digest, "groups_changed": names},
 		}); err != nil {
