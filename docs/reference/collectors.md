@@ -412,8 +412,8 @@ enrol_token_files:                    # only until a target has its certificate
 - **No loss when the server is away.** A batch the server could not take is spooled on disk and
   resent every `flush_interval`; the spool is bounded and drops the oldest batch when full.
 - Credentials of the equipment are file or environment references, exactly as in mode 1.
-- Not proven: renewal of the client certificate over a long run (the transport tests cover it;
-  the collector's use of it is not run for longer than the tests).
+- Renewal, a full spool, a cut and a refused batch are tested on the transport client the
+  collector uses ([transport](transport.md)), not on a collector left running for days.
 
 ### On Kubernetes
 
@@ -462,6 +462,7 @@ Mode 1 serves them on the server's `/metrics`, mode 2 on `metrics_addr`. Labels 
 | `trica_collector_spooled_batches` | Mode 2, label `source`: batches waiting for the server. |
 | `trica_collector_sent_batches_total` | Mode 2: batches the server accepted. |
 | `trica_collector_dropped_batches_total` | Mode 2: batches lost to a full spool. |
+| `trica_collector_rejected_batches_total` | Mode 2: spooled batches lost because the server refused them on resend (4xx other than 401, 408, 429). |
 
 The server also exposes, on its own `/metrics` and for every source that has a health record,
 remote ones included, with the label `source` (`<kind>:<name>`):

@@ -181,7 +181,7 @@ func (e *remoteEmitter) close() {
 }
 
 // registerClientMetrics exposes what an operator alerts on: batches waiting in
-// the spool, and batches lost to a full one.
+// the spool, and batches lost to a full one or refused.
 func registerClientMetrics(reg prometheus.Registerer, source string, c *uplink.Client) {
 	l := prometheus.Labels{"source": source}
 	reg.MustRegister(
@@ -191,6 +191,9 @@ func registerClientMetrics(reg prometheus.Registerer, source string, c *uplink.C
 		prometheus.NewCounterFunc(prometheus.CounterOpts{
 			Name: "trica_collector_dropped_batches_total", Help: "Batches lost: evicted from a full spool or too large for it.", ConstLabels: l,
 		}, func() float64 { return float64(c.Stats().Dropped) }),
+		prometheus.NewCounterFunc(prometheus.CounterOpts{
+			Name: "trica_collector_rejected_batches_total", Help: "Spooled batches lost: the server refused them on resend, or their file was unreadable.", ConstLabels: l,
+		}, func() float64 { return float64(c.Stats().Rejected) }),
 		prometheus.NewCounterFunc(prometheus.CounterOpts{
 			Name: "trica_collector_sent_batches_total", Help: "Batches the server accepted.", ConstLabels: l,
 		}, func() float64 { return float64(c.Stats().Sent) }),

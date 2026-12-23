@@ -121,6 +121,12 @@ err = c.Emit(ctx, batch)      // uplink.Client implements sdk.Emitter
   Without one, the client enrols with the token on first use (no network in `NewClient`).
 - Renewal: when less than a third of the validity remains, with a new key each time. A failed
   renewal is tolerated while the current certificate is valid, and is an error once it expired.
+  The connection is closed after a renewal (it keeps the certificate of its handshake), and after
+  a request that got no answer (it may be lost without either end knowing).
+- A cut longer than the certificate's life: the expired certificate cannot renew, so batches stay
+  in the spool. To recover, remove `identity.pem` (not the spool directory) and provide a fresh
+  enrolment token; the spool is delivered after the enrolment. The client does not do this by
+  itself. Batches older than the server's `max_observed_age` (7 days) are then refused.
 - Emit order: invalid batch (checked locally) returns an error, nothing sent or spooled.
   Otherwise the spool is flushed first (order preserved), then the batch is posted.
 
