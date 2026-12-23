@@ -62,7 +62,7 @@ targets:
 | `options.argocd` | bool, default `false` | Also lists `applications.argoproj.io` in `argocd_namespace` (read-only). Set it on the collector of the cluster that runs Argo CD. |
 | `options.argocd_namespace` | name, default `argocd` | Where the Applications live. |
 | `options.argocd_clusters` | map server or name to environment | The environment of an Application's destination: `{"https://203.0.113.1:6443": dev}`. In-cluster destinations are this cluster. An unmapped one is named after its host and reported as a warning. Never read from Argo CD's cluster Secrets (they hold tokens). |
-| `options.argocd_platform_projects` | list of Argo CD projects | Applications of these projects are all components of the application `platform`. |
+| `options.argocd_platform_projects` | list of Argo CD projects | Applications of these projects are all components of the application `platform`. An Application that carries `trica.io/application` is that application instead, and so are its workloads, whatever their `part-of` label. |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
 | `timeout` | duration | Bounds the whole run (default 30 s), and each request. |
 
