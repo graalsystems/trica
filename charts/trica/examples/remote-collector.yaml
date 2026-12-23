@@ -1,0 +1,32 @@
+# A remote collector only: no server and no database in this release. It runs
+# next to the equipment and pushes to a server's mutual-TLS port.
+#
+# Before installing:
+#   - the server's CA, from the server's release:
+#       kubectl exec deploy/trica -- trica enrol ca --config /etc/trica/trica.yaml > ca.pem
+#       kubectl create configmap trica-transport-ca --from-file=ca.pem
+#   - one token per target, from the server's release, put in a Secret under
+#     the key <kind>_<name>:
+#       kubectl exec deploy/trica -- trica enrol create --config /etc/trica/trica.yaml \
+#         --binding arista:sw-a1 --ttl 24h
+#       kubectl create secret generic trica-enrol --from-file=arista_sw-a1=token
+#   - the equipment credentials:
+#       kubectl create secret generic arista-credentials --from-file=password
+server:
+  enabled: false
+
+remoteCollector:
+  enabled: true
+  serverUrl: https://trica.example.com:8443
+  ca:
+    existingConfigMap: trica-transport-ca
+  enrolment:
+    existingSecret: trica-enrol
+  secrets:
+    - name: arista-credentials
+  targets:
+    - kind: arista
+      name: sw-a1
+      address: https://192.0.2.10
+      username: monitor
+      password: file:/var/run/secrets/collect/arista-credentials/password

@@ -11,14 +11,29 @@ make ci        # what blocks a PR
 
 Read [`AGENTS.md`](../AGENTS.md): it is the short list of rules, for humans and agents alike.
 
+### The restore proof on Spilo
+
+`TestManagedRestore` imitates an operator-created database on the test server. `TestSpiloRestore`
+runs the same proof on the real image of the Zalando operator and is **skipped** unless
+`TRICA_TEST_SPILO_URL` points at one (CI sets it, with `TRICA_REQUIRE_SPILO=1`). The tests need the
+PostgreSQL 18 client tools (`pg_dump`, `pg_restore`) in the `PATH`.
+
+```bash
+docker run -d --name trica-spilo -p 127.0.0.1:55433:5432 -e SCOPE=test \
+  -e PGPASSWORD_SUPERUSER=local-only -e ALLOW_NOSSL=true ghcr.io/zalando/spilo-18:4.1-p2
+# wait for "initialized a new cluster" in `docker logs trica-spilo`
+export TRICA_TEST_SPILO_URL='postgres://postgres:local-only@127.0.0.1:55433/postgres?sslmode=disable'
+go test ./internal/backup/ -run Spilo -v
+```
+
 ### Test database without Docker
 
-`make db` needs a Docker daemon. Without one, any PostgreSQL 17 with the `pg_trgm` and
+`make db` needs a Docker daemon. Without one, any PostgreSQL 18 with the `pg_trgm` and
 `btree_gist` extensions works (both ship in the contrib package of every distribution; the
 first migration creates them, so the role must be allowed to). With a system PostgreSQL:
 
 ```bash
-sudo apt-get install postgresql-17 postgresql-contrib   # or your distribution's equivalent
+sudo apt-get install postgresql-18 postgresql-contrib   # or your distribution's equivalent
 sudo -u postgres psql -c "CREATE ROLE trica LOGIN SUPERUSER PASSWORD 'trica'"
 sudo -u postgres createdb -O trica trica
 export TRICA_TEST_DATABASE_URL='postgres://trica:trica@127.0.0.1:5432/trica?sslmode=disable'
