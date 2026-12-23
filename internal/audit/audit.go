@@ -121,6 +121,24 @@ func normalise(details map[string]any) (map[string]any, error) {
 // read, so concurrent appenders queue and the chain never forks. Appending with the context
 // of a request NewMiddleware watches tells it the request has its entry.
 func (l *Log) Append(ctx context.Context, e Entry) (*Entry, error) {
+	var out *Entry
+	err := l.Store.InTx(ctx, func(tx pgx.Tx) error {
+		var err error
+		out, err = l.AppendTx(ctx, tx, e)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("audit: append: %w", err)
+	}
+	markRecorded(ctx)
+	return out, nil
+}
+
+// AppendTx records an entry inside a transaction the caller holds, for a change that must
+// not commit without it. It takes no other connection from the pool. The chain lock is held
+// until the transaction ends, so append last. It does not tell a watched request that it has
+// its entry, the transaction being still able to fail.
+func (l *Log) AppendTx(ctx context.Context, tx pgx.Tx, e Entry) (*Entry, error) {
 	if e.Actor == "" || e.Action == "" {
 		return nil, errors.New("audit: an entry needs an actor and an action")
 	}
@@ -138,29 +156,25 @@ func (l *Log) Append(ctx context.Context, e Entry) (*Entry, error) {
 	e.Target = secretValues.ReplaceAllString(e.Target, Redacted)
 	// PostgreSQL stores microseconds; hash what it will give back.
 	e.At = l.now().UTC().Truncate(time.Microsecond)
-	err = l.Store.InTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, chainLockKey); err != nil {
-			return err
-		}
-		prev := genesis
-		err := tx.QueryRow(ctx, `SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1`).Scan(&prev)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		hash, err := computeHash(prev, &e)
-		if err != nil {
-			return err
-		}
-		e.PrevHash, e.Hash = prev, hash
-		return tx.QueryRow(ctx, `
-			INSERT INTO audit_log (at, actor, action, target, outcome, request_id, details, prev_hash, hash)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-			e.At, e.Actor, e.Action, e.Target, e.Outcome, e.RequestID, e.Details, e.PrevHash, e.Hash).Scan(&e.ID)
-	})
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, chainLockKey); err != nil {
+		return nil, fmt.Errorf("audit: append: %w", err)
+	}
+	prev := genesis
+	err = tx.QueryRow(ctx, `SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1`).Scan(&prev)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("audit: append: %w", err)
+	}
+	hash, err := computeHash(prev, &e)
 	if err != nil {
 		return nil, fmt.Errorf("audit: append: %w", err)
 	}
-	markRecorded(ctx)
+	e.PrevHash, e.Hash = prev, hash
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO audit_log (at, actor, action, target, outcome, request_id, details, prev_hash, hash)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+		e.At, e.Actor, e.Action, e.Target, e.Outcome, e.RequestID, e.Details, e.PrevHash, e.Hash).Scan(&e.ID); err != nil {
+		return nil, fmt.Errorf("audit: append: %w", err)
+	}
 	return &e, nil
 }
 

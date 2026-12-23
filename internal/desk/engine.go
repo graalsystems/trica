@@ -97,7 +97,7 @@ type Engine struct {
 	Blocked func(ctx context.Context, tx *Tx, t *Ticket, line ApprovalLine) error
 
 	mu     sync.Mutex
-	parsed map[int]*Definitions // by revision, which never changes once activated
+	parsed map[int]*Definitions // by revision
 }
 
 // querier is the pool or a transaction.
@@ -119,17 +119,27 @@ func (e *Engine) definitions(ctx context.Context, q querier) (*Definitions, erro
 }
 
 // definitionsAt returns the set of a revision, parsing it once. A ticket is served by the
-// revision it was filed under.
+// revision it was filed under. The digest is read every time: an activation that did not
+// commit may have been read in its own transaction, and another content then take its
+// revision. The lock is not held while the database is read, which would let a full pool
+// deadlock.
 func (e *Engine) definitionsAt(ctx context.Context, q querier, revision int) (*Definitions, error) {
+	var digest string
+	if err := q.QueryRow(ctx, `SELECT digest FROM desk_definitions WHERE revision = $1`, revision).Scan(&digest); err != nil {
+		return nil, fmt.Errorf("desk: definitions of revision %d: %w", revision, err)
+	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	if d := e.parsed[revision]; d != nil {
+	d := e.parsed[revision]
+	e.mu.Unlock()
+	if d != nil && d.Digest == digest {
 		return d, nil
 	}
 	d, err := readDefinitions(ctx, q, revision)
 	if err != nil {
 		return nil, err
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.parsed == nil {
 		e.parsed = map[int]*Definitions{}
 	}
