@@ -21,8 +21,9 @@ type route struct {
 	ID      string
 	Tag     string
 	Summary string
-	// Action is the right the caller needs (ActionRead...). Empty means the
-	// endpoint is public (probes only).
+	// Action is the right the caller needs (ActionRead...). ActionAny means
+	// authentication and no right. Empty means the endpoint is public (probes
+	// only).
 	Action string
 	// Mutating routes are audited by wrap.
 	Mutating bool
@@ -134,8 +135,8 @@ func (s *Server) routeTable() []route {
 		{Method: "GET", Path: "/openapi.json", ID: "getOpenAPI", Tag: tOps, Action: ActionRead,
 			Summary:   "This document, generated from the route table and the schema registry.",
 			Responses: ok(map[string]any{}), H: s.hOpenAPI},
-		{Method: "GET", Path: "/me", ID: "getMe", Tag: tOps, Action: ActionRead,
-			Summary:   "Who the caller is and which actions it holds (what a UI may offer; the server still checks every call).",
+		{Method: "GET", Path: "/me", ID: "getMe", Tag: tOps, Action: ActionAny,
+			Summary:   "Who the caller is and which actions it holds, possibly none (what a UI may offer; the server still checks every call).",
 			Responses: ok(Me{}), H: s.hMe},
 		{Method: "GET", Path: "/health/collection", ID: "getCollectionHealth", Tag: tOps, Action: ActionRead,
 			Summary: "Collection health: the last run of every source.", Params: list(),

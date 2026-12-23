@@ -69,7 +69,7 @@ find a leaked one.
 | revocation | takes effect on the next request |
 | `last_used` | refreshed at most once a minute |
 | owner roles | the creator's roles when the token was created |
-| source | optional: the source its batches are attributed to (`kind:name`, not `user:` or `agent:`); default `api:token-<id>` ([ADR 0028](../adr/0028-token-bound-source.md)) |
+| source | optional: the source its batches are attributed to (`kind:name`, not `user:`, `agent:` or `desk:`); default `api:token-<id>` ([ADR 0028](../adr/0028-token-bound-source.md)) |
 
 A scope is a ceiling, never an extension. A token is allowed an action only if its scopes allow
 it **and** its owner roles grant it. Creating a token whose scope needs an action the creator's
@@ -122,6 +122,28 @@ and when a token carries an unknown `kid` (key rotation), at most once per
 does not answer, it is retried when a JWT arrives, at most once per `MinRefreshInterval`, and the
 JWT gets a 503 until it succeeds ([ADR 0031](../adr/0031-oidc-issuer-down-at-start.md)).
 
+## A person or a program
+
+A JWT of your issuer is a "user" to the API whether a person signed in or a program obtained it
+(client credentials, token exchange). `auth.oidc.interactive_clients` names the clients where a
+person signs in by hand, and a token is *interactive* only when all of these hold:
+
+- its `email` claim is verified (`email_verified` is `true`);
+- it was issued to one of those clients: its `azp` claim or, without one, its only audience;
+- it carries no `act` claim (nobody acts for the subject);
+- its `scope` (or `scp`) does not include `offline_access`.
+
+An API token is never interactive. Nothing served today requires an interactive caller; the rule
+exists for the actions only a person may perform.
+
+With at least one interactive client, a token recognisable as an ID token (`typ: ID`, `at_hash`
+or `c_hash`) gets a 401. A provider that marks its ID tokens with none of these is protected by
+`auth.oidc.audience` alone: keep the web client id out of it where the provider allows.
+
+What the rule does not cover: it trusts your identity provider. Do not let users edit their own
+e-mail address, keep `offline_access` away from the interactive clients, and do not register an
+interactive client that a program can obtain tokens for.
+
 ## Roles and actions
 
 | Action | Meaning |
@@ -130,12 +152,18 @@ JWT gets a 503 until it succeeds ([ADR 0031](../adr/0031-oidc-issuer-down-at-sta
 | `propose` | submit a batch; the reconciliation policy applies it or queues it as a proposal |
 | `approve` | approve or reject a pending proposal |
 | `admin` | administer tokens, schema overlay, policy |
+| `desk.use` | use the service desk ([ADR 0074](../adr/0074-service-desk-module.md)); no desk route is served yet |
+| `desk.admin` | administer the service desk; no desk route is served yet |
+
+No token scope grants a desk action, and a role that holds one cannot be limited to types or sites.
 
 | Default role | Actions |
 |---|---|
 | `viewer` | `read` |
 | `operator` | `read`, `propose` |
 | `admin` | `read`, `propose`, `approve`, `admin` |
+| `requester` | `desk.use` |
+| `desk-admin` | `desk.use`, `desk.admin` |
 
 No role, an unknown role, an unknown action or a nil policy means **deny**.
 

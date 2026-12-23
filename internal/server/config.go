@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/live"
 	"github.com/graalsystems/trica/internal/reconcile"
 	"github.com/graalsystems/trica/internal/theme"
@@ -63,6 +64,10 @@ type Config struct {
 	// endpoint, on the topology (ADR 0041). Nil (no live block) disables it:
 	// GET /api/v1/topology/live then answers enabled: false.
 	Live *live.Config `yaml:"live"`
+	// Desk turns the service desk on (ADR 0074). Nil (no desk block): the module
+	// is off. It needs auth.oidc.interactive_clients: what only a person may
+	// decide cannot be decided without knowing who is one.
+	Desk *desk.Config `yaml:"desk"`
 	// DeviceTypes configures the device-type library (ADR 0020, 0042).
 	DeviceTypes DeviceTypesConfig `yaml:"devicetypes"`
 }
@@ -122,6 +127,10 @@ type OIDCConfig struct {
 	Audience []string `yaml:"audience"`
 	// GroupsClaim holds the user's groups; "groups" when empty.
 	GroupsClaim string `yaml:"groups_claim"`
+	// InteractiveClients are the client ids people sign in to by hand, normally the web
+	// UI's: only their tokens can be a person's decision (ADR 0013). With at least one, ID
+	// tokens are refused. Empty: no token is interactive.
+	InteractiveClients []string `yaml:"interactive_clients"`
 }
 
 // RateLimitConfig is a token bucket per principal.
@@ -325,6 +334,17 @@ func (c *Config) validate() error {
 	}
 	if o := c.Auth.OIDC; o != nil && (o.Issuer == "" || len(o.Audience) == 0) {
 		return errors.New("config: auth.oidc needs an issuer and at least one audience")
+	}
+	if o := c.Auth.OIDC; o != nil && len(o.InteractiveClients) > 0 {
+		if slices.Contains(o.InteractiveClients, "") {
+			return errors.New("config: auth.oidc.interactive_clients holds an empty client id")
+		}
+		if w := c.Web.OIDC; w != nil && w.Bearer == "id_token" {
+			return errors.New("config: web.oidc.bearer id_token does not go with auth.oidc.interactive_clients, which refuses ID tokens: use access_token")
+		}
+	}
+	if c.Desk != nil && (c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0) {
+		return errors.New("config: desk needs auth.oidc.interactive_clients: the clients people sign in to (ADR 0074)")
 	}
 	if t := c.Transport; t.Addr != "" && (t.CADir == "" || len(t.Hosts) == 0) {
 		return errors.New("config: transport.addr needs transport.ca_dir and transport.hosts")

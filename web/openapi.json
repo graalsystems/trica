@@ -10013,7 +10013,7 @@
     },
     "/me": {
       "get": {
-        "description": "Requires the \"read\" action.",
+        "description": "Requires authentication, and no action.",
         "operationId": "getMe",
         "responses": {
           "200": {
@@ -10029,18 +10029,15 @@
           "401": {
             "$ref": "#/components/responses/Problem401"
           },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
           "500": {
             "$ref": "#/components/responses/Problem500"
           }
         },
-        "summary": "Who the caller is and which actions it holds (what a UI may offer; the server still checks every call).",
+        "summary": "Who the caller is and which actions it holds, possibly none (what a UI may offer; the server still checks every call).",
         "tags": [
           "operations"
         ],
-        "x-trica-action": "read"
+        "x-trica-action": "any"
       }
     },
     "/objects": {

@@ -36,9 +36,10 @@ var (
 )
 
 // reservedSourceKinds cannot be bound to a token: "user" is how people's batches are
-// attributed, and "agent" sources are bound by a certificate on the transport (ADR 0027). A
-// token speaking as either would pass for a person or for a host.
-var reservedSourceKinds = []string{"user", "agent"}
+// attributed, "agent" sources are bound by a certificate on the transport (ADR 0027), and
+// "desk" is what the service desk itself will write the inventory as (ADR 0074). A token
+// speaking as one of them would pass for a person, a host or the server.
+var reservedSourceKinds = []string{"user", "agent", "desk"}
 
 // secretBytes is the size of the random secret: 256 bits.
 const secretBytes = 32

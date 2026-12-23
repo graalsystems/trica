@@ -305,6 +305,7 @@ func TestTokenBoundSource(t *testing.T) {
 		"arista",        // one segment: a whole kind
 		"user:alice",    // people
 		"agent:host-01", // certificate-bound on the transport
+		"desk:effects",  // the service desk itself
 		"arista:sw a1",  // not a binding
 		"arista:sw-a1:", // empty segment
 	} {
