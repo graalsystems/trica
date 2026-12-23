@@ -91,6 +91,41 @@ func TestReportedInstanceGoesStale(t *testing.T) {
 	want("after a run", map[string]string{"short": "ok"})
 }
 
+// A retired source leaves no series behind, so its alert clears.
+func TestRetiredSourceHasNoMetrics(t *testing.T) {
+	e := newEnv(t, reconcile.Policy{})
+	e.declares("acme:gone", true, time.Minute, 0)
+	e.declares("acme:kept", true, time.Minute, 0)
+	e.clk.advance(time.Hour)
+	engine := &reconcile.Engine{Store: e.st, Now: e.clk.now}
+	if _, err := engine.RetireSource(t.Context(), reconcile.Retirement{
+		Source: "acme:gone", Actor: "cli", Window: func(_, _ time.Duration) time.Duration { return time.Minute },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reg := prometheus.NewPedanticRegistry()
+	reg.MustRegister(e.srv.SourceMetrics())
+	families, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, f := range families {
+		for _, m := range f.GetMetric() {
+			got[f.GetName()+" "+m.GetLabel()[0].GetValue()] = true
+		}
+	}
+	for _, name := range []string{"trica_source_last_attempt_age_seconds", "trica_source_stale_after_seconds"} {
+		if got[name+" acme:gone"] || !got[name+" acme:kept"] {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	st := e.stale()
+	if _, ok := st["acme:gone"]; ok || !st["acme:kept"] {
+		t.Errorf("health board: %v", st)
+	}
+}
+
 func TestSourceMetrics(t *testing.T) {
 	e := newEnv(t, reconcile.Policy{})
 	e.declares("acme:remote", true, 10*time.Minute, time.Minute)

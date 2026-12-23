@@ -104,5 +104,9 @@ last "ok" on the board.
   monitoring.
 
 Staleness is a statement about the collection, not about the objects: it changes no object, and
-the absence sweep does not read it. A health record is never removed, so a source retired for
-good stays stale.
+the absence sweep does not read it. The server never removes a health record by itself, since it
+cannot tell a retired source from a cut link. An operator does, with `trica source retire`: the
+command refuses a source heard within its threshold (a day for one that declares none) or still in
+the server's targets file, removes the health record alone, never a claim or an object, and writes
+one entry in the audit chain in the same transaction. There is no API route: like the other
+administration commands it takes database access.

@@ -10,6 +10,7 @@
 //	trica restore [--config FILE] --file F [--replace]
 //	trica token   [--config FILE] create|list|revoke   (API tokens)
 //	trica enrol   [--config FILE] create|revoke|ca (enrolment tokens, CA certificate)
+//	trica source  [--config FILE] retire KIND:NAME (a source that is gone for good)
 //	trica version
 //
 // Logic lives in internal packages; this package only wires flags.
@@ -71,12 +72,13 @@ commands:
   enrol    create an enrolment token for an agent or collector (prints it once
            on stdout; --prefix for a class token shared by a fleet), revoke one,
            or print the transport CA's public certificate (ca)
+  source   retire a source that is gone for good, so it stops being stale
   theme    check a UI theme (theme check ARCHIVE.zip|DIR): the checks the server runs
   catalog  check an application catalog (catalog check FILE|DIR): the checks a
            catalog target runs before declaring anything
   version  print the version
 
-server, migrate, backup, restore, token and enrol read the database URL from TRICA_DATABASE_URL or the file
+server, migrate, backup, restore, token, enrol and source read the database URL from TRICA_DATABASE_URL or the file
 named by database.url_file in the configuration; export and import from
 --database-url or TRICA_DATABASE_URL.`
 
@@ -102,6 +104,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return runToken(ctx, args, stdout, stderr, getenv)
 	case "enrol":
 		return runEnrol(ctx, args, stdout, stderr, getenv)
+	case "source":
+		return runSource(ctx, args, stderr, getenv)
 	case "collector":
 		return runCollector(ctx, args, stdout, stderr, getenv)
 	case "server", "migrate", "backup", "restore":

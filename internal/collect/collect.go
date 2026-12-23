@@ -147,6 +147,20 @@ func StaleAfter(interval, timeout time.Duration) time.Duration {
 	return 3*min(interval, maxStaleBase) + min(max(timeout, 0), maxStaleBase)
 }
 
+// DeclaredStaleAfter is the threshold of a source that declared its interval
+// over the transport: StaleAfter with its floor, and zero (never stale) for a
+// source that declares none.
+func DeclaredStaleAfter(interval, timeout time.Duration) time.Duration {
+	if interval <= 0 {
+		return 0
+	}
+	return max(StaleAfter(interval, timeout), DeclaredStaleFloor)
+}
+
+// UndeclaredQuietFor is how long a source that declares no interval, and so is
+// never stale, must have been silent before it can be retired.
+const UndeclaredQuietFor = 24 * time.Hour
+
 // DecodeOptions decodes the collector-specific options into v. Unknown keys
 // are an error: a typo in a configuration must not silently do nothing.
 func (t Target) DecodeOptions(v any) error {
