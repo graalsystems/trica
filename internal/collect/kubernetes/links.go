@@ -18,7 +18,11 @@ const (
 	// controls the whole set).
 	evidenceArgoApplication = "argocd_application"
 	evidenceArgoResource    = "argocd_resource"
+	evidenceRegistry        = "registry"
 )
+
+// dockerHub is the registry of an image reference that names none.
+const dockerHub = "docker.io"
 
 // levels orders the values of the level attribute.
 var levels = map[string]int{"low": 1, "medium": 2, "high": 3}
@@ -160,6 +164,32 @@ func (x *builder) subjects(e argoEntry, namespace string, residents map[string][
 		return own
 	}
 	return out
+}
+
+// registryLinks deduces that an instance relies on whoever serves the
+// registries of the images it runs (options.links_registries). Only the image
+// references are read, which the workload already reports.
+func (x *builder) registryLinks(instance string, images []string) {
+	for _, img := range images {
+		host := imageRegistry(img)
+		if app, ok := x.cfg.linksRegistries[host]; ok {
+			x.rely(instance, app, evidenceRegistry, "high", "image from "+host)
+		}
+	}
+}
+
+// registryKey normalises a host written in options.links_registries.
+func registryKey(host string) string { return strings.ToLower(strings.TrimSpace(host)) }
+
+// imageRegistry is the registry host of an image reference, lower case: its
+// first path segment when that is a host (it holds a dot or a port, or is
+// localhost), else Docker Hub.
+func imageRegistry(ref string) string {
+	host, _, path := strings.Cut(ref, "/")
+	if path && (strings.ContainsAny(host, ".:") || strings.EqualFold(host, "localhost")) {
+		return strings.ToLower(host)
+	}
+	return dockerHub
 }
 
 // resourceKey names a kind of resource as options.links_argocd_resources
