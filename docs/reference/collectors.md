@@ -388,7 +388,8 @@ Chart: `collect.enabled`, `collect.targets` (or `collect.targetsConfigMap`), `co
 (existing Secrets mounted under `/var/run/secrets/collect/<name>/`) and `collect.kubernetes.rbac`
 (a read-only ClusterRole for an `in-cluster` kubernetes target: `get`, `list` and `watch` on what
 the collector reads, no Secrets, no ConfigMaps; off by default; `rbac.argocd` adds a Role in
-`rbac.argocdNamespace` to list Argo CD Applications, ADR 0069). See
+`rbac.argocdNamespace` to list Argo CD Applications, ADR 0069; `rbac.storage` adds the lists of
+volume claims and storage classes the option `links_storage` needs, ADR 0075). See
 [`charts/trica/README.md`](../../charts/trica/README.md).
 
 ## Mode 2: a remote collector

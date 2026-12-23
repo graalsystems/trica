@@ -70,11 +70,35 @@ targets:
 | `options.links_argocd` | application | The application Argo CD is: the instance of every Application gets an evidence link to it. See [Evidence links](#evidence-links). Off by default. |
 | `options.links_argocd_resources` | map `Kind.group` to application | Who serves a kind of resource Argo CD deploys. See [Evidence links](#evidence-links). Empty by default. |
 | `options.links_registries` | map registry host to application | Who serves a registry: the instances running its images get an evidence link to it. See [Evidence links](#evidence-links). Empty by default. |
+| `options.links_storage` | map StorageClass or provisioner to application | Who serves the storage of a volume claim. See [Storage links](#storage-links). Empty by default. |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
 | `timeout` | duration | Bounds the whole run (default 30 s), and each request. |
 
 Exec-based and auth-provider credentials of a kubeconfig work as client-go
 supports them; prefer a static ServiceAccount token for a collector.
+
+### Storage links
+
+`links_storage` turns the volume claims of a cluster into `relies_on` relations (evidence
+`storage`, level `high`, no impact): claim, its StorageClass, the class's provisioner (the CSI
+driver), and the application that serves it.
+
+```yaml
+options:
+  links_storage:
+    rbd.csi.example.com: block-storage   # a provisioner: every class it serves
+    scratch: local-storage               # a class name, which wins over the provisioner
+```
+
+- The keys are exact names. A claim whose class and provisioner are both unlisted, or that has no
+  class, makes no link. A listed class that no longer exists is still found by its name.
+- The claims of a workload are those its pods and its template mount, and those a StatefulSet's
+  claim templates made (even scaled to zero). The subject is the workload's instance, else the
+  workload itself. Jobs that no CronJob started are left out; so are pods no known controller owns,
+  generic ephemeral volumes and claims nothing mounts.
+- It lists `persistentvolumeclaims` and `storageclasses`, which the chart grants only with
+  `collect.kubernetes.rbac.storage` (a cluster role rule each). A refused list makes the run partial.
+- Nothing else of a volume is read: no Secret, no ConfigMap, no volume content.
 
 ## What is collected
 
@@ -317,6 +341,18 @@ metadata: {name: trica-collector-argocd, namespace: argocd}
 rules:
   - apiGroups: [argoproj.io]
     resources: [applications]
+    verbs: [get, list, watch]
+```
+
+With `links_storage`, add these rules to the cluster role (the chart does it with
+`collect.kubernetes.rbac.storage`):
+
+```yaml
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
     verbs: [get, list, watch]
 ```
 
