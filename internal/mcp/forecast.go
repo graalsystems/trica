@@ -228,6 +228,9 @@ func (s *Server) toolForecast(t *tc, in ForecastInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := t.g.HideParents(objs); err != nil {
+		return nil, err
+	}
 
 	now := s.now().UTC()
 	var windowStart time.Time

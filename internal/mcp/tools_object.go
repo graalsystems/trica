@@ -235,7 +235,11 @@ func (s *Server) toolHistory(t *tc, in HistoryInput) (any, error) {
 			return nil, err
 		}
 		truncated = len(vals) >= api.MaxScan
-		for _, v := range api.RedactValues(vals) {
+		visible, err := t.g.VisibleValues(vals)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range visible {
 			if overlaps(v.ValidFrom, v.ValidTo, from, to) {
 				entries = append(entries, HistoryEntry{Kind: "value", Name: v.Key, Value: v.Value, Source: v.Source,
 					Confidence: v.Confidence, ValidFrom: v.ValidFrom, ValidTo: v.ValidTo})
