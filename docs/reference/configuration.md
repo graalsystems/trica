@@ -167,8 +167,9 @@ With the Helm chart, the block is `live.config` (checked by the chart's values s
 | `trica token revoke --id N` | Revoke a token at once; the row is kept. |
 | `trica enrol create --binding KIND:NAME \| --prefix KIND [--ttl 24h]` | Create a one-time enrolment token, or with `--prefix` a class token that enrols each name under the prefix once (ADR 0035), for an agent or collector ([transport](transport.md)); prints it once on stdout, and its id and where the CA certificate is on stderr. |
 | `trica enrol revoke --id HEX` | End an enrolment token now, by the id printed at its creation. Certificates already issued stay valid. |
+| `trica source retire KIND:NAME [--reason TEXT]` | Remove the health record of a source that is gone for good, so it stops being stale; audited ([collectors](collectors.md#retiring-a-source)). |
 | `trica version` | Print the version. |
 
-`token` and `enrol` take `--config` (or `TRICA_CONFIG`) and read the database URL like `migrate`
+`token`, `enrol` and `source` take `--config` (or `TRICA_CONFIG`) and read the database URL like `migrate`
 (`TRICA_DATABASE_URL`, else `database.url_file`). The schema must be migrated: start the server
 once, or run `trica migrate up`.

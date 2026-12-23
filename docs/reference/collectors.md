@@ -292,7 +292,36 @@ it has been silent too long: the collector is not running, or what it sends does
 A remote collector declares on every run, so upgrade the server first, then the collectors: an
 older server ignores the two fields, and an older collector is never stale. A source that is
 removed for good (a target taken out of a remote targets file, or renamed) keeps its health
-record, and so stays stale.
+record, and so stays stale until it is [retired](#retiring-a-source).
+
+### Retiring a source
+
+Once a source is gone for good, whoever has access to the database removes its health record:
+
+```
+trica source retire arista:sw-a1 --reason "switch replaced" --config /etc/trica/trica.yaml
+```
+
+It leaves the health board, the Collectors pages and the two `trica_source_*` metrics at once, so
+its alert clears. No claim, relation or object changes: the inventory keeps what the source
+reported, and its history.
+
+The command refuses:
+
+- a source that reported within the silence after which it is stale (the table above), or, when it
+  declared no interval, within the last 24 hours;
+- a target still listed in the server's `collect.targets_file`: take it out and restart the server
+  first. A remote collector's targets file is not visible to the server: take the target out there
+  and restart the collector, or it will report again;
+- a source with no health record.
+
+Each retirement is one `source.retire` entry of the audit log (actor `cli`, with the last health
+record and the reason), committed with the removal. A source that reports again, after a
+retirement made too early or a spool replayed late, gets a new record.
+
+Retiring does not revoke the client certificate of the machine that reported: the command warns
+when one is still valid for the source. For a machine that must no longer report, see
+[revocation](transport.md).
 
 ### Adding a module
 
@@ -390,6 +419,8 @@ remote ones included, with the label `source` (`<kind>:<name>`):
 | `trica_source_stale_after_seconds` | The threshold above; absent for a source that is never stale. |
 
 A silent target is `trica_source_last_attempt_age_seconds > trica_source_stale_after_seconds`.
+The series of a [retired](#retiring-a-source) source disappear.
+
 Alert on that rather than on a collector's own metrics, which may not be scraped once its link is
 down. The values are read from the database, so every replica exposes the same ones: aggregate
 with `max by (source)`.

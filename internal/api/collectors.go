@@ -295,10 +295,7 @@ func staleAfter(configured map[string]collect.Target, source string, interval, t
 	if t, ok := configured[source]; ok {
 		return collect.StaleAfter(t.EffectiveInterval(), t.EffectiveTimeout())
 	}
-	if interval <= 0 {
-		return 0
-	}
-	return max(collect.StaleAfter(interval, timeout), collect.DeclaredStaleFloor)
+	return collect.DeclaredStaleAfter(interval, timeout)
 }
 
 // targetConfig is the view of a target. It never copies a value that can be a
