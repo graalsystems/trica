@@ -27,6 +27,20 @@ a pasted secret stops the start instead of collecting nothing.
 | `options` | Collector-specific settings; unknown keys are an error. |
 | `options.vlan_domain` | Arista, MikroTik, pfSense: the layer-2 domain the target's VLANs are identified in (`<domain>:<vid>`), `default` when unset. Targets on the same network use the same domain, so a VLAN seen by a switch and by the firewall is one object ([ADR 0050](../adr/0050-vlan-layer2-domain.md)). MAAS has `options.vlan_domains`, a map from fabric name to domain (a fabric not listed is its own domain), and `options.untagged_vids`, a map from fabric name to the VID the switches use for the fabric's untagged VLAN, which MAAS reports as VID 0. |
 
+### Checking a targets file
+
+`trica collector check --targets FILE` builds every target the way the server and the remote
+collector do at start, and stops there: no equipment is contacted and no password is read, so
+it runs in a merge request. It prints one `refused:` line per target that cannot be built (an
+unknown kind, an unknown option, a value the collector refuses, a bad `domain`) and exits
+non-zero; a file that does not parse (unknown key, duplicate `kind:name`, a password that is not
+a reference) is reported first, alone, and a file with no target is refused. Run it with the
+binary of the version that will read the file: options differ between versions.
+
+It does not prove that a target can collect. Addresses, credentials and rights are only tried by
+a run. One thing is read from disk: the `tls.ca_file` of the collectors that load it while being
+built, so those files must exist where the check runs.
+
 One example per kind (documentation addresses, names and MACs; nothing here is a real device):
 
 ```yaml
