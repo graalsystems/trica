@@ -116,6 +116,40 @@
         ],
         "type": "object"
       },
+      "Affected": {
+        "properties": {
+          "cause": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "integer"
+          },
+          "display": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "depth",
+          "display",
+          "id",
+          "rule",
+          "state",
+          "type"
+        ],
+        "type": "object"
+      },
       "AirflowCheck": {
         "properties": {
           "airflow": {
@@ -5848,6 +5882,65 @@
         ],
         "type": "object"
       },
+      "ImpactView": {
+        "properties": {
+          "affected": {
+            "type": "integer"
+          },
+          "degraded": {
+            "type": "integer"
+          },
+          "degraded_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "down": {
+            "type": "integer"
+          },
+          "down_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectRef"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Affected"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "affected",
+          "degraded",
+          "degraded_by_type",
+          "down",
+          "down_by_type",
+          "failed",
+          "items",
+          "limit",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
       "Label": {
         "properties": {
           "en": {
@@ -10298,6 +10391,96 @@
           "operations"
         ],
         "x-trica-action": "public"
+      }
+    },
+    "/impact": {
+      "get": {
+        "description": "Requires the \"read\" action.",
+        "operationId": "getImpact",
+        "parameters": [
+          {
+            "description": "The objects that fail: ids, comma separated (1 to 50).",
+            "in": "query",
+            "name": "objects",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects connectivity is measured from, ids, comma separated (at most 50; default: Internet accesses, firewalls and routers).",
+            "in": "query",
+            "name": "anchors",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only list affected objects of these types, comma separated; the counts stay whole.",
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 1000 (default 50).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Items to skip (default 0).",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "What goes down or degrades if objects fail (ADR 0011), from the shared inventory graph, at most 10 seconds behind the last commit: the counts per type, then the affected objects, down first. Only declared dependencies and physical or hosting relations propagate; relies_on is evidence and propagates nothing. Affected objects are listed and counted only if the caller may read them. A failed or anchor object the caller may not read is answered as one that does not exist.",
+        "tags": [
+          "inventory"
+        ],
+        "x-trica-action": "read"
       }
     },
     "/me": {

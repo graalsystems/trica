@@ -261,6 +261,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What goes down or degrades if objects fail (ADR 0011), from the shared inventory graph, at most 10 seconds behind the last commit: the counts per type, then the affected objects, down first. Only declared dependencies and physical or hosting relations propagate; relies_on is evidence and propagates nothing. Affected objects are listed and counted only if the caller may read them. A failed or anchor object the caller may not read is answered as one that does not exist.
+         * @description Requires the "read" action.
+         */
+        get: operations["getImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -944,6 +964,15 @@ export interface components {
         AcceptOutcome: {
             id: number;
             status: string;
+        };
+        Affected: {
+            cause?: string;
+            depth: number;
+            display: string;
+            id: string;
+            rule: string;
+            state: string;
+            type: string;
         };
         AirflowCheck: {
             airflow?: string;
@@ -3464,6 +3493,22 @@ export interface components {
             strong: string[];
             weak: string[];
         };
+        ImpactView: {
+            affected: number;
+            degraded: number;
+            degraded_by_type: {
+                [key: string]: number;
+            };
+            down: number;
+            down_by_type: {
+                [key: string]: number;
+            };
+            failed: components["schemas"]["ObjectRef"][];
+            items: components["schemas"]["Affected"][];
+            limit: number;
+            offset: number;
+            total: number;
+        };
         Label: {
             en: string;
             fr: string;
@@ -5216,6 +5261,42 @@ export interface operations {
                     "application/json": components["schemas"]["Status"];
                 };
             };
+            500: components["responses"]["Problem500"];
+        };
+    };
+    getImpact: {
+        parameters: {
+            query: {
+                /** @description The objects that fail: ids, comma separated (1 to 50). */
+                objects: string;
+                /** @description Objects connectivity is measured from, ids, comma separated (at most 50; default: Internet accesses, firewalls and routers). */
+                anchors?: string;
+                /** @description Only list affected objects of these types, comma separated; the counts stay whole. */
+                types?: string;
+                /** @description Page size, 1 to 1000 (default 50). */
+                limit?: number;
+                /** @description Items to skip (default 0). */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactView"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
             500: components["responses"]["Problem500"];
         };
     };
