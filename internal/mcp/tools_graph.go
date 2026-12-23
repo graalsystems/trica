@@ -97,9 +97,12 @@ func (s *Server) toolImpact(t *tc, in ImpactInput) (any, error) {
 		return nil, err
 	}
 	// The graph knows every object; the caller reads some of them only.
-	ids := make([]string, 0, len(res.Affected))
+	ids := make([]string, 0, 2*len(res.Affected))
 	for _, a := range res.Affected {
 		ids = append(ids, a.ID)
+		if a.Cause != "" {
+			ids = append(ids, a.Cause)
+		}
 	}
 	visible, err := visibleIDs(t, ids)
 	if err != nil {
@@ -111,6 +114,11 @@ func (s *Server) toolImpact(t *tc, in ImpactInput) (any, error) {
 	for _, a := range res.Affected {
 		if _, ok := visible[a.ID]; !ok {
 			continue
+		}
+		// A readable object may have fallen because of one the caller does not
+		// read: it is listed without naming it.
+		if _, ok := visible[a.Cause]; !ok {
+			a.Cause = ""
 		}
 		sum.Affected++
 		if a.State == StateDown {

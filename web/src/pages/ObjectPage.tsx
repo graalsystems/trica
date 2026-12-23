@@ -10,8 +10,7 @@ import { Time } from "../components/Time";
 import { formatValue, Value } from "../components/Value";
 import { useCrumbs } from "../components/crumbs";
 import { Quantity } from "../components/Quantity";
-import { ButtonLink, Card, HealthPill, Icon, KindIcon, Table, TabPanel, Tabs, useKindLabel, useTabParam, type TabDef } from "../components/ui";
-import { healthOf } from "../inventory/health";
+import { ButtonLink, Card, Icon, KindIcon, ObjectHealthPill, Table, TabPanel, Tabs, useKindLabel, useTabParam, type TabDef } from "../components/ui";
 import { AppInstancesSection } from "./AppInstances";
 import { ComponentsSection, OverviewSection, useChildren } from "./ObjectOverview";
 import { useSchemaLookup, type SchemaLookup } from "../hooks";
@@ -93,7 +92,7 @@ function ObjectDetail({ obj }: { obj: ObjectView }) {
                 {label}
                 {label !== typeLabel ? <span className="muted"> · {typeLabel}</span> : null}
               </span>
-              {hasHealth ? <HealthPill value={healthOf(obj)} /> : null}
+              {hasHealth ? <ObjectHealthPill object={obj} /> : null}
               <Status value={obj.status} />
               {obj.type === "device" ? <VariantPill obj={obj} /> : null}
             </div>
