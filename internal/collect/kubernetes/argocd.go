@@ -37,9 +37,11 @@ const (
 	// platformApplication is the application the Applications of the platform
 	// projects are filed under, so that the platform does not flood the list.
 	platformApplication = "platform"
-	// tenantProjectPrefix is the Argo CD project naming convention of the
-	// tenants: the project tenant-<x> deploys the application <x>.
-	tenantProjectPrefix = "tenant-"
+	// defaultProjectPrefix and defaultProjectSuffix are the Argo CD project
+	// naming convention when the options say nothing: the project tenant-<x>,
+	// or tenant-<x>-ci, deploys the application <x>.
+	defaultProjectPrefix = "tenant-"
+	defaultProjectSuffix = "-ci"
 	// defaultProject is Argo CD's catch-all project: it names nothing.
 	defaultProject = "default"
 )
@@ -190,6 +192,10 @@ type argoPlacement struct {
 // component and environment names. It holds what the options say.
 type namer struct {
 	platformProjects map[string]bool
+	// projectPrefix and projectSuffixes are the options of the same names;
+	// nil is the default convention.
+	projectPrefix   *string
+	projectSuffixes *[]string
 	// platformApps is options.platform_applications: the application of a
 	// platform tool, keyed by its Application's name without the environment.
 	platformApps map[string]string
@@ -207,8 +213,9 @@ func (n namer) tool(name, env string) (app, stripped string, ok bool) {
 // and says whether it is filed under the platform, in order: the
 // trica.io/application annotation or label; the platform projects (all one
 // application, but for the tools platform_applications names); the
-// app.kubernetes.io/part-of label; the tenant-<x> project; any other project but
-// "default"; the Application's own name without its environment suffix.
+// app.kubernetes.io/part-of label; the project naming convention (tenant-<x> by
+// default); any other project but "default"; the Application's own name
+// without its environment suffix.
 func (n namer) application(a *argoApp, env string) (app string, platform bool) {
 	switch {
 	case slug(a.annotated) != "":
@@ -222,12 +229,8 @@ func (n namer) application(a *argoApp, env string) (app string, platform bool) {
 	case slug(a.partOf) != "":
 		return slug(a.partOf), false
 	}
-	if x, ok := strings.CutPrefix(a.project, tenantProjectPrefix); ok {
-		// tenant-<x>-ci is the CI of <x>, not another application.
-		x = strings.TrimSuffix(x, "-ci")
-		if s := slug(x); s != "" {
-			return s, false
-		}
+	if s := n.projectApplication(a.project); s != "" {
+		return s, false
 	}
 	// Any other named project groups its Applications: the project is the
 	// application (an Argo CD project is how a team scopes what it deploys).
@@ -394,4 +397,33 @@ func validEnvironmentKind(k string) bool {
 		}
 	}
 	return false
+}
+
+// projectApplication reads <x> in a project named <prefix><x><suffix>; empty
+// when the project does not follow the convention.
+func (n namer) projectApplication(project string) string {
+	prefix, suffixes := defaultProjectPrefix, []string{defaultProjectSuffix}
+	if n.projectPrefix != nil {
+		prefix = strings.TrimSpace(*n.projectPrefix)
+	}
+	if n.projectSuffixes != nil {
+		suffixes = *n.projectSuffixes
+	}
+	x, ok := strings.CutPrefix(project, prefix)
+	if !ok {
+		return ""
+	}
+	for _, suffix := range suffixes {
+		suffix = strings.TrimSpace(suffix)
+		if rest, cut := strings.CutSuffix(x, suffix); cut && suffix != "" {
+			x = rest
+			break
+		}
+	}
+	// Without a prefix every project reaches this point, and the catch-all
+	// project still names nothing.
+	if s := slug(x); prefix != "" || s != defaultProject {
+		return s
+	}
+	return ""
 }

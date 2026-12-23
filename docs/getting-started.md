@@ -20,7 +20,7 @@ assembled from `.env` and never written to that file.
 
 ## Kubernetes
 
-Needs a PostgreSQL 17 database and a Secret holding its URL:
+Needs a PostgreSQL 18 database and a Secret holding its URL:
 
 ```bash
 kubectl create namespace trica
