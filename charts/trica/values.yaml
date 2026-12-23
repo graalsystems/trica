@@ -152,6 +152,9 @@ collect:
       # Also read the NetworkPolicies (the collector's option
       # links_network_policies, ADR 0075). Turn it on with that option.
       networkPolicies: false
+      # Also read the CiliumNetworkPolicies (the collector's option
+      # links_cilium, ADR 0075). Turn it on with that option.
+      cilium: false
 
 # Live topology overlay (docs/reference/configuration.md#live-topology-overlay,
 # ADR 0041): link throughput and state read by the server from a

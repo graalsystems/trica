@@ -20,7 +20,11 @@ func TestEgressLinksThroughTheEngine(t *testing.T) {
 	engine := &reconcile.Engine{Store: testdb.New(t), Schema: func() *schema.Registry { return reg }, Now: func() time.Time { return now }}
 	run := func() (links int, res *reconcile.Result) {
 		f := kubernetes.FakeKubernetesVersion(kubernetes.Links131)
-		c, err := f.Collector(f.TargetWith("dev", map[string]any{"cluster": "dev", "links_network_policies": true}))
+		c, err := f.Collector(f.TargetWith("dev", map[string]any{
+			"cluster": "dev", "links_network_policies": true, "links_cilium": true,
+			"links_hosts": map[string]string{"mail.example.test": "payments", "192.0.2.0/23": "office",
+				"203.0.113.0/24": "partner", "*.objects.example.test": "object-storage"},
+		}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +40,7 @@ func TestEgressLinksThroughTheEngine(t *testing.T) {
 		return links, res
 	}
 	n, first := run()
-	if n != 7 || first.RelationsOpened < n || len(first.Warnings) != 0 {
+	if n != 11 || first.RelationsOpened < n || len(first.Warnings) != 0 {
 		t.Fatalf("%d links, %d relations opened, %v", n, first.RelationsOpened, first.Warnings)
 	}
 	_, again := run()

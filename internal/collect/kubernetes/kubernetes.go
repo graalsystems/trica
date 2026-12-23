@@ -42,7 +42,7 @@ var Descriptor = collect.Descriptor{
 	Summary:    schema.Label{EN: "Kubernetes clusters: nodes, namespaces, workloads, pods, services, ingresses, KubeVirt virtual machines, and the applications and environments they run (from workload labels and Argo CD).", FR: "Clusters Kubernetes : nœuds, namespaces, charges de travail, pods, services, ingresses, machines virtuelles KubeVirt, et les applications et environnements qu'ils portent (d'après les labels et Argo CD)."},
 	Deployment: collect.DeploymentTarget,
 	Collects:   []string{"application", "component", "component_instance", "endpoint", "environment", "ingress", "interface", "ip_address", "k8s_cluster", "k8s_node", "k8s_service", "namespace", "pod", "vm", "workload"},
-	ReadOnly:   "Only list calls and one GET /version; it never reads a Secret or a ConfigMap, and its ServiceAccount has only get, list and watch (on Argo CD Applications too, when argocd is on; on volume claims and storage classes, when links_storage is set; on VirtualServers, when endpoints_nginx is on; on NetworkPolicies, when links_network_policies is on).",
+	ReadOnly:   "Only list calls and one GET /version; it never reads a Secret or a ConfigMap, and its ServiceAccount has only get, list and watch (on Argo CD Applications too, when argocd is on; on volume claims and storage classes, when links_storage is set; on VirtualServers, when endpoints_nginx is on; on NetworkPolicies, when links_network_policies is on; on CiliumNetworkPolicies, when links_cilium is on).",
 	Address:    "in-cluster, empty, or the API server URL (with options.kubeconfig, or with a password and tls.ca_file)",
 	Username:   collect.Credential{Use: collect.UseUnused},
 	Secret:     collect.Credential{Use: collect.UseOptional, Meaning: "Bearer token; without it the kubeconfig or the in-cluster ServiceAccount is used"},
@@ -94,7 +94,11 @@ type options struct {
 	// LinksIngress is the application the ingress controller is (ADR 0075).
 	LinksIngress string `yaml:"links_ingress" doc:"Application that the ingress controller is: every instance exposed by an endpoint read from an Ingress or a VirtualServer gets a relies_on link to it (evidence ingress, no impact). Empty: no such link."`
 	// LinksNetworkPolicies reads what the egress rules allow.
-	LinksNetworkPolicies bool `yaml:"links_network_policies" default:"false" doc:"Also list the NetworkPolicies and read their egress rules to other namespaces: an instance whose pods may reach the pods of another application gets a relies_on link to it (evidence network_policy, level medium, no impact). Ingress rules, ipBlock peers, the policy's own namespace and rules open to every namespace are ignored. Needs the chart's collect.kubernetes.rbac.networkPolicies."`
+	LinksNetworkPolicies bool `yaml:"links_network_policies" default:"false" doc:"Also list the NetworkPolicies and read their egress rules to other namespaces: an instance whose pods may reach the pods of another application gets a relies_on link to it (evidence network_policy, level medium, no impact). An ipBlock is looked up in links_hosts. Ingress rules, the policy's own namespace and rules open to every namespace are ignored. Needs the chart's collect.kubernetes.rbac.networkPolicies."`
+	// LinksCilium reads the FQDNs and CIDRs the Cilium policies allow.
+	LinksCilium bool `yaml:"links_cilium" default:"false" doc:"Also list the CiliumNetworkPolicies and look up in links_hosts the toFQDNs, toCIDR and toCIDRSet of their egress rules: a workload's instance gets a relies_on link to the application found (evidence fqdn_policy, level medium, no impact). A cluster without the CRD is not a failure. Needs links_hosts and the chart's collect.kubernetes.rbac.cilium."`
+	// LinksHosts says which application answers at a name or an address.
+	LinksHosts map[string]string `yaml:"links_hosts" doc:"Maps a host name, a pattern, an address or a CIDR to the application that answers there, for links_cilium and the ipBlocks of links_network_policies. A name matches exactly; a pattern matches only a rule with that same pattern; a CIDR of a rule matches the narrowest entry that holds the whole of it."`
 	// LinksMaxPerSubject caps the links the egress rules give one subject.
 	LinksMaxPerSubject int `yaml:"links_max_per_subject" default:"20" doc:"Most applications the egress rules may link one instance or workload to: those first by name are kept, the others are counted in a warning and logged."`
 	// PlatformNamespaces lists the namespaces of the platform's own tools.
@@ -120,6 +124,8 @@ type config struct {
 	endpointsNginx       bool
 	linksNetworkPolicies bool
 	linksPerSubject      int
+	linksCilium          bool
+	hosts                hostTable
 }
 
 func (o options) config(endpoint string) *config {
@@ -135,6 +141,9 @@ func (o options) config(endpoint string) *config {
 		linksStorage:         map[string]string{},
 		linksNetworkPolicies: o.LinksNetworkPolicies, linksPerSubject: o.LinksMaxPerSubject,
 	}
+	c.linksCilium = o.LinksCilium
+	// Checked when the collector was built.
+	c.hosts, _ = newHostTable(o.LinksHosts)
 	if c.linksPerSubject == 0 {
 		c.linksPerSubject = defaultLinksPerSubject
 	}
@@ -251,6 +260,15 @@ func newCollector(t collect.Target, connect connectFunc) (*Collector, error) {
 	if o.LinksMaxPerSubject < 0 {
 		return nil, fmt.Errorf("target %s: option links_max_per_subject must be positive", t.Source())
 	}
+	if _, err := newHostTable(o.LinksHosts); err != nil {
+		return nil, fmt.Errorf("target %s: %w", t.Source(), err)
+	}
+	if o.LinksCilium && len(o.LinksHosts) == 0 {
+		return nil, fmt.Errorf("target %s: option links_cilium needs links_hosts", t.Source())
+	}
+	if len(o.LinksHosts) > 0 && !o.LinksCilium && !o.LinksNetworkPolicies {
+		return nil, fmt.Errorf("target %s: option links_hosts needs links_cilium or links_network_policies", t.Source())
+	}
 	kinds := map[string]bool{}
 	for kind, app := range o.LinksArgocdResources {
 		k := strings.TrimSpace(kind)
@@ -329,6 +347,11 @@ func (c *Collector) run(ctx context.Context, started time.Time) *sdk.Batch {
 	snap.version = ver.GitVersion
 	if snap.noVirtualServers {
 		slog.Info("endpoints_nginx is on and the cluster has no VirtualServer resource",
+			"source", c.target.Source(), "collector", Kind, "target", c.target.Name)
+	}
+
+	if snap.noCiliumPolicies {
+		slog.Info("links_cilium is on and the cluster has no CiliumNetworkPolicy resource",
 			"source", c.target.Source(), "collector", Kind, "target", c.target.Name)
 	}
 
