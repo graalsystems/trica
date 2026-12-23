@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/appmap"
 	"github.com/graalsystems/trica/internal/reconcile"
 	"github.com/graalsystems/trica/pkg/sdk"
@@ -75,7 +76,7 @@ func TestApplicationMapRecordedForTheUI(t *testing.T) {
 	}
 	ren := strings.NewReplacer(pairs...)
 	rec := map[string]appmap.Map{}
-	for name, q := range map[string]string{"all": "", "undeclared": "filter=undeclared", "unevidenced": "filter=unevidenced"} {
+	for name, q := range map[string]string{"all": "", "undeclared": "filter=undeclared", "unevidenced": "filter=unevidenced", "focus": "id=" + e.ids["billing"]} {
 		r := e.get("/api/v1/applications/map?"+q, tokAdmin)
 		wantStatus(t, r, 200)
 		var m appmap.Map
@@ -85,6 +86,15 @@ func TestApplicationMapRecordedForTheUI(t *testing.T) {
 		rec[name] = m
 	}
 	recorded(t, filepath.Join("..", "..", "web", "src", "applications", "testdata", "appmap-api.json"), "TRICA_UPDATE_APPMAP", rec)
+
+	// What the card of an application asks of GET /impact.
+	r := e.get("/api/v1/impact?types=application&objects="+e.ids["billing"], tokAdmin)
+	wantStatus(t, r, 200)
+	var impact api.ImpactView
+	if err := json.Unmarshal([]byte(ren.Replace(string(r.Body))), &impact); err != nil {
+		t.Fatal(err)
+	}
+	recorded(t, filepath.Join("..", "..", "web", "src", "applications", "testdata", "impact-api.json"), "TRICA_UPDATE_APPMAP", impact)
 }
 
 // recorded compares v, as indented JSON, with the file the web tests read, or

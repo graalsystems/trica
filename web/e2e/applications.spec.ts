@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectAccessible, signInWithToken } from "./support";
+import { expectAccessible, ID, signInWithToken } from "./support";
 
 // The application map behind the page's real policy (style-src 'self'),
 // opened first: nothing else has registered the graph engine or claimed
@@ -28,6 +28,16 @@ test("the application map draws with no policy violation", async ({ page }) => {
   await page.getByRole("checkbox", { name: "Show evidence links" }).check();
   await expect(map).toHaveAttribute("data-edges", "4");
   await expect(page.locator('.appmap-canvas[data-state="ready"][data-overlaps="0"]')).toBeVisible();
+  await expectAccessible(page);
+  expect(await violations()).toEqual([]);
+});
+
+test("the dependencies of an application draw with no policy violation", async ({ page }) => {
+  const violations = await watchCsp(page);
+  await signInWithToken(page, `/objects/${ID.billing}`);
+  const graph = page.locator('.appmap-canvas-card[data-state="ready"]');
+  await expect(graph).toHaveAttribute("data-edges", "3");
+  await expect(graph.locator("canvas").first()).toBeVisible();
   await expectAccessible(page);
   expect(await violations()).toEqual([]);
 });

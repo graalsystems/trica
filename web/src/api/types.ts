@@ -36,6 +36,7 @@ export type TopologyMap = S["TopologyMap"];
 export type AppNode = Omit<S["App"], "instances"> & { instances: Record<string, number> };
 export type AppMember = S["Member"];
 export type AppLink = Omit<S["Link"], "kinds" | "evidence"> & { kinds: Record<string, number>; evidence: Record<string, number> };
+export type ImpactView = S["ImpactView"];
 export type ApplicationMap = { applications: AppNode[]; links: AppLink[]; notes: S["Notes"] };
 export type MapNode = S["MapNode"];
 export type MapEdge = S["MapEdge"];
