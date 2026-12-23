@@ -271,6 +271,13 @@ application, `platform`. The option `platform_applications` maps the exact name 
 Application, without its environment suffix, to an application of its own (no wildcard). See
 [the module's README](../../internal/collect/kubernetes/README.md#platform-tools-as-applications).
 
+## Namespaces as applications
+
+A workload that no label and no Argo CD Application files belongs to no application. The
+`kubernetes` option `namespace_applications` maps an exact namespace (no wildcard) to
+`application` or `application/component` for those workloads only. See
+[the module's README](../../internal/collect/kubernetes/README.md#namespaces-as-applications).
+
 ## Collector modules
 
 Every collector is a module that describes itself ([ADR 0055](../adr/0055-collector-modules-describe-themselves.md)):

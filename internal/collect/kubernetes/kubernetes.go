@@ -82,6 +82,8 @@ type options struct {
 	ArgocdPlatformProjects []string `yaml:"argocd_platform_projects" doc:"Argo CD projects whose Applications are the platform itself: all are filed under the one application \"platform\" instead of one application each."`
 	// PlatformApplications gives platform tools an application of their own.
 	PlatformApplications map[string]string `yaml:"platform_applications" doc:"Maps the name of an Argo CD Application without its environment suffix (exact, no wildcard) to the application it is, for instance {\"registry\": \"registry\"}: a tool listed here is that application instead of a component of \"platform\". Meant for the Applications of argocd_platform_projects."`
+	// NamespaceApplications files the workloads nothing else files.
+	NamespaceApplications map[string]string `yaml:"namespace_applications" doc:"Maps a namespace (exact name, no wildcard) to the application its otherwise unfiled workloads are, as \"application\" or \"application/component\", for instance {\"cert-manager\": \"cert-manager\"}: meant for the tools nothing labels. A workload that any other rule files, or that carries the Argo CD instance label, is not affected."`
 	// LinksArgocd is the application Argo CD itself is (ADR 0075).
 	LinksArgocd string `yaml:"links_argocd" doc:"Application that Argo CD is: the instance of every Argo CD Application gets a relies_on link to it (evidence argocd_application, no impact). Empty: no such link. Needs argocd."`
 	// LinksArgocdResources maps a kind Argo CD deploys to who serves it.
@@ -103,6 +105,7 @@ type config struct {
 	argocdClusters map[string]string
 	names          namer
 	platformNS     map[string]bool // options.platform_namespaces
+	namespaceApps  map[string]namespaceApp
 	// The applications the evidence links point to (ADR 0075).
 	linksArgocd          string
 	linksArgocdResources map[string]string // keyed by Kind.group
@@ -119,6 +122,7 @@ func (o options) config(endpoint string) *config {
 		platformNS:     map[string]bool{},
 		linksArgocd:    slug(o.LinksArgocd), linksArgocdResources: map[string]string{},
 		linksRegistries: map[string]string{},
+		namespaceApps:   map[string]namespaceApp{},
 	}
 	for host, app := range o.LinksRegistries {
 		c.linksRegistries[registryKey(host)] = slug(app)
@@ -130,6 +134,9 @@ func (o options) config(endpoint string) *config {
 		if ns = strings.TrimSpace(ns); ns != "" {
 			c.platformNS[ns] = true
 		}
+	}
+	for ns, v := range o.NamespaceApplications {
+		c.namespaceApps[strings.TrimSpace(ns)] = parseNamespaceApp(v)
 	}
 	for name, app := range o.PlatformApplications {
 		c.names.platformApps[strings.TrimSpace(name)] = slug(app)
@@ -143,6 +150,38 @@ func (o options) config(endpoint string) *config {
 		}
 	}
 	return c
+}
+
+// namespaceApp is one entry of options.namespace_applications. component is
+// empty when the entry leaves it to each workload.
+type namespaceApp struct{ app, component string }
+
+func parseNamespaceApp(v string) namespaceApp {
+	app, comp, _ := strings.Cut(v, "/")
+	return namespaceApp{app: slug(app), component: slug(comp)}
+}
+
+// checkNamespaceApplications rejects the entries that would be ignored or
+// silently mean something else than what was written.
+func checkNamespaceApplications(m map[string]string) error {
+	seen := map[string]bool{}
+	for ns, v := range m {
+		n := strings.TrimSpace(ns)
+		a := parseNamespaceApp(v)
+		_, comp, hasComp := strings.Cut(v, "/")
+		switch {
+		case n == "" || a.app == "":
+			return fmt.Errorf("needs a namespace and an application in every entry")
+		case strings.ContainsAny(n, "*?["):
+			return fmt.Errorf("takes exact namespaces, not the pattern %q", n)
+		case hasComp && (a.component == "" || strings.Contains(comp, "/")):
+			return fmt.Errorf(`: %q must be given "application" or "application/component", not %q`, n, v)
+		case seen[n]:
+			return fmt.Errorf("names %q twice", n)
+		}
+		seen[n] = true
+	}
+	return nil
 }
 
 // clients is what a run needs from the cluster.
@@ -252,6 +291,9 @@ func newCollector(t collect.Target, connect connectFunc) (*Collector, error) {
 			return nil, fmt.Errorf("target %s: option links_registries names %q twice", t.Source(), h)
 		}
 		hosts[h] = true
+	}
+	if err := checkNamespaceApplications(o.NamespaceApplications); err != nil {
+		return nil, fmt.Errorf("target %s: option namespace_applications %w", t.Source(), err)
 	}
 	c := &Collector{target: t, opts: o, connect: connect}
 	if connect == nil {
