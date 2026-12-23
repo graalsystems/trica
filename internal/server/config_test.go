@@ -61,12 +61,13 @@ func TestLoadConfigRejects(t *testing.T) {
 	t.Setenv("TRICA_HTTP_ADDR", "")
 	t.Setenv("TRICA_LOG_LEVEL", "")
 	for name, body := range map[string]string{
-		"unknown field":                            "htp: {addr: x}\n",
-		"bad level":                                "log_level: loud\n",
-		"bad duration":                             "sweep_interval: often\n",
-		"unknown collect key":                      "collect: {targets: x}\n",
-		"portal without OIDC":                      "http: {portal_addr: \":8082\"}\n",
-		"empty interactive client":                 "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [\"\"]}}\n",
+		"unknown field":            "htp: {addr: x}\n",
+		"bad level":                "log_level: loud\n",
+		"bad duration":             "sweep_interval: often\n",
+		"unknown collect key":      "collect: {targets: x}\n",
+		"portal without OIDC":      "http: {portal_addr: \":8082\"}\n",
+		"empty interactive client": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [\"\"]}}\n",
+
 		"ID token bearer with interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: id_token}}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
