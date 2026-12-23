@@ -14,7 +14,7 @@ imagePullSecrets: []
 # PostgreSQL advisory locks.
 replicaCount: 1
 
-# PostgreSQL 17 is external (an operator-managed cluster, a managed instance,
+# PostgreSQL 18 is external (an operator-managed cluster, a managed instance,
 # a plain server). The connection URL is read from an existing Secret, mounted as a
 # file; the chart never holds it.
 database:
@@ -232,7 +232,7 @@ podDisruptionBudget:
 backup:
   enabled: false
   schedule: "17 2 * * *"
-  # The ops image carries pg_dump 17 (docker build --target ops).
+  # The ops image carries pg_dump 18 (docker build --target ops).
   image:
     repository: ghcr.io/graalsystems/trica-ops
     tag: ""
