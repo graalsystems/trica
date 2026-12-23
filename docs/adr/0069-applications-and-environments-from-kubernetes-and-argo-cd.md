@@ -67,7 +67,7 @@ Argo CD describes them.
   amendment below their controllers) until a collector runs there; their pods and nodes are not
   in the inventory.
 - `platform-apps` (project `default`) becomes an application of its own unless `default` is listed in
-  `argocd_platform_projects` (done at Diametral).
+  `argocd_platform_projects` (the reference deployment does).
 - The `<application>-<component>-<env>` naming is a convention: an estate that does not follow
   it sets `trica.io/application` and `trica.io/component` on the Application.
 - A scp-style repository address (`git@host:org/repo`) is kept as `host:org/repo`.
@@ -98,3 +98,26 @@ replica counts, per-resource health (Argo CD 3 keeps it in the resource tree, se
 only). The cluster's identity is its name, so a collector added there later completes the same
 objects.
 
+## Amendment (2026-12-23): an annotated Application of a platform project
+
+`trica.io/application` comes first in the order of decision 3, yet the workloads of an
+Application of a platform project that carried it were still filed under `platform`. They now
+follow it, as the component of their `component` label (else the Application's), whatever their
+`part-of` label or namespace says. An annotation whose value is `platform` changes nothing. This
+needs the Application to be read: when the list of Applications fails, those workloads are placed
+by their labels alone, as before.
+
+## Amendment (2026-12-23): platform tools as applications
+
+One `platform` application hides the tools one actually asks about (the registry, the storage
+driver...). The option `platform_applications` maps the name of an Argo CD Application without
+its environment suffix, exactly, to an application; the Applications of the platform projects it
+does not list stay under `platform`. No wildcard: each tool that leaves `platform` changes the
+identity of its instances, so each is named.
+
+A split tool keeps the component label of its workloads as their component, and the table is
+also applied to the Argo CD label of a workload whose Application was not read (Argo CD off, or
+the list failed). Identities are therefore the same with and without that read, where otherwise
+a failed list would file the workloads by `part-of` and create a second set of objects. Two
+things live only on the Application and are lost without the read: `trica.io/component` and
+`trica.io/application`.

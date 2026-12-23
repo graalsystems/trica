@@ -27,6 +27,7 @@ restricted NetworkPolicy, collectors, transport). Where the image comes from is 
 | `config` | see `values.yaml` | Server configuration ([reference](../../docs/reference/configuration.md)); `http.addr` and `database.url_file` are set by the chart. |
 | `schemaOverlays` | `{}` | Custom schema files, one key per file, mounted under `/etc/trica/schema/`. |
 | `image.repository` / `tag` / `digest` | `ghcr.io/graalsystems/trica` / appVersion / `""` | A digest takes precedence over the tag. |
+| `hostAliases` | `[]` | Extra `/etc/hosts` entries of the server pod (`ip` and `hostnames`, rendered as is): pin a name, e.g. the OIDC issuer, to an internal address when DNS answers one the pod cannot reach. The name in the URL, and so TLS verification, is unchanged. Does not apply to the backup CronJob. With `networkPolicy.egressTo` set, allow that address there. |
 | `replicaCount` | `1` | Migrations and the sweep are safe with several replicas (ADR 0014). |
 | `service.type` / `port` | `ClusterIP` / `8080` | |
 | `ingress.enabled` | `false` | An Ingress for the HTTP port (UI, API, MCP); needs `ingress.hosts`. With the default NetworkPolicy, add the ingress controller's namespace to `networkPolicy.ingressFrom`. |
@@ -197,6 +198,15 @@ config:
   web:
     oidc:
       client_id: trica-ui
+```
+
+When the server pod cannot reach the address DNS gives for the issuer, pin its name to one it can
+reach with `hostAliases`:
+
+```yaml
+hostAliases:
+  - ip: 192.0.2.10
+    hostnames: [sso.example.org]
 ```
 
 ## Tests
