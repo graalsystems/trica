@@ -43,6 +43,14 @@ holds on the answers as filed. A ticket keeps the revision it was filed under: c
 tasks of a type does not change the tickets already filed. A group named by `watchers` sees
 every ticket of the type, and stops seeing them when it is taken off.
 
+## Hand-off to a provider
+
+The text handed to a provider holds the ticket key, the type's `title`, the beneficiary, and
+the answers of the fields marked `share_with_provider`, under their `label` (English). A
+`send: on_click` task is sent by its group; a `send: on_filing` task also by the requester or
+the filer. A provider's `ref_pattern` is matched against a whole reference, and
+`link_template` takes it, URL-encoded, at `{ref}`.
+
 ## Answers
 
 A `text` answer holds at most `max_length` characters, 500 when the field sets none; a

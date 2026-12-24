@@ -137,6 +137,30 @@ ADRs.
   the groups are: taking a group off a type takes the tickets of the type from it, the old ones
   too.
 
+## The engine: the hand-off to a provider
+
+- **A port, and a person as the permanent adapter.** A provider is reached through an adapter
+  (`internal/desk/provider`). With `manual`, or when the server has no adapter for a provider,
+  a person pastes the text at the provider and says it is sent, with the reference or without it
+  yet. An adapter that delivers by itself gets a row of the outbox, written with the click; a
+  task done, cancelled or referenced by hand gives that delivery up.
+- **A closed template, rendered by the server.** The text holds the ticket key, the type's
+  label, the beneficiary's name and address (and, for a future colleague, the arrival date and
+  entity), the answers of the fields marked `share_with_provider`, and the names of the files
+  the person ticked (none until tickets hold files). Nothing else: no amount, no approver, no
+  comment. Words are those of the revision the ticket was filed under, in English. A value
+  that runs over several lines is indented, so that it cannot pass for another line of the
+  template.
+- **What was read is what is sent.** The click carries the digest of the text the person read
+  and is refused (`handoff-changed`) if the text is no longer that one.
+- **Only a signed-in person sends** (`human-only` otherwise), once. Nothing leaves at filing
+  or at approval by itself.
+- **`send` says whose click it is.** `on_click`: a member of the task's group, once the ticket
+  is open. `on_filing` (types without approvals only): also the requester or the filer, who
+  asked for it by filing and can send as soon as they have.
+- **The task waits for the provider** (`waiting_external`) from the click, delivered or not.
+  A reference holds no space and no `@`, and matches the provider's `ref_pattern`.
+
 ## Consequences
 
 - A second domain in the product, with its own tables and its own rules; the inventory's rules

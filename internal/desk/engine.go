@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/graalsystems/trica/internal/auth"
+	"github.com/graalsystems/trica/internal/desk/provider"
 )
 
 var (
@@ -95,6 +96,9 @@ type Engine struct {
 	// Blocked, when set, runs in the transaction that finds nobody to decide a requested
 	// line, for the administrators to be told. Its error cancels the whole change.
 	Blocked func(ctx context.Context, tx *Tx, t *Ticket, line ApprovalLine) error
+	// Ports are the adapters that deliver by themselves, by provider name. A provider
+	// without one is handed to by a person.
+	Ports map[string]provider.Port
 
 	mu     sync.Mutex
 	parsed map[int]*Definitions // by revision
