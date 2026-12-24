@@ -4,7 +4,7 @@ import { api } from "./api/endpoints";
 import type { AttributeDoc, Me, RelationDoc, SchemaDoc, TypeDoc } from "./api/types";
 import { useI18n } from "./i18n";
 
-export type Action = "read" | "propose" | "approve" | "admin";
+export type Action = "read" | "propose" | "approve" | "admin" | "desk.use" | "desk.admin";
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: ({ signal }) => api.me(signal), staleTime: 60_000 });

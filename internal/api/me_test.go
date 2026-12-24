@@ -17,6 +17,7 @@ import (
 func TestMeReportsTheCallersActions(t *testing.T) {
 	e := newEnv(t, reconcile.Policy{})
 	e.auth.Tokens["t-nobody"] = api.Grant{Principal: api.Principal{Subject: "nobody", Kind: api.KindUser}}
+	e.auth.Tokens["t-desk"] = api.Grant{Principal: api.Principal{Subject: "desk", Kind: api.KindUser}, Actions: []string{api.ActionDeskUse, api.ActionDeskAdmin}}
 	for _, tc := range []struct {
 		name, token, subject, kind, source string
 		actions                            []string
@@ -28,6 +29,7 @@ func TestMeReportsTheCallersActions(t *testing.T) {
 		{"machine token", tokMCP, "mcp-assistant", "token", "mcp:assistant", []string{"read", "propose"}},
 		{"no read", tokProposeNR, "erin", "user", "", []string{"propose"}},
 		{"no right at all", "t-nobody", "nobody", "user", "", []string{}},
+		{"desk administrator", "t-desk", "desk", "user", "", []string{"desk.use", "desk.admin"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := e.get("/api/v1/me", tc.token)

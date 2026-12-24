@@ -21,6 +21,10 @@ const (
 	ActionApprove = "approve"
 	// ActionAdmin: manage what other people created (delete someone else's saved query).
 	ActionAdmin = "admin"
+	// ActionDeskUse: file and follow tickets of the service desk, and do the work one's
+	// groups give. ActionDeskAdmin: administer the desk (ADR 0074).
+	ActionDeskUse   = "desk.use"
+	ActionDeskAdmin = "desk.admin"
 )
 
 // ActionAny is not an action but a route mode: the route needs an authenticated

@@ -69,7 +69,7 @@ find a leaked one.
 | revocation | takes effect on the next request |
 | `last_used` | refreshed at most once a minute |
 | owner roles | the creator's roles when the token was created |
-| source | optional: the source its batches are attributed to (`kind:name`, not `user:` or `agent:`); default `api:token-<id>` ([ADR 0028](../adr/0028-token-bound-source.md)) |
+| source | optional: the source its batches are attributed to (`kind:name`, not `user:`, `agent:` or `desk:`); default `api:token-<id>` ([ADR 0028](../adr/0028-token-bound-source.md)) |
 
 A scope is a ceiling, never an extension. A token is allowed an action only if its scopes allow
 it **and** its owner roles grant it. Creating a token whose scope needs an action the creator's
@@ -152,12 +152,18 @@ interactive client that a program can obtain tokens for.
 | `propose` | submit a batch; the reconciliation policy applies it or queues it as a proposal |
 | `approve` | approve or reject a pending proposal |
 | `admin` | administer tokens, schema overlay, policy |
+| `desk.use` | use the service desk ([ADR 0074](../adr/0074-service-desk-module.md)); no desk route is served yet |
+| `desk.admin` | administer the service desk; no desk route is served yet |
+
+No token scope grants a desk action, and a role that holds one cannot be limited to types or sites.
 
 | Default role | Actions |
 |---|---|
 | `viewer` | `read` |
 | `operator` | `read`, `propose` |
 | `admin` | `read`, `propose`, `approve`, `admin` |
+| `requester` | `desk.use` |
+| `desk-admin` | `desk.use`, `desk.admin` |
 
 No role, an unknown role, an unknown action or a nil policy means **deny**.
 
