@@ -7,7 +7,12 @@
 // running binary, refuses a non-empty database unless told to replace it, and
 // migrates an older archive up after loading it.
 //
-// pg_dump and pg_restore (PostgreSQL 17 client tools) are executed, not
+// Both directions are limited to what trica owns: the public schema and its
+// two extensions. A managed database (the Spilo template of the Zalando
+// operator) carries schemas, extensions and grants of its own, which the
+// role trica connects as can neither create again nor drop.
+//
+// pg_dump and pg_restore (PostgreSQL 18 client tools) are executed, not
 // reimplemented: they are the tools an operator already trusts. The password
 // never travels on a command line: the connection is passed in PG* variables.
 package backup
@@ -24,6 +29,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +38,12 @@ import (
 
 	"github.com/graalsystems/trica/internal/store"
 )
+
+// ownedSchema and ownedExtensions are all trica creates in its database (the
+// migrations); a test fails when a migration adds to them.
+const ownedSchema = "public"
+
+var ownedExtensions = []string{"btree_gist", "pg_trgm"}
 
 // Errors an operator can act on.
 var (
@@ -104,7 +116,7 @@ func run(cmd *exec.Cmd) error {
 	if err := cmd.Run(); err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if errors.Is(err, exec.ErrNotFound) {
-			msg = "not found in PATH (the trica ops image ships the PostgreSQL 17 client tools)"
+			msg = "not found in PATH (the trica ops image ships the PostgreSQL 18 client tools)"
 		}
 		return fmt.Errorf("%s: %w: %s", filepath.Base(cmd.Path), err, msg)
 	}
@@ -131,7 +143,11 @@ func Backup(ctx context.Context, dbURL, file string, tools Tools, log *slog.Logg
 	}
 	// --no-owner and --no-privileges: the archive restores under whichever
 	// role the operator restores with.
-	cmd := exec.CommandContext(ctx, tools.dump(), "--format=custom", "--no-owner", "--no-privileges") //nolint:gosec // fixed PostgreSQL tools, names overridable by the operator environment only
+	args := []string{"--format=custom", "--no-owner", "--no-privileges", "--schema=" + ownedSchema}
+	for _, e := range ownedExtensions {
+		args = append(args, "--extension="+e)
+	}
+	cmd := exec.CommandContext(ctx, tools.dump(), args...) //nolint:gosec // fixed PostgreSQL tools, names overridable by the operator environment only
 	cmd.Env, cmd.Stdout = env, out
 	err = run(cmd)
 	if err == nil {
@@ -254,7 +270,12 @@ func Restore(ctx context.Context, dbURL, file string, opts RestoreOptions, log *
 	if known := store.KnownVersion(); v > known {
 		return nil, fmt.Errorf("%w: archive is at version %d, this binary knows %d (use the release that wrote it)", ErrNewerArchive, v, known)
 	}
-	if err := checkTarget(ctx, dbURL, opts.Replace); err != nil {
+	present, err := checkTarget(ctx, dbURL, opts.Replace)
+	if err != nil {
+		return nil, err
+	}
+	list, err := restoreList(ctx, file, opts.Tools, present)
+	if err != nil {
 		return nil, err
 	}
 	args := []string{"--single-transaction", "--exit-on-error", "--no-owner", "--no-privileges", "--dbname=" + dbname}
@@ -268,7 +289,7 @@ func Restore(ctx context.Context, dbURL, file string, opts RestoreOptions, log *
 	defer in.Close()
 	cmd := exec.CommandContext(ctx, opts.Tools.restore(), args...) //nolint:gosec // fixed PostgreSQL tools, names overridable by the operator environment only
 	cmd.Env, cmd.Stdin = env, in
-	if err := run(cmd); err != nil {
+	if err := runWithList(cmd, list); err != nil {
 		return nil, err
 	}
 	s, err := store.Open(ctx, dbURL)
@@ -288,28 +309,120 @@ func Restore(ctx context.Context, dbURL, file string, opts RestoreOptions, log *
 	return info, nil
 }
 
+// restoreList returns the table of contents of file cut down to what trica
+// owns, in pg_restore's --use-list format. present names the extensions the
+// target already has.
+func restoreList(ctx context.Context, file string, tools Tools, present map[string]bool) ([]byte, error) {
+	in, err := os.Open(file) //nolint:gosec // the operator names the archive on purpose
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
+	var out bytes.Buffer
+	cmd := exec.CommandContext(ctx, tools.restore(), "--list") //nolint:gosec // fixed PostgreSQL tools, names overridable by the operator environment only
+	cmd.Stdin, cmd.Stdout = in, &out
+	if err := run(cmd); err != nil {
+		return nil, err
+	}
+	return filterList(out.Bytes(), present), nil
+}
+
+// filterList keeps the entries of the public schema, plus the creation of
+// trica's extensions when the target lacks them. It drops the schema public
+// itself and every comment on it or on an extension (only their owner may set
+// them), and anything else an archive of a whole database carries. An
+// extension the target already has is left out, so that --replace never tries
+// to drop one that another role owns.
+//
+// An entry reads "id; tableoid oid DESCRIPTION schema name owner", where the
+// description is in capitals and may have several words, and the schema is
+// "-" for objects that have none.
+func filterList(list []byte, present map[string]bool) []byte {
+	var kept bytes.Buffer
+	for _, line := range strings.Split(string(list), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 5 || strings.HasPrefix(line, ";") {
+			continue
+		}
+		i := 3
+		for i < len(f)-1 && f[i] != "-" && f[i] == strings.ToUpper(f[i]) {
+			i++
+		}
+		desc, namespace, name := strings.Join(f[3:i], " "), f[i], ""
+		if i+1 < len(f) {
+			name = f[i+1]
+		}
+		if namespace == ownedSchema ||
+			(desc == "EXTENSION" && slices.Contains(ownedExtensions, name) && !present[name]) {
+			kept.WriteString(line)
+			kept.WriteByte('\n')
+		}
+	}
+	return kept.Bytes()
+}
+
+// runWithList runs pg_restore with list as its --use-list file, passed through
+// a pipe: the ops container has a read-only root file system.
+func runWithList(cmd *exec.Cmd, list []byte) error {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	cmd.ExtraFiles = []*os.File{r} // file descriptor 3 in the child
+	cmd.Args = append(cmd.Args, "--use-list=/dev/fd/3")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// A pg_restore that exits early reports its own error; the broken
+		// pipe here adds nothing.
+		_, _ = w.Write(list)
+		_ = w.Close()
+	}()
+	err = run(cmd)
+	_ = r.Close() // unblocks the writer if the list was not read
+	<-done
+	return err
+}
+
 // checkTarget refuses to load into a database that holds tables, unless
-// replacing, and refuses to replace one that is in use.
-func checkTarget(ctx context.Context, dbURL string, replace bool) error {
+// replacing, and refuses to replace one that is in use. It returns the
+// extensions the target has.
+//
+// A role without superuser rights sees the kind of backend only for sessions
+// of roles it is a member of: "in use" means in use by trica's own role, which
+// is the role the server connects with.
+func checkTarget(ctx context.Context, dbURL string, replace bool) (map[string]bool, error) {
 	c, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
-		return fmt.Errorf("restore: connect: %w", err)
+		return nil, fmt.Errorf("restore: connect: %w", err)
 	}
 	defer c.Close(context.WithoutCancel(ctx))
 	var tables, others int
-	if err := c.QueryRow(ctx, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`).Scan(&tables); err != nil {
-		return err
+	if err := c.QueryRow(ctx, `SELECT count(*) FROM pg_tables WHERE schemaname = $1`, ownedSchema).Scan(&tables); err != nil {
+		return nil, err
 	}
 	if tables > 0 && !replace {
-		return fmt.Errorf("%w (%d tables): restore into an empty database, or pass --replace to drop them first", ErrNotEmpty, tables)
+		return nil, fmt.Errorf("%w (%d tables): restore into an empty database, or pass --replace to drop them first", ErrNotEmpty, tables)
 	}
 	if replace {
 		if err := c.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend'`).Scan(&others); err != nil {
-			return err
+			return nil, err
 		}
 		if others > 0 {
-			return fmt.Errorf("%w (%d): stop the trica server first", ErrInUse, others)
+			return nil, fmt.Errorf("%w (%d): stop the trica server first", ErrInUse, others)
 		}
 	}
-	return nil
+	rows, err := c.Query(ctx, `SELECT extname::text FROM pg_extension`)
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	present := map[string]bool{}
+	for _, n := range names {
+		present[n] = true
+	}
+	return present, nil
 }
