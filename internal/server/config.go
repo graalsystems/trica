@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/graalsystems/trica/internal/auth"
 	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/live"
 	"github.com/graalsystems/trica/internal/reconcile"
@@ -116,6 +117,11 @@ type AuthConfig struct {
 	// RateLimit bounds requests per principal (per peer address before
 	// authentication) on the API and the MCP endpoint.
 	RateLimit RateLimitConfig `yaml:"rate_limit"`
+	// HumanOnlyDecisions reserves the approval and rejection of inventory proposals to a
+	// person signed in to an interactive client (ADR 0009): no API token, no
+	// client-credentials or exchanged token. Off by default. It needs
+	// auth.oidc.interactive_clients.
+	HumanOnlyDecisions bool `yaml:"human_only_decisions"`
 }
 
 // OIDCConfig is the server side of single sign-on.
@@ -242,6 +248,10 @@ type HTTPConfig struct {
 	// signed in through OIDC (ADR 0079). Empty: no portal listener.
 	PortalAddr      string        `yaml:"portal_addr"`
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout"`
+	// TrustedProxies lists the CIDR ranges of the reverse proxies in front of
+	// the server. Only a request from one of them has its X-Forwarded-For
+	// believed, for the rate limiter and the audit log. Empty: none.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 }
 
 // EnvDatabaseURL is the environment variable holding the database URL.
@@ -335,6 +345,9 @@ func (c *Config) validate() error {
 	default:
 		return fmt.Errorf("config: log_level %q: want debug, info, warn or error", c.LogLevel)
 	}
+	if _, err := auth.ParseTrustedProxies(c.HTTP.TrustedProxies); err != nil {
+		return fmt.Errorf("config: http.trusted_proxies: %w", err)
+	}
 	if o := c.Auth.OIDC; o != nil && (o.Issuer == "" || len(o.Audience) == 0) {
 		return errors.New("config: auth.oidc needs an issuer and at least one audience")
 	}
@@ -348,6 +361,9 @@ func (c *Config) validate() error {
 		if w := c.Web.OIDC; w != nil && w.Bearer == "id_token" {
 			return errors.New("config: web.oidc.bearer id_token does not go with auth.oidc.interactive_clients, which refuses ID tokens: use access_token")
 		}
+	}
+	if c.Auth.HumanOnlyDecisions && (c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0) {
+		return errors.New("config: auth.human_only_decisions needs auth.oidc.interactive_clients: without one, nobody could decide")
 	}
 	if c.Desk != nil && (c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0) {
 		return errors.New("config: desk needs auth.oidc.interactive_clients: the clients people sign in to (ADR 0074)")

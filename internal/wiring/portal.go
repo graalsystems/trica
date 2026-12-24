@@ -37,7 +37,7 @@ func (w *Wiring) portalHandler(d server.Deps) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	return api.PortalGate(c.refusals(limit(c.limiter, authz, srv.PortalHandler())), ui), nil
+	return api.PortalGate(c.proxies(c.refusals(limit(c.limiter, authz, srv.PortalHandler(), api.TooManyRequests))), ui), nil
 }
 
 // runPortal serves the portal on http.portal_addr, a listener of its own: what faces the

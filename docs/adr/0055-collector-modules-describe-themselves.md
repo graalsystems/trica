@@ -94,7 +94,8 @@ component. A UniFi collector comes right after this story.
 - A remote `trica collector` keeps its targets on its own host: only its health is visible to the
   server. Showing its configuration would mean reporting a redacted description over the transport;
   a follow-up.
-- A reported instance has no staleness (no interval is known for it).
+- A reported instance has no staleness (no interval is known for it). (Changed by the ADR 0026
+  amendment of 2026-12-23: a source that declares its interval goes stale.)
 - `docs_url` points to GitHub: an air-gapped installation sees the path but cannot follow it, and a
   build without a release tag links `main`.
 - Descriptor texts other than the summary are in English.

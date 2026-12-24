@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/audit"
@@ -69,6 +72,9 @@ type core struct {
 	// and 429 answered before or around their handlers (#56). It is shared,
 	// so that one caller's 429s are sampled once across both.
 	refusals func(http.Handler) http.Handler
+	// proxies finds the client behind the trusted reverse proxies, outermost on
+	// the API and MCP so that the limiter and the audit see it.
+	proxies func(http.Handler) http.Handler
 }
 
 // New returns the wiring for cfg.
@@ -145,15 +151,21 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 			return nil, err
 		}
 	}
+	trusted, err := auth.ParseTrustedProxies(w.cfg.HTTP.TrustedProxies)
+	if err != nil {
+		return nil, fmt.Errorf("http.trusted_proxies: %w", err)
+	}
 	rl := w.cfg.Auth.RateLimit
 	al := &audit.Log{Store: d.Store}
 	return &core{
 		authz:   &Authorizer{Auth: a, Policy: pol},
 		auditor: &Auditor{Log: al},
 		limiter: auth.NewRateLimiter(rl.Rate, rl.Burst),
+		proxies: auth.TrustProxies(trusted),
 		cache:   graph.NewCache(d.Store, d.Schema),
 		refusals: audit.NewMiddleware(al, audit.Options{
 			RefusalsOnly: true, RateLimitedEvery: w.cfg.Audit.RateLimitedEvery, Logger: d.Log,
+			OnAnonymousRefusal: anonymousRefusals(d.Metrics),
 		}),
 	}, nil
 }
@@ -164,6 +176,22 @@ func oidcConfig(o *server.OIDCConfig, pol *auth.Policy) auth.OIDCConfig {
 		Issuer: o.Issuer, Audience: o.Audience, GroupsClaim: o.GroupsClaim, GroupRoles: pol.GroupRoles,
 		InteractiveClients: o.InteractiveClients,
 	}
+}
+
+// anonymousRefusals counts the refusals of callers that did not authenticate:
+// the audit log holds a sample of them (ADR 0034), the counter their total.
+func anonymousRefusals(reg prometheus.Registerer) func(int) {
+	total := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "trica_audit_anonymous_refusals_total",
+		Help: "Refusals (401, 403, 429) of requests that did not authenticate, sampled in the audit log or not.",
+	}, []string{"status"})
+	for _, s := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests} {
+		total.WithLabelValues(strconv.Itoa(s))
+	}
+	if reg != nil {
+		reg.MustRegister(total)
+	}
+	return func(status int) { total.WithLabelValues(strconv.Itoa(status)).Inc() }
 }
 
 // collectTargets loads the targets file once, for the collection component
@@ -239,11 +267,15 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 	}
 	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: c.authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
 		Images: lib, Library: lib, Live: ls, Collectors: api.RegistryCollectors{InServer: targets},
-		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts}})
+		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts},
+		HumanOnlyDecisions: w.cfg.Auth.HumanOnlyDecisions})
 	if err != nil {
 		return err
 	}
-	mux.Handle(api.Prefix+"/", c.refusals(limit(c.limiter, c.authz, srv.Handler())))
+	if d.Metrics != nil {
+		d.Metrics.MustRegister(srv.SourceMetrics())
+	}
+	mux.Handle(api.Prefix+"/", c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), api.TooManyRequests))))
 	return nil
 }
 
@@ -276,7 +308,7 @@ func (w *Wiring) mountMCP(mux *http.ServeMux, d server.Deps) error {
 	if err != nil {
 		return err
 	}
-	h := c.refusals(limit(c.limiter, c.authz, srv.Handler()))
+	h := c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), nil)))
 	mux.Handle(mcp.Prefix, h)
 	mux.Handle(mcp.Prefix+"/", h)
 	return nil

@@ -1,0 +1,90 @@
+# Synthesised (see ../README.md), not recorded.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-egress
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: payments
+      podSelector:
+        matchLabels:
+          app: api
+    ports:
+    - port: 8080
+  # Not evidence: the policy's own namespace, and an address.
+  - to:
+    - podSelector:
+        matchLabels:
+          app: worker
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: shop
+    - ipBlock:
+        cidr: 192.0.2.0/24
+  # Not evidence: DNS, whose pods belong to no application.
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - port: 53
+      protocol: UDP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: to-data
+  namespace: shop
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          tier: data
+---
+# Open to everything: no rule names anything.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: open
+  namespace: payments
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - {}
+  - to:
+    - namespaceSelector: {}
+  - to:
+    - namespaceSelector:
+        matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system]
+---
+# Ingress only: what may reach the database says nothing of who does.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-ingress
+  namespace: data
+spec:
+  podSelector:
+    matchLabels:
+      app: db
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: payments

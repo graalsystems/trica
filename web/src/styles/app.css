@@ -547,6 +547,16 @@ button.ghost:hover,
 .value {
   overflow-wrap: anywhere;
 }
+/* The attributes of a relation: one per line, the values of a free list under their label. */
+.relation-details {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.relation-details ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
 .unit {
   color: var(--trica-ink-muted);
 }
@@ -1196,6 +1206,16 @@ details > summary:hover {
 }
 
 /* ───────────────────────────── tables ───────────────────────────── */
+/* The Applications page: the second line of a cell, and the links of a row. */
+.app-about {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.app-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -1621,6 +1641,37 @@ a.floor-rack:focus-visible {
   height: min(70vh, 640px);
   min-height: 320px;
   width: 100%;
+}
+/* The application map (the Map tab of Applications). */
+.appmap-canvas {
+  background: var(--trica-graph-paper);
+  border: 1px solid var(--trica-line-strong);
+  border-radius: var(--trica-radius-surface);
+  height: min(60vh, 560px);
+  min-height: 320px;
+  width: 100%;
+}
+.appmap-canvas-card {
+  height: 320px;
+  min-height: 240px;
+}
+.dependencies details summary {
+  cursor: pointer;
+}
+.dependencies h3 {
+  margin-bottom: 0.25rem;
+}
+.appmap-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.appmap-legend-evidence {
+  stroke: var(--trica-graph-deduced);
+  stroke-dasharray: 6 4;
 }
 .export-buttons {
   display: flex;

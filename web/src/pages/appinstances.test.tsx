@@ -70,6 +70,56 @@ describe("an application's instances by environment", () => {
     expect(order).toEqual(["dev", "prod", ""]);
   });
 
+  it("shows the deployment tool's health words with their tone, and keeps a declared or missing health", async () => {
+    // [health attribute, object status, word shown, tone, row health]
+    const cases: [string | undefined, string, string, string, string][] = [
+      ["Healthy", "active", "Healthy", "ok", "ok"],
+      ["Progressing", "active", "Progressing", "warn", "warning"],
+      ["Suspended", "active", "Suspended", "neutral", "unknown"],
+      ["Degraded", "active", "Degraded", "danger", "critical"],
+      ["Missing", "active", "Missing", "danger", "critical"],
+      ["Unknown", "active", "Unknown", "neutral", "unknown"],
+      ["SomethingNew", "active", "SomethingNew", "neutral", "unknown"],
+      ["warning", "active", "Warning", "warn", "warning"],
+      [undefined, "active", "Unknown", "neutral", "unknown"],
+      ["Healthy", "absent", "Absent", "absent", "absent"],
+    ];
+    const instances = cases.map(([health, status], i) => ({
+      ...obj(`00000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`, "component_instance", `orion/app/case/${i}`, COMP, health ? { health } : {}),
+      status,
+    }));
+    mockApi({
+      ...routes(),
+      "GET /search": (c: { query: URLSearchParams }) => {
+        const q = c.query.get("q") ?? "";
+        const items = q === `parent:"${APP}"` ? [comp] : q === `parent:"${COMP}"` ? instances : [];
+        return { ...searchSw, total: items.length, items };
+      },
+    });
+    renderApp({ at: `/objects/${APP}` });
+    const table = await screen.findByRole("table", { name: "Instances of orion in Environment unknown" });
+    const shown = cases.map((_, i) => {
+      const row = within(table).getByRole("link", { name: `orion/app/case/${i}` }).closest("tr")!;
+      const pill = row.querySelector(".health-pill")!;
+      return [pill.textContent, /pill-(\w+)/.exec(pill.className)![1], row.getAttribute("data-health")];
+    });
+    expect(shown).toEqual(cases.map(([, , word, tone, health]) => [`Health: ${word}`, tone, health]));
+  });
+
+  it("says the health words in French", async () => {
+    const paused = obj("00000000-0000-4000-8000-000000000201", "component_instance", "orion/app/paused", COMP, { health: "Suspended" });
+    mockApi({
+      ...routes(),
+      "GET /search": (c: { query: URLSearchParams }) => {
+        const q = c.query.get("q") ?? "";
+        const items = q === `parent:"${APP}"` ? [comp] : q === `parent:"${COMP}"` ? [paused] : [];
+        return { ...searchSw, total: items.length, items };
+      },
+    });
+    renderApp({ at: `/objects/${APP}`, locale: "fr" });
+    expect(await screen.findByText("Suspendue")).toBeInTheDocument();
+  });
+
   it("says so when the application has no instance", async () => {
     mockApi({ ...routes(), "GET /search": { ...searchSw, total: 0, items: [] } });
     renderApp({ at: `/objects/${APP}` });
