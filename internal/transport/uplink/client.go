@@ -11,6 +11,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/ecdsa"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -25,6 +26,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/graalsystems/trica/internal/pki"
@@ -92,6 +94,12 @@ type ClientConfig struct {
 	// there is no certificate.
 	EnrolToken     string
 	EnrolTokenFile string
+	// ReenrolExpired lets a client whose certificate expired, so that it can
+	// no longer renew it, enrol again with the token when the server accepts
+	// it, as it would a first time. The server refuses a one-time token
+	// already used. For a client whose identity file nobody can remove by
+	// hand (the remote collector, in a distroless image).
+	ReenrolExpired bool
 	// Binding is the binding asked for at enrolment, e.g. "agent:<hostname>".
 	// A class token (ADR 0035) needs it: it grants a prefix and the client
 	// names itself below it. A one-time token grants one binding and refuses
@@ -133,12 +141,14 @@ type Stats struct {
 // Client sends batches to a server over mutual TLS and spools them while the
 // server is unreachable. It implements [sdk.Emitter].
 type Client struct {
-	cfg    ClientConfig
-	log    *slog.Logger
-	now    func() time.Time
-	base   string
-	pool   *x509.CertPool
-	main   *http.Client // presents the client certificate
+	cfg  ClientConfig
+	log  *slog.Logger
+	now  func() time.Time
+	base string
+	pool *x509.CertPool
+	// main presents the client certificate. It is replaced, never changed:
+	// see reconnect.
+	main   atomic.Pointer[http.Client]
 	enrol  *http.Client // presents none: used before there is one
 	mu     sync.Mutex   // serialises sending, flushing, enrolment and renewal
 	sp     *spool
@@ -146,6 +156,9 @@ type Client struct {
 	certMu sync.RWMutex
 	cert   *x509.Certificate
 	tlsc   *tls.Certificate
+	// refusedToken is the hash of the last token the server refused for a
+	// re-enrolment: it is not presented again. Guarded by mu.
+	refusedToken [sha256.Size]byte
 }
 
 var _ sdk.Emitter = (*Client)(nil)
@@ -186,15 +199,10 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 	if err := c.loadIdentity(); err != nil {
 		return nil, err
 	}
-	c.main = c.httpClient(func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-		c.certMu.RLock()
-		defer c.certMu.RUnlock()
-		if c.tlsc == nil {
-			return &tls.Certificate{}, nil
-		}
-		return c.tlsc, nil
-	})
+	c.reconnect()
 	c.enrol = c.httpClient(nil)
+	// Enrolment is one request: no connection is worth keeping, or reusing.
+	c.enrol.Transport.(*http.Transport).DisableKeepAlives = true
 	if c.sp, err = newSpool(cfg.SpoolDir, cfg.MaxSpoolBytes, c.now); err != nil {
 		return nil, err
 	}
@@ -206,6 +214,9 @@ func (c *Client) httpClient(getCert func(*tls.CertificateRequestInfo) (*tls.Cert
 		Timeout: c.cfg.Timeout,
 		Transport: &http.Transport{
 			ForceAttemptHTTP2: true,
+			// A connection dropped by reconnect may still be busy for an
+			// instant: it closes itself once idle.
+			IdleConnTimeout: 90 * time.Second,
 			TLSClientConfig: &tls.Config{
 				MinVersion:           tls.VersionTLS13,
 				Time:                 c.now,
@@ -217,9 +228,39 @@ func (c *Client) httpClient(getCert func(*tls.CertificateRequestInfo) (*tls.Cert
 	}
 }
 
+// reconnect drops the connection to the server: the next request opens one.
+// A connection keeps the certificate of its handshake for its whole life, so
+// it must go when the certificate is renewed (the server refuses it once that
+// certificate expires); and one that failed may be lost without either end
+// knowing (a firewall that forgot it), where HTTP/2 would go on reusing it.
+func (c *Client) reconnect() {
+	old := c.main.Swap(c.httpClient(func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		c.certMu.RLock()
+		defer c.certMu.RUnlock()
+		if c.tlsc == nil {
+			return &tls.Certificate{}, nil
+		}
+		return c.tlsc, nil
+	}))
+	if old != nil {
+		old.CloseIdleConnections()
+	}
+}
+
+// doMain sends req on the authenticated connection, which is dropped when the
+// request gets no answer at all.
+func (c *Client) doMain(req *http.Request, out any) error {
+	err := do(c.main.Load(), req, out)
+	var se *StatusError
+	if err != nil && !errors.As(err, &se) {
+		c.reconnect()
+	}
+	return err
+}
+
 // Close releases idle connections. Pending batches stay in the spool.
 func (c *Client) Close() {
-	c.main.CloseIdleConnections()
+	c.main.Load().CloseIdleConnections()
 	c.enrol.CloseIdleConnections()
 }
 
@@ -358,7 +399,7 @@ func (c *Client) postBatch(ctx context.Context, body []byte) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Content-Encoding", "gzip")
-	return do(c.main, req, nil)
+	return c.doMain(req, nil)
 }
 
 // do sends req and decodes a 2xx JSON answer into out (when not nil); any
@@ -384,17 +425,18 @@ func do(hc *http.Client, req *http.Request, out any) error {
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
 }
 
-func (c *Client) postJSON(ctx context.Context, hc *http.Client, path string, in, out any) error {
+// jsonRequest builds the POST of in, as JSON, to path.
+func (c *Client) jsonRequest(ctx context.Context, path string, in any) (*http.Request, error) {
 	b, err := json.Marshal(in)
 	if err != nil {
-		return permanentError{err}
+		return nil, permanentError{err}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
 	if err != nil {
-		return permanentError{err}
+		return nil, permanentError{err}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	return do(hc, req, out)
+	return req, nil
 }
 
 // prepareLocked makes sure there is a usable certificate: it enrols when there
@@ -416,7 +458,45 @@ func (c *Client) prepareLocked(ctx context.Context) error {
 		c.log.Warn("certificate renewal failed, keeping the current one", "target", c.base, "error", err)
 		return nil
 	}
+	// A permanent error is an answer we could not use (a clock far off, a
+	// disk that cannot be written): enrolling would only burn the token.
+	var perm permanentError
+	if c.cfg.ReenrolExpired && !errors.As(err, &perm) && c.reenrolLocked(ctx) {
+		return nil
+	}
+	// The renewal error, never the enrolment's. A 401 here (a connection
+	// opened before the expiry) is about the certificate, not the batch: it
+	// must not read as a refusal of the batch, which goes to the spool.
+	var se *StatusError
+	if errors.As(err, &se) && se.Code == http.StatusUnauthorized {
+		return fmt.Errorf("certificate expired and renewal refused: %s", se.Error())
+	}
 	return fmt.Errorf("certificate expired and renewal failed: %w", err)
+}
+
+// reenrolLocked replaces an expired identity using the enrolment token, if
+// there is one the server has not refused yet. It reports whether it did. The
+// current identity is left in place otherwise.
+func (c *Client) reenrolLocked(ctx context.Context) bool {
+	token, err := c.token()
+	if err != nil || token == "" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(token))
+	if sum == c.refusedToken {
+		return false
+	}
+	binding := c.binding()
+	if err := c.enrolLocked(ctx); err != nil {
+		var se *StatusError
+		if errors.As(err, &se) && (se.Code == http.StatusUnauthorized || se.Code == http.StatusForbidden) {
+			c.refusedToken = sum
+		}
+		c.log.Warn("certificate expired and enrolment refused or failed; mint a new token for this source", "source", binding, "target", c.base, "error", err)
+		return false
+	}
+	c.log.Warn("certificate had expired: enrolled again with the enrolment token", "source", c.binding(), "target", c.base)
+	return true
 }
 
 // needsRenewal: less than a third of the validity period is left.
@@ -432,14 +512,24 @@ func (c *Client) Certificate() *x509.Certificate {
 	return c.cert
 }
 
-func (c *Client) enrolLocked(ctx context.Context) error {
+// token is the enrolment token configured, empty when there is none. The file
+// is read each time: a token replaced there is picked up without a restart.
+func (c *Client) token() (string, error) {
 	token := strings.TrimSpace(c.cfg.EnrolToken)
 	if token == "" && c.cfg.EnrolTokenFile != "" {
 		b, err := os.ReadFile(c.cfg.EnrolTokenFile)
 		if err != nil {
-			return permanentError{fmt.Errorf("transport: read enrolment token file: %w", err)}
+			return "", fmt.Errorf("transport: read enrolment token file: %w", err)
 		}
 		token = strings.TrimSpace(string(b))
+	}
+	return token, nil
+}
+
+func (c *Client) enrolLocked(ctx context.Context) error {
+	token, err := c.token()
+	if err != nil {
+		return permanentError{err}
 	}
 	if token == "" {
 		return permanentError{errors.New("transport: no certificate and no enrolment token")}
@@ -453,7 +543,11 @@ func (c *Client) enrolLocked(ctx context.Context) error {
 		return permanentError{err}
 	}
 	var resp wire.CertResponse
-	if err := c.postJSON(ctx, c.enrol, wire.PathEnrol, wire.EnrolRequest{Token: token, CSR: string(csr), Binding: c.cfg.Binding}, &resp); err != nil {
+	req, err := c.jsonRequest(ctx, wire.PathEnrol, wire.EnrolRequest{Token: token, CSR: string(csr), Binding: c.cfg.Binding})
+	if err != nil {
+		return err
+	}
+	if err := do(c.enrol, req, &resp); err != nil {
 		return err
 	}
 	if err := c.install(key, resp.Certificate); err != nil {
@@ -474,7 +568,11 @@ func (c *Client) renewLocked(ctx context.Context) error {
 		return permanentError{err}
 	}
 	var resp wire.CertResponse
-	if err := c.postJSON(ctx, c.main, wire.PathRenew, wire.RenewRequest{CSR: string(csr)}, &resp); err != nil {
+	req, err := c.jsonRequest(ctx, wire.PathRenew, wire.RenewRequest{CSR: string(csr)})
+	if err != nil {
+		return err
+	}
+	if err := c.doMain(req, &resp); err != nil {
 		return err
 	}
 	if err := c.install(key, resp.Certificate); err != nil {
@@ -523,6 +621,7 @@ func (c *Client) install(key *ecdsa.PrivateKey, certPEM string) error {
 		return permanentError{err}
 	}
 	c.setIdentity(key, cert)
+	c.reconnect()
 	return nil
 }
 

@@ -1,3 +1,4 @@
+{{- if .Values.server.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -11,6 +12,12 @@ spec:
       port: {{ .Values.service.port }}
       targetPort: http
       protocol: TCP
+    {{- if and .Values.portal.enabled (not .Values.portal.deployment.enabled) }}
+    - name: portal
+      port: {{ .Values.portal.port }}
+      targetPort: portal
+      protocol: TCP
+    {{- end }}
     {{- if .Values.transport.enabled }}
     - name: transport
       port: {{ .Values.transport.port }}
@@ -19,3 +26,4 @@ spec:
     {{- end }}
   selector:
     {{- include "trica.selectorLabels" . | nindent 4 }}
+{{- end }}

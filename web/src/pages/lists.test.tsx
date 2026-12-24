@@ -189,6 +189,16 @@ describe("collection health", () => {
     expect(screen.getByRole("link", { name: "Collectors and their configuration" })).toHaveAttribute("href", "/collectors");
   });
 
+  it("shows a silent source as stale, after the failing ones and before the healthy", async () => {
+    const silent = { ...healthOk, source: "zz:silent", module: undefined, stale: true };
+    mockApi({ ...defaultRoutes(), "GET /health/collection": page([healthOk, silent, healthFailing]) });
+    renderApp({ at: "/health" });
+    await screen.findByText("zz:silent");
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[1]).toHaveTextContent("zz:silent");
+    expect(within(rows[1] as HTMLElement).getByText("Stale")).toHaveClass("pill-warn");
+  });
+
   it("says never when a source has never succeeded", async () => {
     mockApi({ ...defaultRoutes(), "GET /health/collection": page([{ ...healthFailing, last_success: undefined }]) });
     renderApp({ at: "/health" });

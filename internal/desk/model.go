@@ -1,6 +1,6 @@
 // Package desk is the service desk: a module of trica, off unless configured. This part
 // holds the definitions, the strictly read YAML files that say who the groups and providers
-// are, what the catalogs offer and which request types exist (ADR 0074).
+// are, what the catalogs offer and which request types exist (ADR 0076).
 package desk
 
 // Format and Version identify a definitions file. Another value is refused.

@@ -90,7 +90,7 @@ const (
 // loadInventory builds the synthetic inventory through the engine, the only
 // writer: one site, 50 racks, 2,000 devices, then a second observation that
 // changes every device's OS version, so the history holds closed ranges.
-func loadInventory(t *testing.T, s *store.Store) (t0 time.Time, sample []string) {
+func loadInventory(t *testing.T, s *store.Store, racks int) (t0 time.Time, sample []string) {
 	t.Helper()
 	reg := schema.Builtin()
 	clock := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
@@ -174,7 +174,7 @@ func TestBackupDropRestore(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t0, sample := loadInventory(t, s)
+	t0, sample := loadInventory(t, s, racks)
 	before := fingerprint(t, dbURL)
 	if before["objects"] == "0 rows md5 " || !strings.HasPrefix(before["objects"], "2051 rows") {
 		t.Fatalf("dataset: objects = %q, want 2051 rows (1 site, 50 racks, 2,000 devices)", before["objects"])

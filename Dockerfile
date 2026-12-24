@@ -2,7 +2,7 @@
 # web UI built from web/ and embedded (build tag webui, see docs/adr/0018).
 # Build: docker build --build-arg VERSION=$(git describe --tags --always) -t trica .
 #
-# A second target, `ops`, adds the PostgreSQL 17 client tools that
+# A second target, `ops`, adds the PostgreSQL 18 client tools that
 # `trica backup` and `trica restore` run (ADR 0021). It is listed before the
 # final stage so that a plain `docker build .` still yields the server image:
 #   docker build --target ops -t trica-ops .
@@ -25,7 +25,7 @@ COPY --from=ui /src/internal/web/dist ./internal/web/dist
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -tags webui -ldflags "-s -w -X main.version=${VERSION}" -o /out/trica ./cmd/trica
 
-FROM postgres:17-alpine AS ops
+FROM postgres:18-alpine AS ops
 COPY --from=build /out/trica /usr/local/bin/trica
 RUN mkdir /backups && chown 65532:65532 /backups
 USER 65532:65532
