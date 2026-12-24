@@ -124,7 +124,7 @@ Every failure, including an unknown path and a wrong method, is an RFC 9457 prob
 |---|---|---|
 | 400 | `invalid-request`, `invalid-query`, `invalid-batch`, `secret-attribute` | Bad parameter, bad TQL, a batch the SDK or the engine refuses |
 | 401 | `unauthenticated` | No valid credential |
-| 403 | `forbidden`, `sensitive-attribute` | The action or the object is not allowed; a query on a sensitive attribute |
+| 403 | `forbidden`, `sensitive-attribute`, `human-only` | The action or the object is not allowed; a query on a sensitive attribute; a proposal decided by something else than a person, with `auth.human_only_decisions` |
 | 404 | `not-found` | Unknown object, proposal, saved query or path |
 | 405 | `method-not-allowed` | With an `Allow` header |
 | 409 | `conflict`, `name-taken` | Proposal already decided; saved query exists; a rename or a creation gives a site, room or rack the name a sibling already carries (ADR 0067) |

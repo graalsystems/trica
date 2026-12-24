@@ -67,6 +67,8 @@ func TestLoadConfigRejects(t *testing.T) {
 		"unknown collect key":      "collect: {targets: x}\n",
 		"empty interactive client": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [\"\"]}}\n",
 		"ID token bearer with interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: id_token}}\n",
+		"human only without interactive clients":   "auth: {human_only_decisions: true, oidc: {issuer: \"https://id.example.org\", audience: [a]}}\n",
+		"human only without oidc":                  "auth: {human_only_decisions: true}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := LoadConfig(writeFile(t, "c.yaml", body)); err == nil {
@@ -236,6 +238,21 @@ func TestInteractiveClients(t *testing.T) {
 	}
 	if got := c.Auth.OIDC.InteractiveClients; len(got) != 1 || got[0] != "web" {
 		t.Fatalf("interactive_clients = %v", got)
+	}
+}
+
+func TestHumanOnlyDecisions(t *testing.T) {
+	t.Setenv("TRICA_HTTP_ADDR", "")
+	t.Setenv("TRICA_LOG_LEVEL", "")
+	oidc := "oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}"
+	for body, want := range map[string]bool{"auth: {" + oidc + "}\n": false, "auth: {human_only_decisions: true, " + oidc + "}\n": true} {
+		c, err := LoadConfig(writeFile(t, "c.yaml", body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Auth.HumanOnlyDecisions != want {
+			t.Errorf("%q: human_only_decisions = %v", body, c.Auth.HumanOnlyDecisions)
+		}
 	}
 }
 

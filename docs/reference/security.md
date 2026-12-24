@@ -133,8 +133,11 @@ person signs in by hand, and a token is *interactive* only when all of these hol
 - it carries no `act` claim (nobody acts for the subject);
 - its `scope` (or `scp`) does not include `offline_access`.
 
-An API token is never interactive. Nothing served today requires an interactive caller; the rule
-exists for the actions only a person may perform.
+An API token is never interactive. The rule exists for the actions only a person may perform.
+One asks for it today, when you turn it on: with `auth.human_only_decisions: true` (off by
+default), approving or rejecting an inventory proposal needs an interactive caller, so that no
+automation holding the `approve` action can accept what another program proposed. Accepting a
+discrepancy and submitting a batch are not decisions on a proposal and are unchanged.
 
 With at least one interactive client, a token recognisable as an ID token (`typ: ID`, `at_hash`
 or `c_hash`) gets a 401. A provider that marks its ID tokens with none of these is protected by

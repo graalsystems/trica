@@ -252,7 +252,8 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 	}
 	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: c.authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
 		Images: lib, Library: lib, Live: ls, Collectors: api.RegistryCollectors{InServer: targets},
-		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts}})
+		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts},
+		HumanOnlyDecisions: w.cfg.Auth.HumanOnlyDecisions})
 	if err != nil {
 		return err
 	}
