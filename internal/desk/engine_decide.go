@@ -51,7 +51,7 @@ func (e *Engine) Decide(ctx context.Context, ticketID, lineID string, v Verdict,
 	if p == nil || !p.Interactive {
 		return nil, ErrHumanOnly
 	}
-	email, err := person(p)
+	email, err := e.Store.identify(ctx, p)
 	if err != nil {
 		return nil, err
 	}

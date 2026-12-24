@@ -204,6 +204,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/desk/admin/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Accounts presenting an address that another account holds.
+         * @description Requires the "desk.admin" action.
+         */
+        get: operations["listDeskIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/admin/identities/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an address to an account in conflict for it; the account that held it loses it. The act of a signed-in administrator, for somebody else.
+         * @description Requires the "desk.admin" action.
+         */
+        post: operations["confirmDeskIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/desk/admin/tickets/{id}/approvals/{approval}/reassign": {
         parameters: {
             query?: never;
@@ -3902,11 +3942,29 @@ export interface components {
             reference: string;
             title: string;
         };
+        DeskIdentities: {
+            items: components["schemas"]["DeskIdentity"][];
+        };
+        DeskIdentity: {
+            email: string;
+            /** Format: date-time */
+            first_seen: string;
+            held_by: string;
+            /** Format: date-time */
+            last_seen: string;
+            name?: string;
+            subject: string;
+        };
+        DeskIdentityConfirmation: {
+            email: string;
+            subject: string;
+        };
         DeskInbox: {
             items: components["schemas"]["DeskWaiting"][];
         };
         DeskMembership: {
             groups: string[];
+            identity_conflict?: boolean;
         };
         DeskPlanLine: {
             blocked: boolean;
@@ -5855,6 +5913,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeskReload"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    listDeskIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskIdentities"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    confirmDeskIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskIdentityConfirmation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskIdentities"];
                 };
             };
             400: components["responses"]["Problem400"];

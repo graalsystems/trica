@@ -127,7 +127,7 @@ func (e *Engine) Resolve(ctx context.Context, ticketID, comment string, by Viewe
 // turn moves a ticket its caller sees, as decide says, with their public comment.
 func (e *Engine) turn(ctx context.Context, ticketID, comment string, by Viewer,
 	decide func(context.Context, *Tx, *Bundle, *Ticket, []TicketTask, string) (Trigger, error)) (*Ticket, error) {
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (e *Engine) Reassign(ctx context.Context, ticketID, lineID, group, reason s
 	if by.Principal == nil || !by.Principal.Interactive {
 		return nil, ErrHumanOnly
 	}
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ const maxQueue = 200
 // Queue returns the unfinished tasks of the groups by is in, on the tickets being worked
 // on, oldest ticket first.
 func (e *Engine) Queue(ctx context.Context, by Viewer) ([]Work, error) {
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}

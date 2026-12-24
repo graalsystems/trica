@@ -332,3 +332,36 @@ func (s *Server) hDeskReassign(c *call) error {
 		return s.desk.Reassign(c.ctx(), by, c.r.PathValue("id"), approval, in)
 	})
 }
+
+func (s *Server) hDeskIdentities(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	items, err := s.desk.Identities(c.ctx(), by)
+	if err != nil {
+		return err
+	}
+	return c.json(http.StatusOK, DeskIdentities{Items: items})
+}
+
+// The record of a confirmation names the account, never the address.
+func (s *Server) hDeskConfirmIdentity(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	var in DeskIdentityConfirmation
+	if err := decodeStrict(c.r.Body, &in); err != nil {
+		return err
+	}
+	c.audited("desk.identity.confirm", "desk/identities", map[string]any{"subject": in.Subject})
+	if err := s.desk.ConfirmIdentity(c.ctx(), by, in); err != nil {
+		return err
+	}
+	items, err := s.desk.Identities(c.ctx(), by)
+	if err != nil {
+		return err
+	}
+	return c.json(http.StatusOK, DeskIdentities{Items: items})
+}

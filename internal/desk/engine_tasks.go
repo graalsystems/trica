@@ -145,7 +145,7 @@ func (e *Engine) createTasks(ctx context.Context, t *Tx, ticket *Ticket, actor s
 // task's group, as the definitions in force have it, may. The last task done resolves the
 // ticket.
 func (e *Engine) CompleteTask(ctx context.Context, ticketID, taskID, note string, by Viewer) (*Ticket, error) {
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +225,7 @@ func (e *Engine) CompleteTask(ctx context.Context, ticketID, taskID, note string
 // it. Only its requester may, or its filer while the requester is a future colleague who
 // has no address.
 func (e *Engine) Cancel(ctx context.Context, ticketID string, by Viewer) (*Ticket, error) {
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}

@@ -108,7 +108,7 @@ func (s *Store) read(ctx context.Context, fn func(*Tx) error) error {
 // View returns a ticket somebody may see, named by identifier or key, and
 // store.ErrNotFound for any other.
 func (e *Engine) View(ctx context.Context, ref string, by Viewer) (*Details, error) {
-	email, err := person(by.Principal)
+	email, subject, err := e.Store.reader(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (e *Engine) View(ctx context.Context, ref string, by Viewer) (*Details, err
 	}
 	var out *Details
 	err = e.Store.read(ctx, func(t *Tx) error {
-		ticket, err := t.seen(ctx, id, email, by.DeskAdmin)
+		ticket, err := t.seenBy(ctx, id, email, subject, by.DeskAdmin)
 		if err != nil {
 			return err
 		}
@@ -180,6 +180,9 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 	}
 	d.Tasks = append([]TicketTask{}, tasks...)
 	for _, k := range tasks {
+		if email == "" {
+			continue
+		}
 		d.TaskActions[k.ID] = taskActions(current.Bundle, d.Type, ticket, k, email, by.Principal.Interactive)
 	}
 	if d.Comments, err = t.comments(ctx, ticket.ID, d.Insider); err != nil {
@@ -191,6 +194,12 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 		}
 	}
 
+	// Somebody whose address is held by another account reads, and does nothing.
+	if email == "" {
+		d.TaskActions = map[string][]string{}
+		d.block(ActComment, ErrIdentityConflict.Error())
+		return d, nil
+	}
 	d.allow(ActComment)
 	if d.Insider {
 		d.allow(ActCommentInternal)

@@ -229,7 +229,7 @@ func TestThemeTablesGoWithTheirMigration(t *testing.T) {
 	}
 }
 
-// The desk's tables belong to migrations 00011 to 00014 (ADR 0074): down drops them, up brings
+// The desk's tables belong to migrations 00011 to 00015 (ADR 0074): down drops them, up brings
 // them back, the constraints the code relies on are in place, the history is
 // append-only, and every column that holds personal data can be blanked.
 func TestDeskTablesGoWithTheirMigration(t *testing.T) {
@@ -241,8 +241,8 @@ func TestDeskTablesGoWithTheirMigration(t *testing.T) {
 		}
 		return n
 	}
-	// Ten tables, the key sequence and the two identity sequences.
-	const want = 10 + 3
+	// Eleven tables, the key sequence and the two identity sequences.
+	const want = 11 + 3
 	if n := relations(); n != want {
 		t.Fatalf("%d desk tables and sequences after the migrations, want %d", n, want)
 	}
@@ -322,6 +322,7 @@ func TestDeskTablesGoWithTheirMigration(t *testing.T) {
 	wantErasable := []string{
 		"desk_approvals.comment", "desk_approvals.decided_by_email", "desk_approvals.decided_by_name",
 		"desk_comments.author_email", "desk_comments.author_name", "desk_comments.body",
+		"desk_identities.display_name",
 		"desk_outbox.last_error", "desk_outbox.recipient",
 		"desk_tasks.handoff_text", "desk_tasks.result_note",
 		"desk_tickets.arrival_date", "desk_tickets.arrival_entity",
@@ -370,5 +371,45 @@ func TestDeskTablesGoWithTheirMigration(t *testing.T) {
 	}
 	if n := relations(); n != want {
 		t.Errorf("%d desk tables and sequences came back, want %d", n, want)
+	}
+}
+
+// Migration 00015 binds who already filed or decided (ADR 0081): an address belongs to the
+// subject that used it first.
+func TestDeskIdentitiesAreBoundFromWhatWasFiled(t *testing.T) {
+	s := testdb.New(t)
+	ctx := context.Background()
+	for {
+		v, err := s.SchemaVersion(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v < 15 {
+			break
+		}
+		if err := s.MigrateDownOne(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO desk_definitions (revision, digest, content) VALUES (1, 'sha256:' || repeat('a', 64), '{}')`,
+		`INSERT INTO desk_tickets (key, kind, type_key, definition_revision, type_digest, state, title,
+			requester_email, filed_by_actor, filed_by_email, filed_via, created_at) VALUES
+			('REQ-000001', 'request', 't', 1, 'd', 'open', 't', 'a@example.com', 'user:second', 'a@example.com', 'portal', now()),
+			('REQ-000002', 'request', 't', 1, 'd', 'open', 't', 'a@example.com', 'user:first', 'a@example.com', 'portal', now() - interval '1 day')`,
+	} {
+		if _, err := s.Pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var subjects string
+	if err := s.Pool.QueryRow(ctx, `SELECT string_agg(sub || ' ' || email, ',') FROM desk_identities`).Scan(&subjects); err != nil {
+		t.Fatal(err)
+	}
+	if subjects != "user:first a@example.com" {
+		t.Errorf("bound: %q", subjects)
 	}
 }

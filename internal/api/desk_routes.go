@@ -111,5 +111,12 @@ func (s *Server) deskRoutes() []route {
 			Summary: "Move a requested approval line to another group, with a reason. The act of a signed-in administrator who is neither the requester nor the filer.",
 			Params:  []param{ticket, pathUUID("approval", "Identifier of the approval line.")}, Body: DeskReassignment{}, MaxBody: maxDeskBody,
 			Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskReassign},
+		{Method: "GET", Path: "/desk/admin/identities", ID: "listDeskIdentities", Tag: tDesk, Action: ActionDeskAdmin,
+			Summary:   "Accounts presenting an address that another account holds.",
+			Responses: ok(DeskIdentities{}), Errors: read, H: s.hDeskIdentities},
+		{Method: "POST", Path: "/desk/admin/identities/confirm", ID: "confirmDeskIdentity", Tag: tDesk, Action: ActionDeskAdmin,
+			Mutating: true, Audit: "desk.identity.confirm",
+			Summary: "Give an address to an account in conflict for it; the account that held it loses it. The act of a signed-in administrator, for somebody else.",
+			Body:    DeskIdentityConfirmation{}, MaxBody: maxDeskBody, Responses: ok(DeskIdentities{}), Errors: write, H: s.hDeskConfirmIdentity},
 	}
 }

@@ -45,6 +45,9 @@ type Desk interface {
 	// Reload activates the definitions of the directory.
 	Reload(ctx context.Context, by DeskCaller) (DeskReload, error)
 	Reassign(ctx context.Context, by DeskCaller, ref, approval string, in DeskReassignment) (DeskTicket, error)
+	// Identities are the bindings in conflict, or set aside by a confirmation.
+	Identities(ctx context.Context, by DeskCaller) ([]DeskIdentity, error)
+	ConfirmIdentity(ctx context.Context, by DeskCaller, in DeskIdentityConfirmation) error
 }
 
 // DeskCaller is who asks. Admin says the Authorizer gives them desk.admin.
@@ -71,6 +74,9 @@ type DeskText map[string]string
 type DeskMembership struct {
 	// Groups are the groups of the definitions in force the caller is in.
 	Groups []string `json:"groups"`
+	// IdentityConflict says the caller's address is held by another account: they read
+	// what they filed, and nothing more until a desk administrator confirms them.
+	IdentityConflict bool `json:"identity_conflict,omitempty"`
 }
 
 // DeskCatalogue lists the request types the caller may file.
@@ -425,4 +431,26 @@ type DeskReload struct {
 	PreviousRevision int  `json:"previous_revision"`
 	// GroupsChanged names the groups whose members changed.
 	GroupsChanged []string `json:"groups_changed"`
+}
+
+// DeskIdentity is an address a subject presented while another one holds it.
+type DeskIdentity struct {
+	Subject   string    `json:"subject"`
+	Email     string    `json:"email"`
+	Name      string    `json:"name,omitempty"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+	// HeldBy is the subject that holds the address.
+	HeldBy string `json:"held_by"`
+}
+
+// DeskIdentities lists the identity conflicts, newest first.
+type DeskIdentities struct {
+	Items []DeskIdentity `json:"items"`
+}
+
+// DeskIdentityConfirmation gives an address to a subject.
+type DeskIdentityConfirmation struct {
+	Subject string `json:"subject"`
+	Email   string `json:"email"`
 }

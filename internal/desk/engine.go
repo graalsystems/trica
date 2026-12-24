@@ -325,6 +325,9 @@ func (e *Engine) Preview(ctx context.Context, s Submission, p *auth.Principal) (
 	if err := s.check(); err != nil {
 		return nil, err
 	}
+	if _, err := e.Store.identify(ctx, p); err != nil {
+		return nil, err
+	}
 	d, err := e.definitions(ctx, e.Store.DB.Pool)
 	if err != nil {
 		return nil, err
@@ -356,7 +359,7 @@ func (e *Engine) File(ctx context.Context, s Submission, p *auth.Principal) (*Ti
 		return nil, false, err
 	}
 	// Before anything else, so that a program learns nothing from a retry.
-	if _, err := person(p); err != nil {
+	if _, err := e.Store.identify(ctx, p); err != nil {
 		return nil, false, err
 	}
 	digest, err := s.digest()

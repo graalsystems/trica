@@ -55,6 +55,7 @@ var deskRefusals = []struct {
 }{
 	{desk.ErrHumanOnly, http.StatusForbidden},
 	{desk.ErrIdentityIncomplete, http.StatusForbidden},
+	{desk.ErrIdentityConflict, http.StatusForbidden},
 	{desk.ErrNotAllowed, http.StatusForbidden},
 	{desk.ErrNotEligible, http.StatusForbidden},
 	{desk.ErrAlreadyDecided, http.StatusConflict},
@@ -72,6 +73,7 @@ var deskRefusals = []struct {
 var deskDetails = map[error]string{
 	desk.ErrHumanOnly:          "only a signed-in person may do this",
 	desk.ErrIdentityIncomplete: "your token carries no verified e-mail address, which is how the desk knows you",
+	desk.ErrIdentityConflict:   "your e-mail address is held by another account; a desk administrator has to confirm yours",
 	desk.ErrNotEligible:        "you are not who may decide this line",
 	desk.ErrAlreadyDecided:     "the line is already decided or cancelled",
 	desk.ErrNotRequested:       "the stage of this line is not reached yet",
@@ -122,8 +124,11 @@ func (a *deskAPI) Membership(ctx context.Context, by api.DeskCaller) (*api.DeskM
 	if err != nil || v.Principal.Kind != auth.KindUser || v.Principal.Email == "" {
 		return nil, nil
 	}
-	groups, err := a.engine.Store.Membership(ctx, v.Principal.Email)
-	if err != nil {
+	groups, err := a.engine.Membership(ctx, v.Principal)
+	switch {
+	case errors.Is(err, desk.ErrIdentityConflict):
+		return &api.DeskMembership{Groups: []string{}, IdentityConflict: true}, nil
+	case err != nil:
 		return nil, err
 	}
 	return &api.DeskMembership{Groups: append([]string{}, groups...)}, nil
