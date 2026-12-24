@@ -77,7 +77,8 @@ func TestEveryOperationEnforcesItsAction(t *testing.T) {
 			wantStatus(t, e.do(call.method, call.path, e.grantAllBut(op.action), nilIfEmpty(call.body)), 200)
 			continue
 		}
-		if !slices.Contains([]string{api.ActionRead, api.ActionPropose, api.ActionApprove, api.ActionAdmin}, op.action) {
+		if !slices.Contains([]string{api.ActionRead, api.ActionPropose, api.ActionApprove, api.ActionAdmin,
+			api.ActionDeskUse, api.ActionDeskAdmin}, op.action) {
 			t.Errorf("%s: unknown action %q", id, op.action)
 			continue
 		}

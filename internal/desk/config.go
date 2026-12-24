@@ -1,12 +1,17 @@
 // Package desk is the optional service desk of trica: requests and incidents,
 // their approvals and their hand-over, kept beside the inventory (ADR 0074).
-// For now it holds the configuration block; the module serves nothing yet.
 package desk
 
+import (
+	"errors"
+	"net/url"
+
+	"github.com/graalsystems/trica/internal/desk/notify"
+)
+
 // Config is the "desk" section of the server configuration. No section, no
-// desk. It holds references to secrets, never secrets. The keys are read and
-// checked for spelling; nothing uses them yet, and what is inside webhooks,
-// secrets and notify is not checked until the story that reads it.
+// desk. It holds references to secrets, never secrets. What is inside secrets is
+// not checked until the story that reads it.
 type Config struct {
 	// DefinitionsDir holds the request types, groups and catalogues.
 	DefinitionsDir string `yaml:"definitions_dir"`
@@ -15,9 +20,32 @@ type Config struct {
 	PublicURL  string `yaml:"public_url"`
 	ConsoleURL string `yaml:"console_url"`
 	// Webhooks are the destinations told about ticket events.
-	Webhooks []any `yaml:"webhooks"`
+	Webhooks []notify.Webhook `yaml:"webhooks"`
 	// Secrets names the credentials of the desk's providers, by reference.
 	Secrets any `yaml:"secrets"`
 	// Notify configures the messages sent to people.
-	Notify any `yaml:"notify"`
+	Notify *notify.Config `yaml:"notify"`
+}
+
+// Validate checks what the desk reads of the section.
+func (c *Config) Validate() error {
+	if err := notify.ValidateWebhooks(c.Webhooks); err != nil {
+		return err
+	}
+	mail := false
+	if c.Notify != nil {
+		if err := c.Notify.Validate(); err != nil {
+			return err
+		}
+		mail = c.Notify.SMTP != nil
+	}
+	if !mail && len(c.Webhooks) == 0 {
+		return nil
+	}
+	u, err := url.Parse(c.PublicURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("desk.public_url must be the http(s) address of the portal when desk.notify.smtp or desk.webhooks is set: messages carry a link")
+	}
+	return nil
 }

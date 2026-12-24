@@ -1,7 +1,9 @@
 // French catalogue. Same keys and same {placeholders} as en.ts (checked by a test).
 import type { MessageKey } from "./en";
+import { deskFr } from "./desk.fr";
 
 export const fr: Record<MessageKey, string> = {
+  ...deskFr,
   "app.name": "trica",
   "app.skip": "Aller au contenu",
   "app.loading": "Chargement…",

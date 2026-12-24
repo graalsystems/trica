@@ -40,6 +40,9 @@ const (
 // maxReason is the length of the reason given with a decision, in characters.
 const maxReason = 2000
 
+// keyOfTicket is the form of a ticket key.
+var keyOfTicket = regexp.MustCompile(`^(REQ|INC)-[0-9]{6,}$`)
+
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$`)
 
 // Decide records the decision of p on a line of a ticket, and moves the ticket: rejected
@@ -51,7 +54,7 @@ func (e *Engine) Decide(ctx context.Context, ticketID, lineID string, v Verdict,
 	if p == nil || !p.Interactive {
 		return nil, ErrHumanOnly
 	}
-	email, err := person(p)
+	email, err := e.Store.identify(ctx, p)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +161,7 @@ func mayDecide(b *Bundle, ticket *Ticket, lines []ApprovalLine, line *ApprovalLi
 		return "", false
 	}
 	excluded := excludedFrom(ticket, lines)
-	holder, people := b.holder(line.chain(), excluded)
+	holder, people := b.holderOf(line, excluded)
 	return holder, slices.Contains(people, email)
 }
 

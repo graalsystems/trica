@@ -20,6 +20,7 @@ import (
 	"github.com/graalsystems/trica/internal/auth"
 	"github.com/graalsystems/trica/internal/collect"
 	"github.com/graalsystems/trica/internal/collect/runner"
+	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/devicetypes"
 	"github.com/graalsystems/trica/internal/graph"
 	"github.com/graalsystems/trica/internal/mcp"
@@ -43,6 +44,11 @@ type Wiring struct {
 
 	transportAddr atomic.Value // string, the bound address of the transport
 	portalAddr    atomic.Value // string, the bound address of the portal
+	deskOnce      sync.Once
+	desk          *desk.Engine
+
+	deskMetricsOnce sync.Once
+	deskMetrics     *deskMetrics
 
 	libOnce sync.Once
 	lib     *devicetypes.Index // nil when the library did not load
@@ -123,7 +129,8 @@ func (w *Wiring) Components() []server.Component {
 		cs = append(cs, server.Component{Name: "transport", Run: w.runTransport})
 	}
 	if w.cfg.Desk != nil {
-		cs = append(cs, server.Component{Name: "desk", Run: w.runDesk})
+		cs = append(cs, server.Component{Name: "desk", Run: w.runDesk},
+			server.Component{Name: "desk-worker", Run: w.runDeskWorker})
 	}
 	if w.cfg.Collect.TargetsFile != "" {
 		cs = append(cs, server.Component{Name: "collect", Run: w.runCollect})
@@ -152,6 +159,7 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 	if o := w.cfg.Auth.OIDC; o != nil {
 		cfg := oidcConfig(o, pol)
 		cfg.HTTPClient = w.oidcClient
+		cfg.MCPAudience = w.cfg.MCP.Audiences
 		a.OIDC, err = startOIDC(d.Log, cfg)
 		if err != nil {
 			return nil, err
@@ -272,6 +280,7 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 		return err
 	}
 	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: c.authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
+		Desk:   w.deskService(d, desk.ViaAPI, w.deskAdmin(d, c.auditor.Log)),
 		Images: lib, Library: lib, Live: ls, Collectors: api.RegistryCollectors{InServer: targets},
 		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts},
 		HumanOnlyDecisions: w.cfg.Auth.HumanOnlyDecisions})
@@ -281,7 +290,7 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 	if d.Metrics != nil {
 		d.Metrics.MustRegister(srv.SourceMetrics())
 	}
-	mux.Handle(api.Prefix+"/", c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), api.TooManyRequests))))
+	mux.Handle(api.Prefix+"/", c.proxies(c.refusals(limit(c.limiter, c.authz, refuseDeskTokens(srv.Handler()), api.TooManyRequests))))
 	return nil
 }
 
@@ -307,16 +316,33 @@ func (w *Wiring) mountMCP(mux *http.ServeMux, d server.Deps) error {
 		return err
 	}
 	c.chainInvalidate(d)
+	var desks mcp.Desk
+	if w.cfg.Desk != nil {
+		desks = w.deskEngine(d)
+	}
 	srv, err := mcp.New(mcp.Config{
+		Desk:   desks,
 		Engine: d.Engine, Authorizer: c.authz, Auditor: c.auditor, Graph: GraphAdapter{Cache: c.cache},
 		Logger: d.Log, Version: w.version, DisableLocalhostProtection: w.cfg.MCP.DisableLocalhostProtection,
 	})
 	if err != nil {
 		return err
 	}
-	h := c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), nil)))
+	// Only here is a token of mcp.audiences a credential.
+	guard := func(h http.Handler) http.Handler {
+		return allowMCPAudience(c.proxies(c.refusals(limit(c.limiter, c.authz, h, nil))))
+	}
+	h := guard(refuseDeskTokens(srv.Handler()))
 	mux.Handle(mcp.Prefix, h)
 	mux.Handle(mcp.Prefix+"/", h)
+	// The desk's endpoint is the one place a token of the desk scope works. Without a desk
+	// block it says so with a 404, rather than falling through to /mcp.
+	deskMCP := http.NotFoundHandler()
+	if desks != nil {
+		deskMCP = guard(srv.DeskHandler())
+	}
+	mux.Handle(mcp.DeskPrefix, deskMCP)
+	mux.Handle(mcp.DeskPrefix+"/", deskMCP)
 	return nil
 }
 
@@ -350,7 +376,7 @@ func (w *Wiring) runGraphRefresh(ctx context.Context, d server.Deps) error {
 }
 
 func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
-	h, err := w.webHandler(d)
+	h, err := w.webHandler(d, false)
 	if err != nil {
 		return err
 	}
@@ -362,8 +388,8 @@ func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
 }
 
 // webHandler serves the embedded web UI, on the main listener and behind the
-// portal's list of paths.
-func (w *Wiring) webHandler(d server.Deps) (http.Handler, error) {
+// portal's list of paths; portalOnly says which of the two.
+func (w *Wiring) webHandler(d server.Deps, portalOnly bool) (http.Handler, error) {
 	var cfg web.Config
 	if o := w.cfg.Web.OIDC; o != nil {
 		cfg.OIDC = &web.OIDC{Issuer: o.Issuer, ClientID: o.ClientID, Scopes: o.Scopes, Bearer: o.Bearer}
@@ -373,6 +399,12 @@ func (w *Wiring) webHandler(d server.Deps) (http.Handler, error) {
 		return nil, err
 	}
 	cfg.Theme = themeProvider{ts}
+	// The portal listener says so even without a desk block: there is no console behind it.
+	if dc := w.cfg.Desk; dc != nil {
+		cfg.Desk = &web.Desk{PortalOnly: portalOnly, ConsoleURL: dc.ConsoleURL}
+	} else if portalOnly {
+		cfg.Desk = &web.Desk{PortalOnly: true}
+	}
 	return web.DefaultWithConfig(cfg)
 }
 

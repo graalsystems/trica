@@ -26,6 +26,14 @@ type Problem struct {
 	Detail string `json:"detail,omitempty"`
 	// Instance is the request path.
 	Instance string `json:"instance,omitempty"`
+	// Errors says what is wrong with each answer of a form (problem "invalid-form").
+	Errors []ProblemField `json:"errors,omitempty"`
+}
+
+// ProblemField is what is wrong with one field of a submission.
+type ProblemField struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
 }
 
 // httpError is an error a handler returns to be answered as a problem.
@@ -36,6 +44,8 @@ type httpError struct {
 	// title overrides the generic title of the status, for a problem class that
 	// has its own ("Batch rejected").
 	title string
+	// fields are those of a refused form.
+	fields []ProblemField
 }
 
 func (e *httpError) Error() string { return fmt.Sprintf("%d %s: %s", e.status, e.slug, e.detail) }
@@ -75,10 +85,15 @@ var titles = map[int]string{
 // database error can name tables and values.
 func classify(err error) (*httpError, bool) {
 	var he *httpError
+	var desk *DeskError
 	var syn *tql.Error
 	var tooBig *http.MaxBytesError
 	switch {
 	case errors.As(err, &he):
+		return he, false
+	case errors.As(err, &desk):
+		he := newErr(desk.Status, desk.Slug, "%s", desk.Detail)
+		he.fields = desk.Fields
 		return he, false
 	case errors.As(err, &tooBig):
 		return newErr(http.StatusRequestEntityTooLarge, "too-large", "the request body exceeds %d bytes", tooBig.Limit), false
@@ -118,7 +133,7 @@ func writeProblem(w http.ResponseWriter, r *http.Request, he *httpError) {
 	if title == "" {
 		title = http.StatusText(he.status)
 	}
-	p := Problem{Type: "urn:trica:problem:" + he.slug, Title: title, Status: he.status, Detail: he.detail, Instance: r.URL.Path}
+	p := Problem{Type: "urn:trica:problem:" + he.slug, Title: title, Status: he.status, Detail: he.detail, Instance: r.URL.Path, Errors: he.fields}
 	w.Header().Set("Content-Type", ProblemContentType)
 	if he.status == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")

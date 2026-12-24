@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import { expectAccessible } from "./support";
+import { signInAs } from "./portal-support";
+
+// Filing a request on a phone-sized screen, against the mock desk.
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+test("a requester picks a model, sees who will approve and sends it", async ({ page }) => {
+  await signInAs(page, "alice");
+  await expect(page.getByRole("heading", { level: 2, name: "Standard hardware" })).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: test.info().outputPath("catalogue.png"), fullPage: true });
+
+  await page.getByRole("link", { name: "Standard hardware" }).click();
+  await page.getByRole("button", { name: "Check who will approve" }).click();
+  await expect(page.getByRole("alert")).toBeFocused();
+  await expect(page.getByRole("alert")).toContainText("Model: is required");
+
+  await page.getByRole("radio", { name: /^Laptop(?!,)/ }).check();
+  await page.getByRole("radio", { name: "Replacement" }).check();
+  await page.getByRole("textbox", { name: /Delivery site/ }).fill("Building 2");
+  await page.getByRole("button", { name: "Check who will approve" }).click();
+  await expect(page.getByRole("region", { name: "Who will approve" })).toContainText("purchasing");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expectAccessible(page);
+  await page.screenshot({ path: test.info().outputPath("form.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "Send the request" }).click();
+  await expect(page.getByText(/was filed/)).toBeVisible();
+  await expectAccessible(page);
+  const key = /REQ-\d{6}/.exec(page.url())?.[0] ?? "";
+
+  // Somebody else, who holds the approval group, finds it in their inbox and decides.
+  await signInAs(page, "bob", "/portal/approvals");
+  await expect(page.getByText(key)).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: test.info().outputPath("approvals.png"), fullPage: true });
+  await page.locator(".card", { hasText: key }).getByRole("link").click();
+  await page.getByRole("button", { name: "Reject" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Say why you reject it.");
+  await expectAccessible(page);
+  await page.screenshot({ path: test.info().outputPath("decision.png"), fullPage: true });
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Approvals" })).toContainText("Approved");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expectAccessible(page);
+  await page.screenshot({ path: test.info().outputPath("ticket.png"), fullPage: true });
+});

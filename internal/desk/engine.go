@@ -55,6 +55,9 @@ type Submission struct {
 	Via string
 	// IdempotencyKey makes a repeated filing by the same caller return the first ticket.
 	IdempotencyKey string
+	// WorkItem, when set, names the work item the ticket is filed for. The creation event
+	// keeps it; it is no part of what a repeat is compared on.
+	WorkItem string
 }
 
 // Beneficiary is the person a request is for, when somebody files it for them: a colleague
@@ -302,6 +305,9 @@ func (s *Submission) check() error {
 	if utf8.RuneCountInString(s.IdempotencyKey) > 200 {
 		bad.add("idempotency_key", "is longer than 200 characters")
 	}
+	if s.WorkItem != "" && !identifier.MatchString(s.WorkItem) {
+		bad.add("work_item_key", "is not an identifier")
+	}
 	if len(bad.Errors) > 0 {
 		return bad
 	}
@@ -323,6 +329,9 @@ func (s *Submission) digest() (string, error) {
 // It writes nothing.
 func (e *Engine) Preview(ctx context.Context, s Submission, p *auth.Principal) (*Preview, error) {
 	if err := s.check(); err != nil {
+		return nil, err
+	}
+	if _, err := e.Store.identify(ctx, p); err != nil {
 		return nil, err
 	}
 	d, err := e.definitions(ctx, e.Store.DB.Pool)
@@ -356,7 +365,7 @@ func (e *Engine) File(ctx context.Context, s Submission, p *auth.Principal) (*Ti
 		return nil, false, err
 	}
 	// Before anything else, so that a program learns nothing from a retry.
-	if _, err := person(p); err != nil {
+	if _, err := e.Store.identify(ctx, p); err != nil {
 		return nil, false, err
 	}
 	digest, err := s.digest()
@@ -393,9 +402,11 @@ func (e *Engine) File(ctx context.Context, s Submission, p *auth.Principal) (*Ti
 		if err := t.addLines(ctx, got.ID, dr.lines); err != nil {
 			return err
 		}
-		if _, err := t.AddEvent(ctx, Event{TicketID: got.ID, Actor: p.Subject, Kind: "ticket.created", Data: map[string]any{
-			"type": got.TypeKey, "state": got.State, "revision": got.DefinitionRevision, "via": got.FiledVia,
-		}}); err != nil {
+		data := map[string]any{"type": got.TypeKey, "state": got.State, "revision": got.DefinitionRevision, "via": got.FiledVia}
+		if s.WorkItem != "" {
+			data["work_item"] = s.WorkItem
+		}
+		if _, err := t.AddEvent(ctx, Event{TicketID: got.ID, Actor: p.Subject, Kind: "ticket.created", Data: data}); err != nil {
 			return err
 		}
 		if got.State == StateAwaitingApproval {

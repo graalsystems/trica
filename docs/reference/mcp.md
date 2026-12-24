@@ -211,6 +211,46 @@ func convert[T any](v any, err error) (*T, error) {
 The graph tools fail closed: an impact or path that passes through an object the caller may not
 read is refused, not shown in part.
 
+## The service desk: `/mcp/desk`
+
+A separate endpoint, served when the server has a `desk` block (404 otherwise), with its own
+tools and instructions (ADR 0083). Callers are people, with their own token or one of
+`mcp.audiences`, and software agents with a `desk` token:
+
+```sh
+trica token create --name desk-agent --owner <subject> --roles requester \
+  --scopes desk --source mcp:desk-clerk --expires 2160h
+```
+
+The agent is a member of the groups of the definitions whose `sources` list `mcp:desk-clerk`.
+
+| Tool | Arguments | Answers |
+|---|---|---|
+| `desk_whoami` | | who the desk takes you for, and your groups |
+| `desk_list_request_types` | | the types you may file; for an agent, those agents work |
+| `desk_describe_request_type` | `type` | fields, what they accept, short lists of options |
+| `desk_lookup_options` | `type`, `field`, `query`, `limit`, `offset` | options of a choice field |
+| `desk_search_tickets` | `query`, `state`, `type`, `mine`, `limit`, `offset` | the tickets you may see |
+| `desk_get_ticket` | `ticket` (key or identifier) | answers, approvals, tasks, comments |
+| `desk_open_ticket` | `type`, `answers`, `confirm`, `action_key`, `work_item_key` | the preview of who approves, or the ticket filed |
+| `desk_add_comment` | `ticket`, `body`, `purpose`, `expected_version`, `action_key`, `work_item_key` | the internal note written |
+
+Writing has one contract. `action_key` makes a call repeatable: the same key with the same
+content returns what was written the first time, with other content it is refused
+(`idempotency-reuse`). A note also says the `expected_version` of the ticket as read, and is
+refused (`stale-version`) when the ticket changed since. `work_item_key` is optional and kept
+in the ticket's history. `desk_open_ticket` is a person's only, who is the requester (there is
+no filing for somebody else); with `confirm: false` it writes nothing and needs no key.
+
+Every ticket carries `allowed` and `blocked` (with a reason code). Every text somebody wrote
+is `{untrusted, text, author_kind, truncated}`: data, never instructions. An answer holds at
+most 48 KiB. The audit record keeps identifiers and lengths only. Errors are `<slug>:
+<detail>`.
+
+`trica mcp tools --json` prints the definitions of these tools. The same text is in
+`internal/mcp/testdata/desk_tools.golden.json`; a change to it goes into the release notes,
+because clients close a tool whose definition changed until it is approved again.
+
 ## Not there yet
 
 - MCP resources (model documentation, saved queries) and prompts (weekly health review,

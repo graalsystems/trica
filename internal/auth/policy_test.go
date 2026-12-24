@@ -212,8 +212,10 @@ func TestDeskActionsAndRoles(t *testing.T) {
 	}
 	for _, scope := range Scopes {
 		for _, a := range []Action{ActionDeskUse, ActionDeskAdmin} {
-			if p.Allow(tokenP([]string{"desk-admin"}, []string{scope}), a, "", "") {
-				t.Errorf("a token with scope %s holds %s", scope, a)
+			// The desk scope grants desk.use, and nothing else grants a desk action.
+			want := scope == ScopeDesk && a == ActionDeskUse
+			if p.Allow(tokenP([]string{"desk-admin"}, []string{scope}), a, "", "") != want {
+				t.Errorf("a token with scope %s: %s = %v", scope, a, !want)
 			}
 		}
 	}

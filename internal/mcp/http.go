@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	gosdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,8 +24,11 @@ const principalKey = "trica.principal"
 // authenticated afresh by the Authorizer: the handler is stateless (no MCP
 // session survives a request), so a revoked credential stops working at once
 // and nothing about a caller is remembered between calls.
-func (s *Server) Handler() http.Handler {
-	h := gosdk.NewStreamableHTTPHandler(s.serverFor, &gosdk.StreamableHTTPOptions{
+func (s *Server) Handler() http.Handler { return s.handler(s.serverFor) }
+
+// handler serves the MCP server serverFor picks, over streamable HTTP.
+func (s *Server) handler(serverFor func(*http.Request) *gosdk.Server) http.Handler {
+	h := gosdk.NewStreamableHTTPHandler(serverFor, &gosdk.StreamableHTTPOptions{
 		Stateless:                  true,
 		JSONResponse:               true,
 		Logger:                     s.log,
@@ -106,8 +110,12 @@ const maxArgsAudited = 400
 
 // summarizeArgs is what the audit trail keeps of a call's arguments: the
 // arguments themselves, cut, except for propose_change, whose batch may hold
-// values nobody asked the audit log to keep: only its size is recorded.
+// values nobody asked the audit log to keep: only its size is recorded. The
+// desk's tools keep identifiers and lengths only, whatever they are called.
 func summarizeArgs(tool string, args any) any {
+	if strings.HasPrefix(tool, "desk_") {
+		return summarizeDeskArgs(args)
+	}
 	if tool == "propose_change" {
 		if in, ok := args.(ProposeInput); ok {
 			return map[string]any{"objects": len(in.Objects), "relations": len(in.Relations), "unrelations": len(in.Unrelations)}

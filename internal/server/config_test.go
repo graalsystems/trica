@@ -71,6 +71,10 @@ func TestLoadConfigRejects(t *testing.T) {
 		"ID token bearer with interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: id_token}}\n",
 		"human only without interactive clients":   "auth: {human_only_decisions: true, oidc: {issuer: \"https://id.example.org\", audience: [a]}}\n",
 		"human only without oidc":                  "auth: {human_only_decisions: true}\n",
+
+		"MCP audiences without OIDC": "mcp: {audiences: [m]}\n",
+		"empty MCP audience":         "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a]}}\nmcp: {audiences: [\"\"]}\n",
+		"MCP audience of the API":    "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a]}}\nmcp: {audiences: [a]}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := LoadConfig(writeFile(t, "c.yaml", body)); err == nil {
@@ -273,9 +277,9 @@ func TestDeskBlock(t *testing.T) {
   definitions_dir: /etc/trica/desk
   public_url: https://support.example.org
   console_url: https://trica.example.org
-  webhooks: [{name: agents, url: "https://agents.example.org/hook", auth: bearer}]
+  webhooks: [{name: agents, url: "https://agents.example.org/hook", auth: bearer, secret: "file:/run/secrets/hook"}]
   secrets: [{name: provider, file: /run/secrets/provider}]
-  notify: {smtp: {host: mail.example.org}}
+  notify: {smtp: {host: mail.example.org, from: desk@example.org}}
 `)
 	if err != nil {
 		t.Fatal(err)

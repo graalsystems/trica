@@ -314,5 +314,5 @@ func (t *Tx) AddEvent(ctx context.Context, e Event) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("desk: event %s: %w", e.Kind, err)
 	}
-	return id, nil
+	return id, t.announce(ctx, e, id)
 }

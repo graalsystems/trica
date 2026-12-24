@@ -5480,6 +5480,1100 @@
         ],
         "type": "object"
       },
+      "DeskActiveDefinitions": {
+        "properties": {
+          "activated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DeskGroupSize"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/DeskTypeName"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "activated_at",
+          "digest",
+          "groups",
+          "revision",
+          "types"
+        ],
+        "type": "object"
+      },
+      "DeskAnswer": {
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/DeskChoice"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "value": {}
+        },
+        "required": [
+          "choices",
+          "field",
+          "kind",
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "DeskApproval": {
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_by_email": {
+            "type": "string"
+          },
+          "decided_by_name": {
+            "type": "string"
+          },
+          "due_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "may_decide": {
+            "type": "boolean"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stage": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocked",
+          "group",
+          "id",
+          "may_decide",
+          "stage",
+          "state"
+        ],
+        "type": "object"
+      },
+      "DeskArrival": {
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "entity"
+        ],
+        "type": "object"
+      },
+      "DeskBeneficiary": {
+        "properties": {
+          "arrival_date": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DeskBlocked": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "DeskCatalogue": {
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/DeskTypeRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "types"
+        ],
+        "type": "object"
+      },
+      "DeskChoice": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "price_cents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "type": "object"
+      },
+      "DeskComment": {
+        "properties": {
+          "author_email": {
+            "type": "string"
+          },
+          "author_kind": {
+            "type": "string"
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "author_kind",
+          "body",
+          "created_at",
+          "id",
+          "purpose",
+          "visibility"
+        ],
+        "type": "object"
+      },
+      "DeskCommentInput": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "type": "object"
+      },
+      "DeskCompletion": {
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DeskDecision": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "DeskDefinitions": {
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/DeskActiveDefinitions"
+          },
+          "directory": {
+            "$ref": "#/components/schemas/DeskDirectory"
+          }
+        },
+        "required": [
+          "directory"
+        ],
+        "type": "object"
+      },
+      "DeskDirectory": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "DeskDuplicate": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "key",
+          "state"
+        ],
+        "type": "object"
+      },
+      "DeskField": {
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/DeskChoice"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "help": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "max_length": {
+            "type": "integer"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "share_with_provider": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "choices",
+          "help",
+          "key",
+          "kind",
+          "label",
+          "required",
+          "share_with_provider"
+        ],
+        "type": "object"
+      },
+      "DeskFiling": {
+        "properties": {
+          "answers": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "for": {
+            "$ref": "#/components/schemas/DeskBeneficiary"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "answers",
+          "type"
+        ],
+        "type": "object"
+      },
+      "DeskGroupSize": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "people": {
+            "type": "integer"
+          },
+          "sources": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "people",
+          "sources"
+        ],
+        "type": "object"
+      },
+      "DeskHandoff": {
+        "properties": {
+          "automatic": {
+            "type": "boolean"
+          },
+          "body": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "new_ticket_url": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "automatic",
+          "body",
+          "digest",
+          "provider",
+          "reference",
+          "title"
+        ],
+        "type": "object"
+      },
+      "DeskIdentities": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeskIdentity"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "DeskIdentity": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "held_by": {
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "first_seen",
+          "held_by",
+          "last_seen",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "DeskIdentityConfirmation": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "DeskInbox": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeskWaiting"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "DeskMembership": {
+        "properties": {
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "identity_conflict": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "type": "object"
+      },
+      "DeskPlanLine": {
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          },
+          "group": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "blocked",
+          "group",
+          "stage"
+        ],
+        "type": "object"
+      },
+      "DeskPreview": {
+        "properties": {
+          "amount_cents": {
+            "type": "integer"
+          },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/DeskPlanLine"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approvals",
+          "revision",
+          "state",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "DeskQueue": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeskWork"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "DeskReassignment": {
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "DeskReference": {
+        "properties": {
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "type": "object"
+      },
+      "DeskReload": {
+        "properties": {
+          "activated": {
+            "type": "boolean"
+          },
+          "groups_changed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "previous_revision": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "activated",
+          "groups_changed",
+          "previous_revision",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "DeskSend": {
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest"
+        ],
+        "type": "object"
+      },
+      "DeskTask": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "external_ref": {
+            "type": "string"
+          },
+          "external_url": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "handed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "handoff_text": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "result_note": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowed",
+          "group",
+          "id",
+          "key",
+          "kind",
+          "label",
+          "state"
+        ],
+        "type": "object"
+      },
+      "DeskTicket": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "amount_cents": {
+            "type": "integer"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/DeskAnswer"
+            },
+            "type": "array"
+          },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/DeskApproval"
+            },
+            "type": "array"
+          },
+          "arrival": {
+            "$ref": "#/components/schemas/DeskArrival"
+          },
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/DeskBlocked"
+            },
+            "type": "array"
+          },
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/DeskComment"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/DeskDuplicate"
+            },
+            "type": "array"
+          },
+          "filed_by_email": {
+            "type": "string"
+          },
+          "filed_via": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "requester_email": {
+            "type": "string"
+          },
+          "requester_name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/DeskTask"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allowed",
+          "answers",
+          "approvals",
+          "blocked",
+          "comments",
+          "created_at",
+          "duplicates",
+          "filed_via",
+          "id",
+          "key",
+          "kind",
+          "state",
+          "tasks",
+          "title",
+          "type",
+          "updated_at",
+          "version"
+        ],
+        "type": "object"
+      },
+      "DeskTicketSummary": {
+        "properties": {
+          "amount_cents": {
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "requester_email": {
+            "type": "string"
+          },
+          "requester_name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "key",
+          "kind",
+          "state",
+          "title",
+          "type",
+          "updated_at",
+          "version"
+        ],
+        "type": "object"
+      },
+      "DeskTurn": {
+        "properties": {
+          "comment": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DeskType": {
+        "properties": {
+          "amount_from": {
+            "type": "string"
+          },
+          "description": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DeskField"
+            },
+            "type": "array"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "may_file": {
+            "type": "boolean"
+          },
+          "may_file_for_others": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "title": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "description",
+          "fields",
+          "key",
+          "kind",
+          "may_file",
+          "may_file_for_others",
+          "revision",
+          "title"
+        ],
+        "type": "object"
+      },
+      "DeskTypeName": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "title"
+        ],
+        "type": "object"
+      },
+      "DeskTypeRef": {
+        "properties": {
+          "description": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "may_file": {
+            "type": "boolean"
+          },
+          "may_file_for_others": {
+            "type": "boolean"
+          },
+          "title": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "description",
+          "key",
+          "kind",
+          "may_file",
+          "may_file_for_others",
+          "title"
+        ],
+        "type": "object"
+      },
+      "DeskWaiting": {
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/DeskApproval"
+          },
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/DeskDuplicate"
+            },
+            "type": "array"
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/DeskTicketSummary"
+          }
+        },
+        "required": [
+          "approval",
+          "duplicates",
+          "ticket"
+        ],
+        "type": "object"
+      },
+      "DeskWork": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/DeskTask"
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/DeskTicketSummary"
+          }
+        },
+        "required": [
+          "task",
+          "ticket"
+        ],
+        "type": "object"
+      },
       "DeviceAirflow": {
         "properties": {
           "check": {
@@ -6619,6 +7713,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "desk": {
+            "$ref": "#/components/schemas/DeskMembership"
           },
           "kind": {
             "type": "string"
@@ -7993,6 +9090,35 @@
         ],
         "type": "object"
       },
+      "PageDeskTicketSummary": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeskTicketSummary"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageDiscrepancy": {
         "properties": {
           "items": {
@@ -8412,6 +9538,12 @@
           "detail": {
             "type": "string"
           },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemField"
+            },
+            "type": "array"
+          },
           "instance": {
             "type": "string"
           },
@@ -8429,6 +9561,21 @@
           "status",
           "title",
           "type"
+        ],
+        "type": "object"
+      },
+      "ProblemField": {
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
         ],
         "type": "object"
       },
@@ -10106,6 +11253,1423 @@
           "collectors"
         ],
         "x-trica-action": "read"
+      }
+    },
+    "/desk/admin/definitions": {
+      "get": {
+        "description": "Requires the \"desk.admin\" action.",
+        "operationId": "getDeskDefinitions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskDefinitions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "The definitions in force, and what the definitions directory holds now.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.admin"
+      }
+    },
+    "/desk/admin/definitions/reload": {
+      "post": {
+        "description": "Requires the \"desk.admin\" action.",
+        "operationId": "reloadDeskDefinitions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskReload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Activate the definitions of the directory. The act of a signed-in person.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.admin",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/admin/identities": {
+      "get": {
+        "description": "Requires the \"desk.admin\" action.",
+        "operationId": "listDeskIdentities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskIdentities"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Accounts presenting an address that another account holds.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.admin"
+      }
+    },
+    "/desk/admin/identities/confirm": {
+      "post": {
+        "description": "Requires the \"desk.admin\" action.",
+        "operationId": "confirmDeskIdentity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskIdentityConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskIdentities"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Give an address to an account in conflict for it; the account that held it loses it. The act of a signed-in administrator, for somebody else.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.admin",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/admin/tickets/{id}/approvals/{approval}/reassign": {
+      "post": {
+        "description": "Requires the \"desk.admin\" action.",
+        "operationId": "reassignDeskApproval",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier of the approval line.",
+            "in": "path",
+            "name": "approval",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskReassignment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Move a requested approval line to another group, with a reason. The act of a signed-in administrator who is neither the requester nor the filer.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.admin",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/approvals": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "listDeskApprovals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskInbox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "The inbox: the approval lines the caller may decide now.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      }
+    },
+    "/desk/tasks": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "listDeskTasks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskQueue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "The work queue: the unfinished tasks of the caller's groups.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      }
+    },
+    "/desk/tickets": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "listDeskTickets",
+        "parameters": [
+          {
+            "description": "mine (default): the tickets the caller asked for or filed; visible: every ticket they may see.",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "mine",
+                "visible"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the tickets in this state.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "awaiting_approval",
+                "open",
+                "in_progress",
+                "on_hold",
+                "resolved",
+                "closed",
+                "rejected",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 1000 (default 50).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Items to skip (default 0).",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDeskTicketSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "The tickets the caller may see, newest first.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      },
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "createDeskTicket",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskFiling"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "Already filed under this idempotency key."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "Filed."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "File a ticket. Only a person files.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/preview": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "previewDeskTicket",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskFiling"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "What filing would do (title, amount, approval plan), refusing what filing would refuse. Writes nothing.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      }
+    },
+    "/desk/tickets/{id}": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "getDeskTicket",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "One ticket: its answers, approvals, tasks and comments, and what the caller may do now.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      }
+    },
+    "/desk/tickets/{id}/approvals/{approval}/decision": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "decideDeskApproval",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier of the approval line.",
+            "in": "path",
+            "name": "approval",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Approve or reject an approval line. The act of a signed-in person: an API token, a client-credentials token and a token exchanged for a person are refused (human-only).",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/cancel": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "cancelDeskTicket",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Withdraw a ticket: its requester only.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/comments": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "addDeskComment",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskCommentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskComment"
+                }
+              }
+            },
+            "description": "Already written under this idempotency key."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskComment"
+                }
+              }
+            },
+            "description": "Written."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Comment on a ticket. An internal note is written by who works the ticket.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/reopen": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "reopenDeskTicket",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskTurn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Put a resolved ticket back in progress, within 7 days of its resolution.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/resolve": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "resolveDeskTicket",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskTurn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Resolve a ticket whose tasks are all finished, such as a reopened one.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/tasks/{task}/complete": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "completeDeskTask",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier of the task.",
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskCompletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Record a task as done, by a member of its group. The last one resolves the ticket.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/tasks/{task}/handoff": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "getDeskHandoff",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier of the task.",
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskHandoff"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "The exact text that sending an external task would hand to its provider. Writes nothing.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      }
+    },
+    "/desk/tickets/{id}/tasks/{task}/reference": {
+      "put": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "setDeskTaskReference",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier of the task.",
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskReference"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Record or correct the reference the provider gave for a task it holds.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/tasks/{task}/send": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "sendDeskTask",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier of the task.",
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskSend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Hand an external task to its provider, once. The act of a signed-in person who read the text: its digest is refused when the text changed.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/types": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "listDeskTypes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "The catalogue: the request types the caller may file, for themself or for somebody else.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      }
+    },
+    "/desk/types/{type}": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "getDeskType",
+        "parameters": [
+          {
+            "description": "Key of the type.",
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskType"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "One request type with its form. A type the caller may not file is not found.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
       }
     },
     "/device-types/{slug}/{face}": {
@@ -12974,6 +15538,9 @@
     },
     {
       "name": "collectors"
+    },
+    {
+      "name": "desk"
     },
     {
       "name": "discrepancies"

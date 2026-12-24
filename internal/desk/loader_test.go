@@ -141,7 +141,7 @@ func TestLoadRefuses(t *testing.T) {
 		"a lower revision":            {definitions(t, replaceBuyer), desk.RefusedStale},
 		"the revision in force":       {definitions(t, revision("2"), replaceBuyer), desk.RefusedConflict},
 		"a group that does not exist": {definitions(t, revision("3"), [3]string{"types.yaml", "group: purchasing-under-500", "group: nobody"}), desk.RefusedInvalid},
-		"a key of a later version":    {definitions(t, revision("3"), [3]string{"types.yaml", "    watchers:", "    agents: {mode: act}\n    watchers:"}), desk.RefusedInvalid},
+		"a key of a later version":    {definitions(t, revision("3"), [3]string{"types.yaml", "    watchers:", "    retention: {keep_days: 30}\n    watchers:"}), desk.RefusedInvalid},
 		"no directory":                {filepath.Join(t.TempDir(), "none"), desk.RefusedInvalid},
 		"an empty directory":          {t.TempDir(), desk.RefusedInvalid},
 	} {

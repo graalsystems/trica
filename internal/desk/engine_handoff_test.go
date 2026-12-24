@@ -42,7 +42,7 @@ func queued(t *testing.T, s *store.Store) string {
 	t.Helper()
 	var out string
 	if err := s.Pool.QueryRow(context.Background(), `SELECT coalesce(string_agg(channel || ' ' || template || ' ' || state || ' ' ||
-		(payload->>'reference') || ' ' || (payload->>'provider'), ',' ORDER BY id), '') FROM desk_outbox`).Scan(&out); err != nil {
+		(payload->>'reference') || ' ' || (payload->>'provider'), ',' ORDER BY id), '') FROM desk_outbox WHERE channel = 'provider'`).Scan(&out); err != nil {
 		t.Fatal(err)
 	}
 	return out

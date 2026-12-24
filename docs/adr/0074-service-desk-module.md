@@ -161,6 +161,41 @@ ADRs.
 - **The task waits for the provider** (`waiting_external`) from the click, delivered or not.
   A reference holds no space and no `@`, and matches the provider's `ref_pattern`.
 
+## The REST API
+
+- **The API owns its types** (`api.Desk`, ADR 0025); `internal/deskapi` adapts the engine to them.
+  The routes are in the table of the others, all under `/desk/`; all but `/desk/admin/` are served
+  on the portal listener. Without a `desk` block they answer 404.
+- **A token exchanged for a person is refused on these routes** (`human-only`): such a token has
+  the person's rights on the desk's assistant endpoint only.
+- **A decision is preceded by the visibility check**: whoever may not see a ticket is told it does
+  not exist, and a program is refused before anything is read.
+- **Every ticket answer says what the reader may do now** (`allowed`) and what they may not, with
+  a reason code (`blocked`), worked out by the same rules as the act.
+- **A duplicate is another ticket of the same type, for the same catalogue item (the field the
+  amount is read from) and the same beneficiary**, neither rejected nor cancelled. It is told to
+  who may approve and to desk administrators, and refuses nothing.
+- **Internal notes, the text handed to a provider and its link are for who works the ticket**:
+  never for its requester, whatever their groups, desk administrators apart.
+- **The audit records of the desk hold identifiers, states and sizes**, never what was written.
+- **Handling is POST and PUT, never PATCH**: each act has its own route and rule.
+- **A resolved ticket is reopened within 7 days**, by its requester or who works it. Its tasks
+  stay done, so it is resolved again by an explicit act, allowed only when no task is unfinished.
+- **Reassigning a line decides nothing**: the line changes group, keeps its remaining fallbacks,
+  and a member of the group decides it under the usual rules.
+
+The address is bound to the first account that presents it ([ADR 0081](0081-desk-identity-binding.md)).
+
+## Software agents
+
+- **A token scope of its own, `desk`**: `desk.use` and nothing else, on the desk's MCP endpoint
+  only. It expires, takes no other scope, and is bound to a source.
+- **An agent is a member of a group through that source**, never of an approval or fallback
+  group. Its visibility is that of its groups, on the types whose `agents.mode` allows agents.
+- **The server holds the limits**, whatever a client offers: an agent never files, decides,
+  sends to a provider, cancels or does a task, and a token exchanged for a person never decides,
+  sends or cancels.
+
 ## Consequences
 
 - A second domain in the product, with its own tables and its own rules; the inventory's rules

@@ -35,10 +35,24 @@ type ApprovalLine struct {
 	DecidedByName  string
 	Comment        string
 	FormDigest     string
+	// Skipped counts the groups of the chain a delay went past (on_timeout: escalate).
+	Skipped int
 }
 
 // chain is the groups of a line, in the order they serve.
 func (l *ApprovalLine) chain() []string { return append([]string{l.Group}, l.Fallback...) }
+
+// holderOf says which group decides a line now, and who of it may: after the groups a
+// delay went past, or from the start when none of those left holds anybody.
+func (b *Bundle) holderOf(l *ApprovalLine, excluded map[string]bool) (string, []string) {
+	chain := l.chain()
+	if l.Skipped > 0 && l.Skipped < len(chain) {
+		if holder, people := b.holder(chain[l.Skipped:], excluded); holder != "" {
+			return holder, people
+		}
+	}
+	return b.holder(chain, excluded)
+}
 
 func sortLines(lines []ApprovalLine) {
 	slices.SortFunc(lines, func(a, b ApprovalLine) int {
@@ -48,13 +62,15 @@ func sortLines(lines []ApprovalLine) {
 
 const lineCols = `id::text, stage, line, group_name, fallback, due_days, state, coalesce(holder, ''), blocked,
 	requested_at, due_at, decided_at, coalesce(decided_by_actor, ''), coalesce(decided_by_email, ''),
-	coalesce(decided_by_name, ''), coalesce(comment, ''), coalesce(form_digest, '')`
+	coalesce(decided_by_name, ''), coalesce(comment, ''), coalesce(form_digest, ''),
+	coalesce((SELECT max((v.data->>'skipped')::int) FROM desk_events v WHERE v.ticket_id = desk_approvals.ticket_id
+		AND v.kind = 'approval.escalated' AND v.data->>'approval' = desk_approvals.id::text), 0)`
 
 func scanLine(row pgx.CollectableRow) (ApprovalLine, error) {
 	var l ApprovalLine
 	err := row.Scan(&l.ID, &l.Stage, &l.Line, &l.Group, &l.Fallback, &l.DueDays, &l.State, &l.Holder, &l.Blocked,
 		&l.RequestedAt, &l.DueAt, &l.DecidedAt, &l.DecidedByActor, &l.DecidedByEmail, &l.DecidedByName,
-		&l.Comment, &l.FormDigest)
+		&l.Comment, &l.FormDigest, &l.Skipped)
 	return l, err
 }
 
@@ -111,7 +127,7 @@ func (e *Engine) settle(ctx context.Context, t *Tx, b *Bundle, ticket *Ticket, a
 		if !asked && l.State != ApprovalRequested {
 			continue
 		}
-		holder, _ := b.holder(l.chain(), excluded)
+		holder, _ := b.holderOf(&l, excluded)
 		if asked {
 			if l.State, err = NextApprovalState(l.State, LineRequest); err != nil {
 				return err
@@ -134,7 +150,7 @@ func (e *Engine) settle(ctx context.Context, t *Tx, b *Bundle, ticket *Ticket, a
 			l.ID, nullable(holder), blocked); err != nil {
 			return err
 		}
-		was := l.Blocked
+		was, previous := l.Blocked, l.Holder
 		l.Holder, l.Blocked = holder, blocked
 		kind := ""
 		switch {
@@ -142,6 +158,8 @@ func (e *Engine) settle(ctx context.Context, t *Tx, b *Bundle, ticket *Ticket, a
 			kind = "approval.blocked"
 		case was && !blocked:
 			kind = "approval.unblocked"
+		case !asked && !blocked && previous != holder:
+			kind = "approval.moved"
 		default:
 			continue
 		}

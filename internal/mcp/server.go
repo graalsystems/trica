@@ -45,6 +45,8 @@ type Config struct {
 	// Logger receives errors (JSON in production). Default slog.Default().
 	Logger *slog.Logger
 	// Version is reported to clients.
+	// Desk, when set, is the service desk that /mcp/desk serves (DeskHandler).
+	Desk    Desk
 	Version string
 	// Now is the clock for relative dates ("-24h") and audit records.
 	Now func() time.Time
@@ -213,6 +215,10 @@ func (s *Server) dispatch(ctx context.Context, req *gosdk.CallToolRequest, resol
 	out, err = h(t)
 	if err != nil {
 		status, slug, detail, internal := api.ErrorInfo(err)
+		var refused *deskFailure
+		if errors.As(err, &refused) {
+			status, slug, detail, internal = refused.status, refused.slug, refused.detail, false
+		}
 		if internal {
 			s.log.Error("mcp: internal error", slog.String("tool", name), slog.String("actor", p.Subject), slog.Any("error", err))
 		}

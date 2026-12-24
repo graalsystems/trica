@@ -202,7 +202,7 @@ func (b *Bundle) worded(f *Field, v any) string {
 // PreviewHandoff returns the exact text that sending a task would hand over, to whoever may
 // send it. It writes nothing. A task already sent has what was sent in its HandoffText.
 func (e *Engine) PreviewHandoff(ctx context.Context, ticketID, taskID string, by Viewer) (*Handoff, error) {
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +236,7 @@ func (e *Engine) Send(ctx context.Context, ticketID, taskID string, s SendReques
 	if by.Principal == nil || !by.Principal.Interactive {
 		return nil, ErrHumanOnly
 	}
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -307,7 +307,7 @@ func (e *Engine) Send(ctx context.Context, ticketID, taskID string, s SendReques
 // person who may send it, or corrects it. A delivery still queued is dropped: the request
 // is there.
 func (e *Engine) SetReference(ctx context.Context, ticketID, taskID, reference string, by Viewer) (*Ticket, error) {
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}

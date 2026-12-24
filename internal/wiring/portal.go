@@ -10,6 +10,8 @@ import (
 
 	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/auth"
+	"github.com/graalsystems/trica/internal/desk"
+	"github.com/graalsystems/trica/internal/deskapi"
 	"github.com/graalsystems/trica/internal/server"
 )
 
@@ -27,13 +29,14 @@ func (w *Wiring) portalHandler(d server.Deps) (http.Handler, error) {
 	}
 	pol := c.authz.Policy
 	authz := &Authorizer{Auth: &auth.Authenticator{OIDC: c.authz.Auth.OIDC, Policy: pol, Logger: d.Log}, Policy: pol}
-	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: authz, Auditor: c.auditor, Logger: d.Log, Version: w.version})
+	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
+		Desk: w.deskService(d, desk.ViaPortal, deskapi.Admin{})})
 	if err != nil {
 		return nil, err
 	}
 	var ui http.Handler
 	if !w.cfg.Web.Disabled {
-		if ui, err = w.webHandler(d); err != nil {
+		if ui, err = w.webHandler(d, true); err != nil {
 			return nil, err
 		}
 	}

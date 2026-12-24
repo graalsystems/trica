@@ -1,0 +1,201 @@
+/*
+ * The portal of the service desk: one column, a header that wraps, no sidebar. Colours and
+ * type come from tokens.css, controls and cards from app.css.
+ */
+.portal {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.portal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--trica-sidebar);
+  border-bottom: 1px solid var(--trica-line);
+}
+.portal-nav {
+  flex: 1 1 auto;
+}
+.portal-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.portal-head .settings {
+  flex-wrap: wrap;
+}
+main.portal-main {
+  max-width: 60rem;
+  margin: 0 auto;
+}
+@media (max-width: 40rem) {
+  .portal-nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+  main.portal-main {
+    padding: 1rem 0.75rem 2.5rem;
+  }
+}
+
+.portal-types,
+.portal-tickets {
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.portal-types {
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+}
+.portal-types h2 {
+  margin: 0;
+}
+.portal-ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.portal-ticket-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.portal-type-link::after {
+  /* The whole card opens the form. */
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.portal-types .card {
+  position: relative;
+}
+.portal-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.portal-field > label,
+.portal-field > legend {
+  font-weight: 500;
+  padding: 0;
+}
+.portal-field input:not([type="checkbox"], [type="radio"]),
+.portal-field select,
+.portal-field textarea {
+  width: 100%;
+  max-width: 32rem;
+}
+.portal-field-inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.portal-choices,
+.portal-plan ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.portal-choices {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  max-width: 32rem;
+}
+.portal-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.75rem;
+  background: var(--trica-raised);
+  border: 1px solid var(--trica-line-strong);
+  border-radius: var(--trica-radius-surface);
+  cursor: pointer;
+}
+.portal-choice:has(input:checked) {
+  background: var(--trica-accent-soft);
+  border-color: var(--trica-accent);
+}
+.portal-price {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.portal-main section.card {
+  margin: 1rem 0;
+}
+.portal-types .card,
+.portal-tickets .card {
+  margin: 0;
+}
+
+.portal-steps,
+.portal-comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.portal-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--trica-line);
+}
+.portal-steps li > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.portal-comments li {
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--trica-line);
+}
+.portal-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.portal-main .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.portal-handoff,
+.portal-steps details,
+.portal-steps .portal-task-form {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.portal-handoff figure {
+  margin: 0 0 0.5rem;
+}
+.portal-handoff-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--trica-line);
+  border-radius: 0.375rem;
+}
+.portal-task-form {
+  margin: 0.5rem 0;
+}
