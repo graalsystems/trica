@@ -8,6 +8,7 @@ import { NoRightsPage } from "./NoRightsPage";
 import { PortalNotFoundPage } from "./PortalNotFoundPage";
 import { TicketPage } from "./TicketPage";
 import { TicketsPage } from "./TicketsPage";
+import { WorkPage } from "./WorkPage";
 import "../styles/portal.css";
 
 /**
@@ -24,6 +25,7 @@ export function PortalShell() {
         <Route path="tickets" element={<TicketsPage />} />
         <Route path="tickets/:key" element={<TicketPage />} />
         <Route path="approvals" element={<ApprovalsPage />} />
+        <Route path="work" element={<WorkPage />} />
         <Route path="*" element={<PortalNotFoundPage />} />
       </Route>
     </Routes>

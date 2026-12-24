@@ -99,6 +99,7 @@ func newDesk(p *idp) http.Handler {
 	mux.HandleFunc("POST /tickets/{key}/cancel", d.on(d.cancel))
 	mux.HandleFunc("POST /tickets/{key}/approvals/{approval}/decision", d.on(d.decide))
 	mux.HandleFunc("GET /approvals", d.as(d.inbox))
+	d.handling(mux)
 	return mux
 }
 
@@ -283,7 +284,8 @@ func (t *mockTicket) view(who persona) obj {
 			comments = append(comments, c)
 		}
 	}
-	out["approvals"], out["allowed"], out["comments"] = lines, allowed, comments
+	tasks, allowed := t.work(who, allowed)
+	out["approvals"], out["allowed"], out["comments"], out["tasks"] = lines, allowed, comments, tasks
 	return out
 }
 
@@ -357,8 +359,12 @@ func (d *deskMock) decide(w http.ResponseWriter, r *http.Request, who persona, t
 	problem(w, http.StatusNotFound, "not-found", "no such approval line")
 }
 
-// approved opens a ticket whose line was approved.
-func (d *deskMock) approved(t *mockTicket) { t.touch("open") }
+// approved opens a ticket whose line was approved, with the order to hand to a provider.
+func (d *deskMock) approved(t *mockTicket) {
+	t.doc["tasks"] = []obj{{"id": t.doc["key"].(string) + "-order", "key": "order", "label": text("Order it", "Le commander"),
+		"kind": "external", "group": handlers, "provider": "Example supplier", "state": "open", "allowed": []string{}}}
+	t.touch("open")
+}
 
 func (d *deskMock) inbox(w http.ResponseWriter, _ *http.Request, who persona) {
 	items := []obj{}

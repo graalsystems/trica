@@ -422,6 +422,11 @@ is allowed), withdrawing (asked twice). A 409 reads the ticket again. **Approval
 (`/portal/approvals`) lists what waits for the caller's decision; the decision is taken on the
 ticket.
 
+**Work** (`/portal/work`, listed to members of a desk group) is the unfinished tasks of the caller's
+groups. On the ticket, each task offers what its own `allowed` list says. An external task shows the
+exact text of the hand-off before the click, which names it by its digest: a text that changed
+meanwhile is refused and shown again. The guide for users is [the service desk](../guides/service-desk.md).
+
 ## The API client
 
 `web/openapi.json` is a snapshot of `GET /api/v1/openapi.json`; `src/api/schema.gen.ts` is
