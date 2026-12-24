@@ -11,7 +11,7 @@ const (
 	descDeskSearch   = "The tickets you may see, newest first, with what you may do on each."
 	descDeskTicket   = "One ticket you may see: answers, approvals, tasks and comments, with what you may do on it."
 	descDeskOpen     = "File a request or an incident as the person you act for. Call with confirm false first: it says who will approve and writes nothing. Call with confirm true and an action_key to file."
-	descDeskComment  = "Write an internal note on a ticket: a decision brief, a hand-off note, a draft of a public reply or a status. The requester never reads it."
+	descDeskComment  = "Write an internal note on a ticket you work: a decision brief, a hand-off note, a draft of a public reply or a status. The requester never reads it."
 )
 
 // addDeskTools registers the tools of /mcp/desk.

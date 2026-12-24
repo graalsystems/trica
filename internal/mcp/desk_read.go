@@ -276,19 +276,24 @@ func (s *Server) toolDeskTicket(t *tc, in deskTicketArgs) (deskTicket, error) {
 	if err != nil {
 		return deskTicket{}, err
 	}
-	// The oldest comments go first, then the texts are cut shorter.
+	return boundedTicket(d, by), nil
+}
+
+// boundedTicket is the answer of desk_get_ticket, within maxDeskAnswer: the oldest comments
+// go first, then the texts are cut shorter.
+func boundedTicket(d *desk.Details, by desk.Viewer) deskTicket {
 	limit, omitted := maxDeskText, 0
 	for {
 		out := ticketOf(d, by, limit, omitted)
 		switch {
 		case fits(out):
-			return out, nil
+			return out
 		case omitted < len(d.Comments):
 			omitted += max((len(d.Comments)-omitted)/4, 1)
 		case limit > 50:
 			limit /= 2
 		default:
-			return out, nil
+			return out
 		}
 	}
 }

@@ -3,6 +3,7 @@ package wiring_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -236,6 +237,117 @@ func TestDeskReadTools(t *testing.T) {
 func asJSON(v any) string {
 	raw, _ := json.Marshal(v)
 	return string(raw)
+}
+
+// Filing and notes: a preview writes nothing, a repeat writes once, the person behind an
+// exchanged token is the requester, and an agent files nothing.
+func TestDeskWriteTools(t *testing.T) {
+	r, _, sign := deskRig(t)
+	requester := r.deskSession(exchanged(sign, "some.one"))
+	approver := r.deskSession(exchanged(sign, "buyer.one"))
+	agent := r.deskSession(deskToken(t, r, deskClerk))
+	form := map[string]any{"item": "screen", "reason": "change", "entity": "fr"}
+	open := func(cs *gosdk.ClientSession, extra map[string]any) (map[string]any, string) {
+		t.Helper()
+		args := map[string]any{"type": "standard-hardware", "answers": form, "confirm": false}
+		maps.Copy(args, extra)
+		return deskCall(t, cs, "desk_open_ticket", args)
+	}
+	total := func() any {
+		t.Helper()
+		found, problem := deskCall(t, requester, "desk_search_tickets", nil)
+		if problem != "" {
+			t.Fatal(problem)
+		}
+		return found["total"]
+	}
+
+	preview, problem := open(requester, nil)
+	if problem != "" || preview["preview"] != true || preview["ticket"] != nil ||
+		!strings.Contains(asJSON(preview["plan"]), `"approvers":["admin.one@example.com","buyer.one@example.com"]`) {
+		t.Fatalf("preview: %v %s", preview, problem)
+	}
+	if total() != float64(0) {
+		t.Fatal("a preview wrote a ticket")
+	}
+	if _, problem = open(requester, map[string]any{"confirm": true}); !strings.HasPrefix(problem, "invalid-form: action_key") {
+		t.Errorf("no action_key: %s", problem)
+	}
+	confirm := map[string]any{"confirm": true, "action_key": "run-1", "work_item_key": "WORK-7"}
+	filed, problem := open(requester, confirm)
+	if problem != "" || filed["created"] != true {
+		t.Fatalf("filed: %v %s", filed, problem)
+	}
+	ticket := filed["ticket"].(map[string]any)
+	key := ticket["key"].(string)
+	if ticket["requester_email"] != "some.one@example.com" || ticket["state"] != "awaiting_approval" {
+		t.Errorf("%v", ticket)
+	}
+	again, problem := open(requester, confirm)
+	if problem != "" || again["created"] != false || again["ticket"].(map[string]any)["key"] != key || total() != float64(1) {
+		t.Errorf("repeat: %v %s", again, problem)
+	}
+	other := maps.Clone(confirm)
+	other["answers"] = map[string]any{"item": "screen", "reason": "replacement", "entity": "fr"}
+	if _, problem = open(requester, other); !strings.HasPrefix(problem, "idempotency-reuse:") {
+		t.Errorf("same key, other answers: %s", problem)
+	}
+	if _, problem = open(agent, confirm); !strings.HasPrefix(problem, "human-only:") {
+		t.Errorf("an agent files: %s", problem)
+	}
+
+	version := ticket["version"].(float64)
+	note := func(cs *gosdk.ClientSession, body, actionKey string, v float64) (map[string]any, string) {
+		t.Helper()
+		return deskCall(t, cs, "desk_add_comment", map[string]any{"ticket": key, "body": body, "purpose": "decision_brief",
+			"action_key": actionKey, "expected_version": v})
+	}
+	const brief = "The price is within the small purchases."
+	got, problem := note(agent, brief, "brief-1", version)
+	if problem != "" || got["created"] != true {
+		t.Fatalf("agent note: %v %s", got, problem)
+	}
+	comment := got["comment"].(map[string]any)
+	if comment["visibility"] != "internal" || comment["body"].(map[string]any)["author_kind"] != "agent" {
+		t.Errorf("%v", comment)
+	}
+	// The repeat is the note, even once the version it was written against is old.
+	if got, problem = note(agent, brief, "brief-1", version+5); problem != "" || got["created"] != false {
+		t.Errorf("repeat: %v %s", got, problem)
+	}
+	if _, problem = note(agent, "Another one.", "brief-1", version); !strings.HasPrefix(problem, "idempotency-reuse:") {
+		t.Errorf("reuse: %s", problem)
+	}
+	if _, problem = note(agent, brief, "brief-2", version+5); !strings.HasPrefix(problem, "stale-version:") {
+		t.Errorf("stale: %s", problem)
+	}
+	if _, problem = note(requester, brief, "mine", version); !strings.HasPrefix(problem, "not-allowed:") {
+		t.Errorf("the requester writes an internal note: %s", problem)
+	}
+	seen, _ := deskCall(t, approver, "desk_get_ticket", map[string]any{"ticket": key})
+	if !strings.Contains(asJSON(seen["comments"]), brief) {
+		t.Errorf("the approver: %v", seen["comments"])
+	}
+	seen, _ = deskCall(t, requester, "desk_get_ticket", map[string]any{"ticket": key})
+	if strings.Contains(asJSON(seen), brief) {
+		t.Errorf("the requester reads an internal note: %v", seen)
+	}
+
+	st, err := store.Open(context.Background(), r.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	var events, leaks int
+	if err := st.Pool.QueryRow(context.Background(), `SELECT
+		(SELECT count(*) FROM desk_events WHERE data->>'work_item' = 'WORK-7'),
+		(SELECT count(*) FROM audit_log WHERE details::text LIKE '%' || $1 || '%' OR details::text LIKE '%screen%')`,
+		brief).Scan(&events, &leaks); err != nil {
+		t.Fatal(err)
+	}
+	if events != 1 || leaks != 0 {
+		t.Errorf("%d events name the work item, %d audit entries hold a text or an answer", events, leaks)
+	}
 }
 
 // Without a desk block, /mcp/desk says it is not there.
