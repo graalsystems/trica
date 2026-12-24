@@ -10,6 +10,7 @@ import { useI18n, type MessageKey } from "../i18n";
 const PAGES: { to: string; label: MessageKey; end?: boolean }[] = [
   { to: "/portal", label: "desk.nav.new", end: true },
   { to: "/portal/tickets", label: "desk.nav.mine" },
+  { to: "/portal/approvals", label: "desk.nav.approvals" },
 ];
 
 /** The frame of the portal: a header that wraps on a phone, no sidebar, no inventory search. */
