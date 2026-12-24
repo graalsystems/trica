@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +22,14 @@ import (
 
 // portalIssuer is an OIDC provider over TLS with one key, and a token it signed for a person.
 func portalIssuer(t *testing.T) (*httptest.Server, string) {
+	t.Helper()
+	srv, sign := oidcIssuer(t)
+	return srv, sign(map[string]any{"sub": "person", "azp": "trica-web"})
+}
+
+// oidcIssuer is an OIDC provider over TLS with one key, and the function that signs a
+// token of it: claims beside the issuer, the audience "trica" and the validity.
+func oidcIssuer(t *testing.T) (*httptest.Server, func(claims map[string]any) string) {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -40,15 +49,17 @@ func portalIssuer(t *testing.T) (*httptest.Server, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
-	raw, err := jwt.Signed(signer).Claims(map[string]any{
-		"iss": srv.URL, "aud": "trica", "sub": "person", "azp": "trica-web",
-		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
-	}).Serialize()
-	if err != nil {
-		t.Fatal(err)
+	return srv, func(claims map[string]any) string {
+		t.Helper()
+		now := time.Now()
+		all := map[string]any{"iss": srv.URL, "aud": "trica", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
+		maps.Copy(all, claims)
+		raw, err := jwt.Signed(signer).Claims(all).Serialize()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
 	}
-	return srv, raw
 }
 
 // portalAddr waits for the portal to listen: it is a background component.
@@ -107,6 +118,10 @@ auth:
 			t.Errorf("%s on the portal: %d %s, want 401", name, code, body)
 		}
 	}
+	// A desk route is there, and takes no API token either.
+	if code, body := on(portal, "GET", "/api/v1/desk/tickets", r.adminToken); code != http.StatusUnauthorized {
+		t.Errorf("an API token on a desk route of the portal: %d %s, want 401", code, body)
+	}
 	// The main listener is unchanged.
 	if code, body := on(r.base, "GET", "/api/v1/me", r.adminToken); code != http.StatusOK {
 		t.Fatalf("an API token on the main listener: %d %s", code, body)
@@ -119,7 +134,7 @@ auth:
 	}
 	for _, p := range []string{
 		"/healthz", "/readyz", "/metrics", "/mcp", "/mcp/", "/api/v1/objects", "/api/v1/healthz", "/api/v1/openapi.json",
-		"/api/v1/desk/admin/blocked", "/api/v1/desk/tickets", "/objects", "/assets/..%2f..%2fmetrics", "//metrics", "/portal/../metrics",
+		"/api/v1/desk/admin/blocked", "/api/v1/desk/nothing", "/objects", "/assets/..%2f..%2fmetrics", "//metrics", "/portal/../metrics",
 	} {
 		for _, m := range []string{"GET", "POST"} {
 			if code, body := on(portal, m, p, r.adminToken); code != http.StatusNotFound {
