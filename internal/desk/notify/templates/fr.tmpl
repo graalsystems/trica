@@ -1,0 +1,33 @@
+{{define "approval_requested.subject"}}[{{.Key}}] Votre approbation est demandée{{end}}
+{{define "approval_requested.body"}}{{.Type}} ({{.Key}}) attend votre décision.
+
+{{.Link}}{{end}}
+{{define "approval_reminder.subject"}}[{{.Key}}] Rappel : votre approbation est attendue{{end}}
+{{define "approval_reminder.body"}}{{.Type}} ({{.Key}}) attend toujours votre décision.
+
+{{.Link}}{{end}}
+{{define "approval_blocked.subject"}}[{{.Key}}] Personne ne peut approuver cette demande{{end}}
+{{define "approval_blocked.body"}}{{.Type}} ({{.Key}}) est bloquée : aucun approbateur éligible. Modifiez les groupes des définitions.
+
+{{.Link}}{{end}}
+{{define "task_open.subject"}}[{{.Key}}] Une tâche à traiter{{end}}
+{{define "task_open.body"}}{{.Type}} ({{.Key}}) a une tâche pour votre groupe.
+
+{{.Link}}{{end}}
+{{define "task_reminder.subject"}}[{{.Key}}] Rappel : une tâche est toujours ouverte{{end}}
+{{define "task_reminder.body"}}{{.Type}} ({{.Key}}) a une tâche de votre groupe toujours ouverte.
+
+{{.Link}}{{end}}
+{{define "ticket_resolved.subject"}}[{{.Key}}] Résolu{{end}}
+{{define "ticket_resolved.body"}}{{.Type}} ({{.Key}}) est résolu. La clôture est automatique au bout de sept jours.
+
+{{.Link}}{{end}}
+{{define "ticket_rejected.subject"}}[{{.Key}}] Refusé{{end}}
+{{define "ticket_rejected.body"}}{{.Type}} ({{.Key}}) a été refusé.
+
+{{.Link}}{{end}}
+{{define "definitions_activated.subject"}}Centre de services : les groupes d’approbation ont changé{{end}}
+{{define "definitions_activated.body"}}La révision {{.Revision}} des définitions du centre de services a modifié les membres de ces groupes, qui approuvent les demandes : {{join .Groups ", "}}.
+Si vous ne l’attendiez pas, prévenez un administrateur du centre de services.
+
+{{.Link}}{{end}}

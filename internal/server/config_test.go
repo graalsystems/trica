@@ -275,7 +275,7 @@ func TestDeskBlock(t *testing.T) {
   console_url: https://trica.example.org
   webhooks: [{name: agents, url: "https://agents.example.org/hook", auth: bearer}]
   secrets: [{name: provider, file: /run/secrets/provider}]
-  notify: {smtp: {host: mail.example.org}}
+  notify: {smtp: {host: mail.example.org, from: desk@example.org}}
 `)
 	if err != nil {
 		t.Fatal(err)

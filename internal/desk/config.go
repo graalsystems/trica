@@ -1,12 +1,17 @@
 // Package desk is the optional service desk of trica: requests and incidents,
 // their approvals and their hand-over, kept beside the inventory (ADR 0074).
-// For now it holds the configuration block; the module serves nothing yet.
 package desk
 
+import (
+	"errors"
+	"net/url"
+
+	"github.com/graalsystems/trica/internal/desk/notify"
+)
+
 // Config is the "desk" section of the server configuration. No section, no
-// desk. It holds references to secrets, never secrets. The keys are read and
-// checked for spelling; nothing uses them yet, and what is inside webhooks,
-// secrets and notify is not checked until the story that reads it.
+// desk. It holds references to secrets, never secrets. What is inside webhooks
+// and secrets is not checked until the story that reads it.
 type Config struct {
 	// DefinitionsDir holds the request types, groups and catalogues.
 	DefinitionsDir string `yaml:"definitions_dir"`
@@ -19,5 +24,24 @@ type Config struct {
 	// Secrets names the credentials of the desk's providers, by reference.
 	Secrets any `yaml:"secrets"`
 	// Notify configures the messages sent to people.
-	Notify any `yaml:"notify"`
+	Notify *notify.Config `yaml:"notify"`
+}
+
+// Validate checks what the desk reads of the section.
+func (c *Config) Validate() error {
+	if c.Notify == nil {
+		return nil
+	}
+	if err := c.Notify.Validate(); err != nil {
+		return err
+	}
+	if c.Notify.SMTP == nil {
+		return nil
+	}
+	u, err := url.Parse(c.PublicURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("desk.public_url must be the http(s) address of the portal when desk.notify.smtp is set: mails carry a link")
+	}
+	return nil
 }

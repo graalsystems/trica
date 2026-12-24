@@ -58,7 +58,7 @@ func (w *Wiring) runDesk(ctx context.Context, d server.Deps) error {
 	}
 	l := &desk.Loader{Store: s, Dir: w.cfg.Desk.DefinitionsDir, Audit: c.auditor.Log, Log: d.Log}
 	// Who holds the lines awaiting approval follows the groups, in the same transaction.
-	l.OnActivate = (&desk.Engine{Store: s}).Reassess
+	l.OnActivate = (&desk.Engine{Store: s}).Activated
 	for {
 		_, err := l.Load(ctx, deskActor)
 		var refused *desk.Refusal
