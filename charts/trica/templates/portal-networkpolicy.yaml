@@ -1,0 +1,35 @@
+{{- if and .Values.portal.deployment.enabled .Values.networkPolicy.enabled }}
+{{- $egress := default .Values.networkPolicy.egressTo .Values.portal.deployment.egressTo }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "trica.portalFullname" . }}
+  labels:
+    {{- include "trica.portalLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "trica.portalSelectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    {{- if $egress }}
+    - Egress
+    {{- end }}
+  ingress:
+    - from:
+        {{- if .Values.portal.ingressFrom }}
+        {{- toYaml .Values.portal.ingressFrom | nindent 8 }}
+        {{- else }}
+        - podSelector: {}
+        {{- end }}
+      ports:
+        - port: portal
+          protocol: TCP
+  {{- if $egress }}
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- toYaml $egress | nindent 4 }}
+  {{- end }}
+{{- end }}

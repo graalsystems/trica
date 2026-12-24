@@ -53,7 +53,26 @@ A MAC, an IPv6 address or a URL is free text even though it contains `:`.
 | `has` | The object has the attribute: `has:serial` |
 | `source` | A source currently claims something on the object: `source:arista:*` |
 | `rel.<type>` | The object, or one of its ancestors, has a current relation of that type with an object named or identified by the value; `*` is any: `rel.mounted_in:"rack 2"` |
+| `health` | The stored word, like any attribute; `ok`, `warning`, `critical` and `unknown` also find instances by their workload word, see [Health](#health) |
 | anything else | An attribute of the schema: `vendor`, `os_version`, `wear_pct`, `mgmt_ip`… |
+
+## Health
+
+Hardware stores `ok`, `warning`, `critical` or `unknown`. An application instance
+(`component_instance`) stores the word of the deployment tool (Argo CD). With `:`, `=` and
+`!=`, the four health values also match the workload words the console shows with that
+tone:
+
+| Query | Hardware word | Instance words |
+|---|---|---|
+| `health:ok` | `ok` | `Healthy` |
+| `health:warning` | `warning` | `Progressing` |
+| `health:critical` | `critical` | `Degraded`, `Missing` |
+| `health:unknown` | `unknown` | `Unknown`, `Suspended`, any other word |
+
+A workload word still matches itself, whatever its case: `health:degraded` finds `Degraded`
+and not `Missing`. An object with no health matches none of these, `health:unknown`
+included. `~` and `sort:` read the stored word only.
 
 ## Directives
 

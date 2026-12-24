@@ -117,3 +117,19 @@ What changes for a reader of the snapshot:
 - Device-type sync: absent devices are no longer matched to a model (no model link is written for them).
 
 Tests: `TestCacheLoadsOnlyWhatExists`, `TestAbsentObjectsAreRefusedByTheGraphToolsAndStillReadable`.
+
+## Amendment (2026-12): a relation type without an impact mode
+
+A relation type with no impact mode propagates nothing. `relies_on`, the evidence links of
+[ADR 0075](0075-evidence-links-between-applications.md), is one: it stays outside impact until a
+person declares `depends_on` or `calls`. `network_path` also leaves `relies_on` out unless it is
+named.
+
+## Amendment (2026-12): impact over the REST API
+
+Impact was answered by MCP only (`impact_analysis`). `GET /api/v1/impact` answers the same
+question from the same snapshot function, for screens and scripts. Rights are those of the other
+reads: only affected objects the caller may read are listed and counted, the cause of one is left
+out when it is not readable, and a failed or anchor object that is not readable is answered as one
+that does not exist (404). An affected object's state still comes from the whole graph: what fails
+does not depend on who asks.

@@ -1,4 +1,4 @@
-{{- if .Values.networkPolicy.enabled }}
+{{- if and .Values.server.enabled .Values.networkPolicy.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -24,6 +24,17 @@ spec:
       ports:
         - port: http
           protocol: TCP
+    {{- if and .Values.portal.enabled (not .Values.portal.deployment.enabled) }}
+    - from:
+        {{- if .Values.portal.ingressFrom }}
+        {{- toYaml .Values.portal.ingressFrom | nindent 8 }}
+        {{- else }}
+        - podSelector: {}
+        {{- end }}
+      ports:
+        - port: portal
+          protocol: TCP
+    {{- end }}
     {{- if .Values.transport.enabled }}
     - from:
         {{- if .Values.transport.ingressFrom }}

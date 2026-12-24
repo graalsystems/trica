@@ -3,6 +3,8 @@ package graph
 import (
 	"fmt"
 	"sort"
+
+	"github.com/graalsystems/trica/internal/schema"
 )
 
 // ParentRelation names the containment of an object in its parent when a
@@ -101,6 +103,9 @@ func (s *Snapshot) Neighbors(id string, depth int, relTypes []string) ([]Hop, er
 
 // ShortestPath returns the hops from one object to another, both included,
 // over relations in either direction, or nil when they are not connected.
+// Without relTypes it follows every relation but relies_on: evidence links to
+// a shared tool would put any two instances two hops apart (ADR 0075). Name it
+// in relTypes to follow it.
 func (s *Snapshot) ShortestPath(from, to string, relTypes []string) ([]Hop, error) {
 	for _, id := range []string{from, to} {
 		if s.Nodes[id] == nil {
@@ -114,7 +119,7 @@ func (s *Snapshot) ShortestPath(from, to string, relTypes []string) ([]Hop, erro
 		cur := queue[0]
 		queue = queue[1:]
 		for _, st := range s.steps(cur, types) {
-			if hasKey(prev, st.to) {
+			if (len(types) == 0 && st.via.Type == schema.ReliesOn) || hasKey(prev, st.to) {
 				continue
 			}
 			prev[st.to] = step{to: cur, via: st.via}

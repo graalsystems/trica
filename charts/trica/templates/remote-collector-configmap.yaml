@@ -1,0 +1,36 @@
+{{- $rc := .Values.remoteCollector }}
+{{- if $rc.enabled }}
+{{- $cfg := dict
+      "log_level" $rc.logLevel
+      "server_url" $rc.serverUrl
+      "ca_file" (printf "/etc/trica/ca/%s" $rc.ca.key)
+      "state_dir" "/var/lib/trica-collector"
+      "targets_file" "/etc/trica/collect/targets.yaml" }}
+{{- with $rc.serverName }}{{- $_ := set $cfg "server_name" . }}{{- end }}
+{{- with $rc.flushInterval }}{{- $_ := set $cfg "flush_interval" . }}{{- end }}
+{{- if $rc.metrics.port }}{{- $_ := set $cfg "metrics_addr" (printf ":%v" $rc.metrics.port) }}{{- end }}
+{{- if $rc.enrolment.existingSecret }}
+{{- /* A target's token is the key <kind>_<name> of the Secret unless files names another. */}}
+{{- $files := dict }}
+{{- range $rc.targets }}
+{{- $_ := set $files (printf "%s:%s" .kind .name) (printf "/var/run/secrets/enrol/%s_%s" .kind .name) }}
+{{- end }}
+{{- range $source, $key := $rc.enrolment.files }}
+{{- $_ := set $files $source (printf "/var/run/secrets/enrol/%s" $key) }}
+{{- end }}
+{{- $_ := set $cfg "enrol_token_files" $files }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "trica.remoteCollector.fullname" . }}
+  labels:
+    {{- include "trica.remoteCollector.labels" . | nindent 4 }}
+data:
+  collector.yaml: |
+    {{- toYaml $cfg | nindent 4 }}
+  {{- if not $rc.targetsConfigMap }}
+  targets.yaml: |
+    {{- toYaml (dict "targets" $rc.targets) | nindent 4 }}
+  {{- end }}
+{{- end }}

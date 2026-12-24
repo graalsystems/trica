@@ -34,7 +34,7 @@ const chainLockKey = 7426202
 type Entry struct {
 	ID        int64
 	At        time.Time
-	Actor     string // "user:<sub>", "token:<id>", or "anonymous"
+	Actor     string // "user:<sub>", "token:<id>", "anonymous", or "cli" (an administration command)
 	Action    string
 	Target    string
 	Outcome   string
@@ -122,8 +122,7 @@ func normalise(details map[string]any) (map[string]any, error) {
 // of a request NewMiddleware watches tells it the request has its entry.
 func (l *Log) Append(ctx context.Context, e Entry) (*Entry, error) {
 	var out *Entry
-	err := l.Store.InTx(ctx, func(tx pgx.Tx) error {
-		var err error
+	err := l.Store.InTx(ctx, func(tx pgx.Tx) (err error) {
 		out, err = l.AppendTx(ctx, tx, e)
 		return err
 	})
@@ -134,10 +133,9 @@ func (l *Log) Append(ctx context.Context, e Entry) (*Entry, error) {
 	return out, nil
 }
 
-// AppendTx records an entry inside a transaction the caller holds, for a change that must
-// not commit without it. It takes no other connection from the pool. The chain lock is held
-// until the transaction ends, so append last. It does not tell a watched request that it has
-// its entry, the transaction being still able to fail.
+// AppendTx records an entry in the caller's transaction, for a change that must
+// not be committed without its entry. The chain stays locked until tx ends, so
+// call it last. It does not tell NewMiddleware that a request has its entry.
 func (l *Log) AppendTx(ctx context.Context, tx pgx.Tx, e Entry) (*Entry, error) {
 	if e.Actor == "" || e.Action == "" {
 		return nil, errors.New("audit: an entry needs an actor and an action")
@@ -157,23 +155,24 @@ func (l *Log) AppendTx(ctx context.Context, tx pgx.Tx, e Entry) (*Entry, error) 
 	// PostgreSQL stores microseconds; hash what it will give back.
 	e.At = l.now().UTC().Truncate(time.Microsecond)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, chainLockKey); err != nil {
-		return nil, fmt.Errorf("audit: append: %w", err)
+		return nil, err
 	}
 	prev := genesis
 	err = tx.QueryRow(ctx, `SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1`).Scan(&prev)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("audit: append: %w", err)
+		return nil, err
 	}
 	hash, err := computeHash(prev, &e)
 	if err != nil {
-		return nil, fmt.Errorf("audit: append: %w", err)
+		return nil, err
 	}
 	e.PrevHash, e.Hash = prev, hash
-	if err := tx.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO audit_log (at, actor, action, target, outcome, request_id, details, prev_hash, hash)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-		e.At, e.Actor, e.Action, e.Target, e.Outcome, e.RequestID, e.Details, e.PrevHash, e.Hash).Scan(&e.ID); err != nil {
-		return nil, fmt.Errorf("audit: append: %w", err)
+		e.At, e.Actor, e.Action, e.Target, e.Outcome, e.RequestID, e.Details, e.PrevHash, e.Hash).Scan(&e.ID)
+	if err != nil {
+		return nil, err
 	}
 	return &e, nil
 }
