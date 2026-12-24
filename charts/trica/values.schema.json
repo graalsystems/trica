@@ -555,6 +555,9 @@
                 },
                 "networkPolicies": {
                   "type": "boolean"
+                },
+                "cilium": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false

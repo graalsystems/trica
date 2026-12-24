@@ -52,6 +52,7 @@ find, per pair (rule 5).
 | `links_storage` | PersistentVolumeClaims and StorageClasses (and the claim names of pods and templates) | `storage` |
 | `links_ingress` | the Ingresses, and with `endpoints_nginx` the VirtualServers | `ingress` |
 | `links_network_policies` | the egress rules of NetworkPolicies | `network_policy` |
+| `links_cilium`, `links_hosts` | the `toFQDNs`, `toCIDR` and `toCIDRSet` of CiliumNetworkPolicies | `fqdn_policy` |
 
 Whose evidence it is. For an image, the instance running the workload; a workload of no application has
 no link. For Argo CD, the subject is the instance made from the Application. One exception: an
@@ -80,12 +81,27 @@ policy selects, so the evidence is never about whoever deployed the policy: what
 provisions in a tenant namespace speaks of the tenant's pods. Each workload selected is a subject
 (its instance, else itself), and the platform's instances yield to the others of the same
 selection. The targets are the applications of the pods the peer selects, never `platform`, which
-is not one thing. Ignored: ingress rules (what may arrive says nothing of who calls), `ipBlock`
-peers, the policy's own namespace, a rule with no peer, and a namespace selector that is empty or
+is not one thing. Ignored: ingress rules (what may arrive says nothing of who calls), the policy's
+own namespace, a rule with no peer, and a namespace selector that is empty or
 only excludes (`NotIn`, `DoesNotExist`) without a pod selector: "everywhere" is a permission, not
 a dependency. `links_max_per_subject` (20) bounds the applications one subject is linked to by
 egress rules: the first by name are kept, the others are counted in a warning and logged per
 subject. The list of NetworkPolicies needs `collect.kubernetes.rbac.networkPolicies`.
+
+Names and addresses (`links_hosts`, level `medium`). Nothing in a cluster says which application
+answers at an outside name, so the operator does, and the table is read for the egress rules of
+CiliumNetworkPolicies (`links_cilium`, evidence `fqdn_policy`) and for the `ipBlock` peers of
+NetworkPolicies (evidence `network_policy`: the rule is one). Two rules keep a permission from
+becoming an invented dependency. A pattern is never expanded: a `matchPattern` matches only the
+entry written the same way, because `*.example.test` permits every name under it and linking to
+each listed one would link to applications the workload may never call; who wants the link states
+the pattern in the table, and so says what it means. A range matches only an entry that holds all
+of it, the narrowest one winning: a rule for one address of an application's network is about that
+application, a rule wider than the entry also opens other things. Entries for every address are
+refused. `CiliumClusterwideNetworkPolicy`, `egressDeny`, `toEntities`, `toEndpoints`,
+`toServices` and CIDR groups are not read; `except` blocks are not subtracted. The list needs
+`collect.kubernetes.rbac.cilium`; a cluster without the CRD is healthy. The cap of egress links is
+shared.
 
 ## Consequences
 

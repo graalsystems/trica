@@ -390,8 +390,9 @@ Chart: `collect.enabled`, `collect.targets` (or `collect.targetsConfigMap`), `co
 the collector reads, no Secrets, no ConfigMaps; off by default; `rbac.argocd` adds a Role in
 `rbac.argocdNamespace` to list Argo CD Applications, ADR 0069; `rbac.storage` adds the lists of
 volume claims and storage classes the option `links_storage` needs, `rbac.nginx` the list of
-VirtualServers the option `endpoints_nginx` needs, and `rbac.networkPolicies` the list of
-NetworkPolicies the option `links_network_policies` needs, ADR 0075). See
+VirtualServers the option `endpoints_nginx` needs, `rbac.networkPolicies` the list of
+NetworkPolicies the option `links_network_policies` needs, and `rbac.cilium` the list of
+CiliumNetworkPolicies the option `links_cilium` needs, ADR 0075). See
 [`charts/trica/README.md`](../../charts/trica/README.md).
 
 ## Mode 2: a remote collector

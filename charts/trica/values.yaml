@@ -162,6 +162,9 @@ collect:
       # Also read the NetworkPolicies (the collector's option
       # links_network_policies, ADR 0075). Turn it on with that option.
       networkPolicies: false
+      # Also read the CiliumNetworkPolicies (the collector's option
+      # links_cilium, ADR 0075). Turn it on with that option.
+      cilium: false
 
 # A collector that runs apart from the server (`trica collector`, mode 2 of
 # docs/reference/collectors.md), next to equipment the server cannot reach, and

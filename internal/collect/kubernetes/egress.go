@@ -54,10 +54,15 @@ func (x *builder) allow(subject, app, evidence, reason string) {
 // counted: a warning of the run, and one log line per subject. The level is
 // medium: a rule permits a connection, it does not show one.
 func (x *builder) egressLinks() {
-	if !x.cfg.linksNetworkPolicies {
+	if !x.cfg.linksNetworkPolicies && !x.cfg.linksCilium {
 		return
 	}
-	x.networkPolicyEgress()
+	if x.cfg.linksNetworkPolicies {
+		x.networkPolicyEgress()
+	}
+	if x.cfg.linksCilium {
+		x.ciliumEgress()
+	}
 	subjects := make([]string, 0, len(x.egress))
 	for s := range x.egress {
 		subjects = append(subjects, s)
@@ -143,9 +148,9 @@ func (x *builder) egressSubjects(pods []podSet, namespace string, selector label
 }
 
 // networkPolicyEgress reads the egress rules of the NetworkPolicies that lead
-// to another namespace (options.links_network_policies). Ingress rules,
-// ipBlock peers, peers of the policy's own namespace and rules open to every
-// namespace are not evidence.
+// to another namespace (options.links_network_policies), and looks their
+// ipBlocks up in options.links_hosts. Ingress rules, peers of the policy's own
+// namespace and rules open to every namespace are not evidence.
 func (x *builder) networkPolicyEgress() {
 	pods := x.podSets()
 	residents := x.residents()
@@ -172,6 +177,13 @@ func (x *builder) networkPolicyEgress() {
 		}
 		for _, rule := range p.Spec.Egress {
 			for _, peer := range rule.To {
+				if peer.IPBlock != nil {
+					app, to := x.cfg.hosts.cidr(peer.IPBlock.CIDR)
+					for _, s := range subjects {
+						x.allow(s, app, evidenceNetworkPolicy, "NetworkPolicy "+name+" to "+to)
+					}
+					continue
+				}
 				targets, err := x.peerApplications(peer, p.Namespace, pods, residents)
 				if err != nil {
 					x.snap.problems.add("networkpolicies %s: %v", name, err)
@@ -194,7 +206,7 @@ type target struct{ app, namespace string }
 // namespace own reaches in other namespaces.
 func (x *builder) peerApplications(peer networkingv1.NetworkPolicyPeer, own string, pods []podSet, residents map[string][]string) ([]target, error) {
 	if peer.NamespaceSelector == nil {
-		return nil, nil // ipBlock, or pods of the policy's own namespace
+		return nil, nil // pods of the policy's own namespace
 	}
 	namespaces, err := metav1.LabelSelectorAsSelector(peer.NamespaceSelector)
 	if err != nil {

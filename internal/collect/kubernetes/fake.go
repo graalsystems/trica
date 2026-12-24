@@ -59,13 +59,14 @@ const (
 	kubevirtGroup = "kubevirt.io"
 	argocdGroup   = "argoproj.io"
 	nginxGroup    = "k8s.nginx.org"
+	ciliumGroup   = "cilium.io"
 )
 
 // custom reports whether an object is a custom resource, which the dynamic
 // fake serves.
 func custom(u *unstructured.Unstructured) bool {
 	g := u.GroupVersionKind().Group
-	return g == kubevirtGroup || g == argocdGroup || g == nginxGroup
+	return g == kubevirtGroup || g == argocdGroup || g == nginxGroup || g == ciliumGroup
 }
 
 // Fake is a simulated Kubernetes API server: the typed and the dynamic fake
@@ -103,7 +104,7 @@ func FakeKubernetesVersion(fixture string, objects ...runtime.Object) *Fake {
 		dyn: dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
 			map[schema.GroupVersionResource]string{
 				vmiResource: "VirtualMachineInstanceList", applicationResource: "ApplicationList",
-				virtualServerResource: "VirtualServerList",
+				virtualServerResource: "VirtualServerList", ciliumResource: "CiliumNetworkPolicyList",
 			}, virt...),
 	}
 	f.kube.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = ver
@@ -285,6 +286,15 @@ func (f *Fake) WithoutKubeVirt() *Fake {
 func (f *Fake) WithoutNginx() *Fake {
 	f.dyn.PrependReactor("list", "virtualservers", func(clienttesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewNotFound(virtualServerResource.GroupResource(), "")
+	})
+	return f
+}
+
+// WithoutCilium makes the cluster answer "not found" for
+// CiliumNetworkPolicies, as a cluster without Cilium does.
+func (f *Fake) WithoutCilium() *Fake {
+	f.dyn.PrependReactor("list", "ciliumnetworkpolicies", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewNotFound(ciliumResource.GroupResource(), "")
 	})
 	return f
 }

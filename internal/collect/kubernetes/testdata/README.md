@@ -25,7 +25,8 @@ added on 2026-10-28 in the shape recorded from a tenant Application on Argo CD v
 kind, name, namespace, status, version; no per-resource health in that version), names anonymised.
 `dev-1.31/virtualservers.yaml` is **synthesised** (nginx VirtualServers, `k8s.nginx.org/v1`, in the
 shape of the CRD's documentation), served by the dynamic fake. `links-1.31/` is **synthesised** (namespaces, workloads and
-egress rules that cross them), for the evidence links. `k3s-1.31/` and `kubeadm-1.29/` below
+egress rules that cross them, NetworkPolicies and CiliumNetworkPolicies in the shape of the CRD's
+documentation), for the evidence links. `k3s-1.31/` and `kubeadm-1.29/` below
 are still synthesised.
 
 **These fixtures are synthesised from the Kubernetes and KubeVirt API

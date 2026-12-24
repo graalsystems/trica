@@ -167,6 +167,12 @@ rules:
     resources: [networkpolicies]
     verbs: [get, list, watch]
   {{- end }}
+  {{- if .cilium }}
+  # The collector's option links_cilium: the FQDNs and CIDRs egress may reach.
+  - apiGroups: [cilium.io]
+    resources: [ciliumnetworkpolicies]
+    verbs: [get, list, watch]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

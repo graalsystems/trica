@@ -8,5 +8,6 @@
       "argocdNamespace" .Values.collect.kubernetes.rbac.argocdNamespace
       "storage" .Values.collect.kubernetes.rbac.storage
       "nginx" .Values.collect.kubernetes.rbac.nginx
-      "networkPolicies" .Values.collect.kubernetes.rbac.networkPolicies) }}
+      "networkPolicies" .Values.collect.kubernetes.rbac.networkPolicies
+      "cilium" .Values.collect.kubernetes.rbac.cilium) }}
 {{- end }}

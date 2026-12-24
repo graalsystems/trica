@@ -49,6 +49,10 @@ type snapshot struct {
 	classes []storagev1.StorageClass
 	// networkPolicies are read when links_network_policies is set.
 	networkPolicies []networkingv1.NetworkPolicy
+	// ciliumPolicies are read when links_cilium is on; noCiliumPolicies
+	// says the cluster does not have the resource.
+	ciliumPolicies   []unstructured.Unstructured
+	noCiliumPolicies bool
 	// capped are the subjects the egress links were cut for.
 	capped []capped
 	// virtualServers are read when endpoints_nginx is on;
@@ -181,6 +185,18 @@ func gather(ctx context.Context, cl *clients, finishedPods bool, cfg *config) (*
 				func(l *networkingv1.NetworkPolicyList) ([]networkingv1.NetworkPolicy, string) {
 					return l.Items, l.Continue
 				})
+			return err
+		})
+	}
+
+	if cfg.linksCilium {
+		// Optional: a cluster without Cilium has none.
+		step("ciliumnetworkpolicies.cilium.io", true, func() (err error) {
+			s.ciliumPolicies, err = listAll(ctx, cl.dyn.Resource(ciliumResource).Namespace(metav1.NamespaceAll).List,
+				func(l *unstructured.UnstructuredList) ([]unstructured.Unstructured, string) {
+					return l.Items, l.GetContinue()
+				})
+			s.noCiliumPolicies = err != nil && notInstalled(err)
 			return err
 		})
 	}

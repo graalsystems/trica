@@ -21,6 +21,7 @@ const (
 	evidenceRegistry        = "registry"
 	evidenceStorage         = "storage"
 	evidenceNetworkPolicy   = "network_policy"
+	evidenceFQDNPolicy      = "fqdn_policy"
 	evidenceIngress         = "ingress"
 )
 

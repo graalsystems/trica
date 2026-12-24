@@ -73,6 +73,8 @@ targets:
 | `options.links_storage` | map StorageClass or provisioner to application | Who serves the storage of a volume claim. See [Storage links](#storage-links). Empty by default. |
 | `options.links_network_policies` | `false` | Links from the egress rules of NetworkPolicies. See [NetworkPolicy links](#networkpolicy-links). |
 | `options.links_max_per_subject` | `20` | Most applications the egress rules may link one subject to. |
+| `options.links_cilium` | `false` | Links from the FQDNs and CIDRs of CiliumNetworkPolicies. See [Names and addresses](#names-and-addresses-cilium-and-links_hosts). |
+| `options.links_hosts` | map name, pattern, address or CIDR to application | Who answers there. See [Names and addresses](#names-and-addresses-cilium-and-links_hosts). Empty by default. |
 | `options.endpoints_nginx` | `false` | Also make endpoints from nginx VirtualServers. See [NGINX VirtualServers and ingress links](#nginx-virtualservers-and-ingress-links). |
 | `options.links_ingress` | application | The application the ingress controller is. See [NGINX VirtualServers and ingress links](#nginx-virtualservers-and-ingress-links). Off by default. |
 | `options.platform_namespaces` | list of namespaces | A workload labelled `app.kubernetes.io/part-of` in one of them (the platform's tools installed outside Argo CD: `kube-system`, `argocd`...) is the component `<part-of>` of the application `platform`, not an application of its own. |
@@ -147,7 +149,8 @@ options:
 - Targets: in the namespaces the peer's `namespaceSelector` matches, the applications of the pods
   its `podSelector` matches; with no pod selector, of every instance there, those known only from
   Argo CD included. Never `platform`.
-- Ignored: ingress rules, `ipBlock` peers, the policy's own namespace, a rule with no peer, and a
+- An `ipBlock` peer is looked up in `links_hosts` (below), and says nothing without it.
+- Ignored: ingress rules, the policy's own namespace, a rule with no peer, and a
   namespace selector that is empty or only excludes (`NotIn`, `DoesNotExist`) without a pod
   selector. Ports are not read: a rule that only opens DNS to an application links to it.
 - Over `links_max_per_subject`, the applications first by name are kept; the run carries a warning
@@ -155,6 +158,37 @@ options:
 - It lists `networkpolicies`, which the chart grants only with
   `collect.kubernetes.rbac.networkPolicies`. A refused list makes the run partial. Policies of
   other kinds (Calico, Cilium) are not read.
+
+### Names and addresses (Cilium and links_hosts)
+
+`links_cilium` lists the CiliumNetworkPolicies and looks up what their **egress** rules name
+(`toFQDNs`, `toCIDR`, `toCIDRSet`) in `links_hosts`, the table saying which application answers
+there: `relies_on`, evidence `fqdn_policy`, level `medium`, no impact, one reason per
+`CiliumNetworkPolicy <ns>/<name> to <name|pattern|CIDR>`. The `ipBlock` peers of
+`links_network_policies` are looked up in the same table (evidence `network_policy`).
+
+```yaml
+options:
+  links_cilium: true
+  links_hosts:
+    mail.example.test: mail
+    "*.objects.example.test": object-storage   # only for a rule with this very pattern
+    198.51.100.0/24: ledger
+```
+
+- A name (`matchName`) matches the same name, case and final dot apart.
+- A pattern (`matchPattern`) matches only an entry written the same way. It is not expanded to the
+  listed names it covers: a permission for a family of names does not show which are used.
+- A CIDR of a rule matches the narrowest entry that holds all of it; an address is a /32 or /128.
+  A range wider than an entry matches nothing through it, and an entry for every address is refused.
+- The subjects are those of the NetworkPolicy links, selected by `endpointSelector` (`spec` and
+  `specs`; the `k8s:` and `any:` prefixes and the namespace label are understood, other sources of
+  labels select nothing). The cap `links_max_per_subject` is shared.
+- Not read: CiliumClusterwideNetworkPolicies, `egressDeny`, `toEntities`, `toEndpoints`,
+  `toServices`, CIDR groups, ports. `except` blocks are not subtracted.
+- It lists `ciliumnetworkpolicies`, which the chart grants only with
+  `collect.kubernetes.rbac.cilium`. A cluster without the CRD is not a failure (one log line); a
+  refused list makes the run partial.
 
 ## What is collected
 
@@ -427,6 +461,15 @@ With `links_network_policies`, add this rule to the cluster role (the chart does
 ```yaml
   - apiGroups: [networking.k8s.io]
     resources: [networkpolicies]
+    verbs: [get, list, watch]
+```
+
+With `links_cilium`, add this rule to the cluster role (the chart does it with
+`collect.kubernetes.rbac.cilium`):
+
+```yaml
+  - apiGroups: [cilium.io]
+    resources: [ciliumnetworkpolicies]
     verbs: [get, list, watch]
 ```
 
