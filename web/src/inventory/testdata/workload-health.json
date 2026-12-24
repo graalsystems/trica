@@ -1,0 +1,8 @@
+{
+  "Healthy": "ok",
+  "Progressing": "warning",
+  "Suspended": "unknown",
+  "Degraded": "critical",
+  "Missing": "critical",
+  "Unknown": "unknown"
+}

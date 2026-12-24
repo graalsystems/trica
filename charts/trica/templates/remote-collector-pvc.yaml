@@ -1,0 +1,21 @@
+{{- $rc := .Values.remoteCollector }}
+{{- if and $rc.enabled (not $rc.state.existingClaim) }}
+# Client certificates, keys and spool. Kept on uninstall: losing it means
+# enrolling every target again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "trica.remoteCollector.fullname" . }}-state
+  labels:
+    {{- include "trica.remoteCollector.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $rc.state.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $rc.state.size }}
+{{- end }}

@@ -1,0 +1,55 @@
+suite: portal
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/service.yaml
+  - templates/networkpolicy.yaml
+set:
+  database.existingSecret: trica-db
+tests:
+  - it: opens no portal port by default
+    template: templates/deployment.yaml
+    asserts:
+      - lengthEqual: {path: "spec.template.spec.containers[0].ports", count: 1}
+  - it: does not configure the portal by default
+    template: templates/configmap.yaml
+    asserts:
+      - notMatchRegex: {path: 'data["trica.yaml"]', pattern: "portal_addr"}
+  - it: listens on the portal port
+    template: templates/deployment.yaml
+    set: {portal.enabled: true}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: portal, containerPort: 8082, protocol: TCP}
+  - it: configures the portal listener
+    template: templates/configmap.yaml
+    set: {portal.enabled: true, portal.port: 9000}
+    asserts:
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: 'portal_addr: :9000'}
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: 'addr: :8080'}
+  - it: exposes the portal on the service
+    template: templates/service.yaml
+    set: {portal.enabled: true}
+    asserts:
+      - contains:
+          path: spec.ports
+          content: {name: portal, port: 8082, targetPort: portal, protocol: TCP}
+  - it: opens the portal port to the proxy only, apart from the HTTP port
+    template: templates/networkpolicy.yaml
+    set:
+      portal.enabled: true
+      portal.ingressFrom:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: ingress-system}
+    asserts:
+      - contains:
+          path: spec.ingress
+          content:
+            from:
+              - namespaceSelector:
+                  matchLabels: {kubernetes.io/metadata.name: ingress-system}
+            ports:
+              - {port: portal, protocol: TCP}
+      - lengthEqual: {path: "spec.ingress[0].from", count: 1}
+      - equal: {path: "spec.ingress[0].from[0]", value: {podSelector: {}}}

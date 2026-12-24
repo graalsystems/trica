@@ -1,6 +1,6 @@
 # Desk definitions
 
-> Format `trica-desk`, version 1 ([ADR 0074](../adr/0074-desk-definitions-are-strict-files.md)). A
+> Format `trica-desk`, version 1 ([ADR 0076](../adr/0076-desk-definitions-are-strict-files.md)). A
 > server with a `desk` block reads them when it starts and activates a higher revision ([ADR
 > 0074](../adr/0074-service-desk-module.md)); it serves no request from them yet. [`trica
 > desk`](desk-cli.md) checks them, previews who would approve a request and locks their revision

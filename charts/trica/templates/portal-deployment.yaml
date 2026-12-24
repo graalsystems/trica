@@ -1,0 +1,120 @@
+{{- if .Values.portal.deployment.enabled }}
+# The portal role (ADR 0080). What this pod does not mount is the point of it:
+# no transport CA, no collector Secret nor ConfigMap, no live Secret, no service
+# account token. Its volumes are listed here and nowhere derived from those of
+# the server's Deployment.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "trica.portalFullname" . }}
+  labels:
+    {{- include "trica.portalLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.portal.deployment.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "trica.portalSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "trica.portalSelectorLabels" . | nindent 8 }}
+        {{- with .Values.portal.deployment.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/portal-configmap.yaml") . | sha256sum }}
+        {{- with .Values.portal.deployment.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "trica.portalServiceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      containers:
+        - name: trica
+          image: {{ include "trica.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["server", "--config", "/etc/trica/trica.yaml"]
+          ports:
+            - name: portal
+              containerPort: {{ .Values.portal.port }}
+              protocol: TCP
+            # The kubelet's: probes and metrics, nothing else is served on it.
+            # No Service and no NetworkPolicy rule opens it.
+            - name: probes
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          livenessProbe:
+            httpGet: {path: /healthz, port: probes}
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            # Not ready until the server's Deployment has migrated the database.
+            httpGet: {path: /readyz, port: probes}
+            periodSeconds: 5
+            failureThreshold: 3
+          startupProbe:
+            httpGet: {path: /healthz, port: probes}
+            periodSeconds: 5
+            failureThreshold: 60
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml (default .Values.resources .Values.portal.deployment.resources) | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/trica/trica.yaml
+              subPath: trica.yaml
+              readOnly: true
+            {{- range $name, $_ := .Values.schemaOverlays }}
+            - name: config
+              mountPath: /etc/trica/schema/{{ $name }}
+              subPath: schema-{{ $name }}
+              readOnly: true
+            {{- end }}
+            - name: database
+              mountPath: /var/run/secrets/trica
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.theme.existingConfigMap }}
+            - name: theme
+              mountPath: /etc/trica/theme
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "trica.portalFullname" . }}
+        - name: database
+          secret:
+            secretName: {{ .Values.database.existingSecret }}
+            items:
+              - key: {{ .Values.database.urlKey }}
+                path: database-url
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.theme.existingConfigMap }}
+        - name: theme
+          configMap:
+            name: {{ .Values.theme.existingConfigMap }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

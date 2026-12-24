@@ -99,6 +99,15 @@ func (s *Store) SchemaVersion(ctx context.Context) (int64, error) {
 	return v, err
 }
 
+// AppliedVersion is SchemaVersion read with a plain query: it creates nothing, so
+// it suits a process that may not change the schema (ADR 0080). A database nobody
+// migrated yet is an error.
+func (s *Store) AppliedVersion(ctx context.Context) (int64, error) {
+	var v int64
+	err := s.Pool.QueryRow(ctx, `SELECT COALESCE(max(version_id), 0) FROM goose_db_version WHERE is_applied`).Scan(&v)
+	return v, err
+}
+
 // KnownVersion is the version of the newest migration this binary embeds: the
 // schema it knows how to run against.
 func KnownVersion() int64 {

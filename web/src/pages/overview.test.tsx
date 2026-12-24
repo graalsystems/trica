@@ -267,6 +267,7 @@ describe("the sidebar", () => {
       ["Health", "/health"],
       ["Collectors", "/collectors"],
       ["All objects", "/objects"],
+      ["Applications", "/applications"],
       ["Search", "/search"],
       ["Rooms and racks", "/rooms"],
       ["Topology", "/topology"],

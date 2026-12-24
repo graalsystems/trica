@@ -229,7 +229,7 @@ func TestThemeTablesGoWithTheirMigration(t *testing.T) {
 	}
 }
 
-// The desk's tables belong to migrations 00010 to 00012 (ADR 0074): down drops them, up brings
+// The desk's tables belong to migrations 00011 to 00013 (ADR 0074): down drops them, up brings
 // them back, the constraints the code relies on are in place, the history is
 // append-only, and every column that holds personal data can be blanked.
 func TestDeskTablesGoWithTheirMigration(t *testing.T) {
@@ -353,7 +353,7 @@ func TestDeskTablesGoWithTheirMigration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v < 10 {
+		if v < 11 {
 			break
 		}
 		if err := s.MigrateDownOne(ctx); err != nil {
