@@ -3,6 +3,8 @@ package mcp_test
 import (
 	"errors"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/graalsystems/trica/internal/mcp"
@@ -134,6 +136,46 @@ func TestImpactAnalysisHidesWhatTheCallerCannotRead(t *testing.T) {
 	defer e.graph.mu.Unlock()
 	if e.graph.failed != nil {
 		t.Fatalf("the graph was asked about an unreadable object: %v", e.graph.failed)
+	}
+}
+
+// A cause is an object like any other: its id is told only to a caller who may
+// read it, even when the object it brought down is listed.
+func TestImpactAnalysisHidesCausesTheCallerCannotRead(t *testing.T) {
+	e := newEnv(t, proposeMCP, true)
+	aff := func(ref, cause string) mcp.Affected {
+		return mcp.Affected{ID: e.ids[ref], Type: "device", Display: ref, State: mcp.StateDown, Rule: "parent", Cause: e.ids[cause], Depth: 2}
+	}
+	// srv-01 falls because of a rack, srv-02 because of a switch of the other
+	// site, srv-03 because of the failed switch itself.
+	e.graph.impact = &mcp.ImpactResult{
+		Failed:   []string{e.ids["sw-a1"]},
+		Affected: []mcp.Affected{aff("srv-01", "rack-2"), aff("srv-02", "sw-b1"), aff("srv-03", "sw-a1")},
+	}
+	for _, tc := range []struct {
+		name, token string
+		causes      []string // fixture refs, "" for a hidden cause
+	}{
+		{"every type and site", tokReader, []string{"rack-2", "sw-b1", "sw-a1"}},
+		{"devices only", tokDevices, []string{"", "sw-b1", "sw-a1"}},
+		{"one site only", tokSiteParis, []string{"rack-2", "", "sw-a1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := ok(t, e.connect(e.as(tc.token)), "impact_analysis", m{"objects": []string{e.ids["sw-a1"]}})
+			if got := displays(t, a.Data, "items"); !reflect.DeepEqual(got, []string{"srv-01", "srv-02", "srv-03"}) {
+				t.Fatalf("items %v", got)
+			}
+			for i, ref := range tc.causes {
+				if got := str(t, a.Data, "items", i, "cause"); got != e.ids[ref] {
+					t.Errorf("item %d: cause %q, want %q (%q)", i, got, e.ids[ref], ref)
+				}
+			}
+			for ref, id := range map[string]string{"rack-2": e.ids["rack-2"], "sw-b1": e.ids["sw-b1"]} {
+				if !slices.Contains(tc.causes, ref) && strings.Contains(a.Text, id) {
+					t.Errorf("the id of the unreadable %s is in the answer", ref)
+				}
+			}
+		})
 	}
 }
 

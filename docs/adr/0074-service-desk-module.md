@@ -38,7 +38,7 @@ ADRs.
 
 ## Storage and activation
 
-- **Ordinary tables, one migration per capability** (00010 for the core). The personal data is in
+- **Ordinary tables, one migration per capability** (00011 for the core). The personal data is in
   columns commented `erasable`, all nullable, so that a ticket can be anonymised and keep its
   history. Actors (`user:<subject>`, `token:<id>`) are pseudonymous identifiers, as in the audit
   log, and stay. `desk_events` is append-only and takes identifiers, states, counts and sizes

@@ -141,10 +141,14 @@ func (s *Server) Run(ctx context.Context) error {
 	// Stored display names follow the schema's display rules (ADR 0065); the
 	// engine rewrites those of the types whose rule changed since last start.
 	// A failure leaves the old names, which is cosmetic: it is logged, not fatal.
-	if n, err := deps.Engine.RecomputeDisplays(ctx, s.log); err != nil {
-		s.log.Error("display names not recomputed", "error", err.Error())
-	} else if n > 0 {
-		s.log.Info("display names recomputed", "objects", n)
+	// The portal role writes nothing of the inventory, and may not have the
+	// overlays the names are computed with (ADR 0080).
+	if !s.cfg.PortalRole() {
+		if n, err := deps.Engine.RecomputeDisplays(ctx, s.log); err != nil {
+			s.log.Error("display names not recomputed", "error", err.Error())
+		} else if n > 0 {
+			s.log.Info("display names recomputed", "objects", n)
+		}
 	}
 
 	mux := http.NewServeMux()
@@ -159,6 +163,14 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := st.Pool.Ping(ctx); err != nil {
 			http.Error(w, "database unreachable", http.StatusServiceUnavailable)
 			return
+		}
+		// The portal role does not migrate: it is not ready before whoever
+		// does has brought the schema to what this binary knows.
+		if s.cfg.PortalRole() {
+			if v, err := st.AppliedVersion(ctx); err != nil || v < store.KnownVersion() {
+				http.Error(w, "database schema not migrated", http.StatusServiceUnavailable)
+				return
+			}
 		}
 		w.WriteHeader(http.StatusOK)
 	})
@@ -183,11 +195,13 @@ func (s *Server) Run(ctx context.Context) error {
 	defer cancel()
 	errs := make(chan error, len(s.components)+2)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		s.sweepLoop(ctx, deps.Engine)
-	}()
+	if !s.cfg.PortalRole() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.sweepLoop(ctx, deps.Engine)
+		}()
+	}
 	for _, c := range s.components {
 		if c.Run == nil {
 			continue
@@ -206,7 +220,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 	}()
 	s.ready.Store(true)
-	s.log.Info("trica server started", "addr", s.Addr(), "version", s.version, "components", len(s.components))
+	s.log.Info("trica server started", "addr", s.Addr(), "role", s.cfg.Role, "version", s.version, "components", len(s.components))
 
 	var runErr error
 	select {

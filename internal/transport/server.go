@@ -269,9 +269,14 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reg := s.cfg.Registry
-	cert, err := reg.renew(r.Context(), id.Binding, func() (*x509.Certificate, error) {
+	cert, err := reg.renew(r.Context(), id.Binding, id.Serial, func() (*x509.Certificate, error) {
 		return s.cfg.CA.IssueClient(csr, id.Binding, s.cfg.CertTTL, reg.now())
 	})
+	if errors.Is(err, errRevoked) {
+		s.log.Warn("revoked certificate refused", "source", id.Binding, "serial", id.Serial)
+		writeError(w, http.StatusUnauthorized, "client certificate revoked")
+		return
+	}
 	if err != nil {
 		s.log.Error("renewal failed", "source", id.Binding, "error", err)
 		writeError(w, http.StatusInternalServerError, "renewal failed")

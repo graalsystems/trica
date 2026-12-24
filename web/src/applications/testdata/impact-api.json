@@ -1,0 +1,32 @@
+{
+  "failed": [
+    {
+      "id": "<billing>",
+      "type": "application",
+      "display": "Billing"
+    }
+  ],
+  "affected": 6,
+  "down": 6,
+  "degraded": 0,
+  "down_by_type": {
+    "application": 1,
+    "component": 2,
+    "component_instance": 3
+  },
+  "degraded_by_type": {},
+  "total": 1,
+  "limit": 50,
+  "offset": 0,
+  "items": [
+    {
+      "id": "<shop>",
+      "type": "application",
+      "display": "Shop",
+      "state": "down",
+      "rule": "depends_on",
+      "cause": "<billing>",
+      "depth": 1
+    }
+  ]
+}

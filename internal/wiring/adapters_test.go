@@ -108,7 +108,7 @@ func TestRateLimitIsEnforced(t *testing.T) {
 	l := auth.NewRateLimiter(0.001, 1)
 	h := limit(l, &Authorizer{Auth: &auth.Authenticator{Tokens: &auth.TokenStore{}}}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
-	}))
+	}), nil)
 	get := func() int {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 		r.RemoteAddr = "192.0.2.9:1234"

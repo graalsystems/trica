@@ -1,6 +1,9 @@
 package wiring
 
-import "time"
+import (
+	"net/http"
+	"time"
+)
 
 // SetCollectRetry shortens the lock retry interval for a test and returns the
 // function that restores it.
@@ -19,3 +22,6 @@ func SetMapMaxStale(d time.Duration) (restore func()) {
 	mapMaxStale = d
 	return func() { mapMaxStale = old }
 }
+
+// SetOIDCClient makes w fetch the issuer's documents with c (a test issuer's TLS).
+func (w *Wiring) SetOIDCClient(c *http.Client) { w.oidcClient = c }
