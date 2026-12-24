@@ -80,7 +80,8 @@ func (a *Authorizer) Allow(p api.Principal, action, objType, site string) bool {
 func toAPI(p *auth.Principal) (api.Principal, error) {
 	switch p.Kind {
 	case auth.KindUser:
-		return api.Principal{Subject: strings.TrimPrefix(p.Subject, "user:"), Kind: api.KindUser, Credential: p}, nil
+		return api.Principal{Subject: strings.TrimPrefix(p.Subject, "user:"), Kind: api.KindUser, Credential: p,
+			Email: p.Email, Name: p.Name, Interactive: p.Interactive}, nil
 	case auth.KindToken:
 		id := strings.TrimPrefix(p.Subject, "token:")
 		src := p.Source

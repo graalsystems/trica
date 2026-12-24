@@ -123,6 +123,10 @@ type OIDCConfig struct {
 	Audience []string `yaml:"audience"`
 	// GroupsClaim holds the user's groups; "groups" when empty.
 	GroupsClaim string `yaml:"groups_claim"`
+	// InteractiveClients are the client ids people sign in to by hand, normally the web
+	// UI's: only their tokens can be a person's decision (ADR 0013). With at least one, ID
+	// tokens are refused. Empty: no token is interactive.
+	InteractiveClients []string `yaml:"interactive_clients"`
 }
 
 // RateLimitConfig is a token bucket per principal.
@@ -333,6 +337,14 @@ func (c *Config) validate() error {
 	}
 	if o := c.Auth.OIDC; o != nil && (o.Issuer == "" || len(o.Audience) == 0) {
 		return errors.New("config: auth.oidc needs an issuer and at least one audience")
+	}
+	if o := c.Auth.OIDC; o != nil && len(o.InteractiveClients) > 0 {
+		if slices.Contains(o.InteractiveClients, "") {
+			return errors.New("config: auth.oidc.interactive_clients holds an empty client id")
+		}
+		if w := c.Web.OIDC; w != nil && w.Bearer == "id_token" {
+			return errors.New("config: web.oidc.bearer id_token does not go with auth.oidc.interactive_clients, which refuses ID tokens: use access_token")
+		}
 	}
 	if t := c.Transport; t.Addr != "" && (t.CADir == "" || len(t.Hosts) == 0) {
 		return errors.New("config: transport.addr needs transport.ca_dir and transport.hosts")

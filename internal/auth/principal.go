@@ -39,6 +39,24 @@ type Principal struct {
 	Roles []string
 	// Groups are the raw OIDC groups (users only), kept for display and audit.
 	Groups []string
+	// Email is the e-mail claim of an OIDC token, lower-cased, kept only when the issuer says
+	// it verified it (email_verified is true). Users only; empty otherwise.
+	Email string
+	// Name is the display name claim of an OIDC token (users only).
+	Name string
+	// ClientID is the authorised party of an OIDC token: its azp claim or, when the token has
+	// no azp, its only audience. Empty when neither says which client it was issued to.
+	ClientID string
+	// Delegated says the token carries an act claim (RFC 8693): somebody acts for the
+	// subject. Actor is act.sub, when there is one.
+	Delegated bool
+	Actor     string
+	// OAuthScopes are the scopes the identity provider put in the token (scope or scp).
+	// They grant nothing here; they are not Scopes, which belong to API tokens.
+	OAuthScopes []string
+	// Interactive says the request comes from a person signed in to one of the interactive
+	// clients of the deployment (Verifier.interactive, ADR 0013). An API token never is.
+	Interactive bool
 	// Scopes are the token's scopes (tokens only). They can only narrow what Roles grant.
 	Scopes []string
 	// Types and Sites restrict a token to object types and sites; empty means no restriction.

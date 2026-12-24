@@ -61,10 +61,12 @@ func TestLoadConfigRejects(t *testing.T) {
 	t.Setenv("TRICA_HTTP_ADDR", "")
 	t.Setenv("TRICA_LOG_LEVEL", "")
 	for name, body := range map[string]string{
-		"unknown field":       "htp: {addr: x}\n",
-		"bad level":           "log_level: loud\n",
-		"bad duration":        "sweep_interval: often\n",
-		"unknown collect key": "collect: {targets: x}\n",
+		"unknown field":            "htp: {addr: x}\n",
+		"bad level":                "log_level: loud\n",
+		"bad duration":             "sweep_interval: often\n",
+		"unknown collect key":      "collect: {targets: x}\n",
+		"empty interactive client": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [\"\"]}}\n",
+		"ID token bearer with interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: id_token}}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := LoadConfig(writeFile(t, "c.yaml", body)); err == nil {
@@ -222,5 +224,17 @@ func TestWebThemeConfig(t *testing.T) {
 				t.Fatalf("error %v, want it to mention %q", err, c.want)
 			}
 		})
+	}
+}
+
+func TestInteractiveClients(t *testing.T) {
+	t.Setenv("TRICA_HTTP_ADDR", "")
+	t.Setenv("TRICA_LOG_LEVEL", "")
+	c, err := LoadConfig(writeFile(t, "c.yaml", "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: access_token}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Auth.OIDC.InteractiveClients; len(got) != 1 || got[0] != "web" {
+		t.Fatalf("interactive_clients = %v", got)
 	}
 }

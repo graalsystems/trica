@@ -31,6 +31,7 @@ secret does not exist (the UI is a public PKCE client).
 | `auth.oidc.issuer` | `TRICA_OIDC_ISSUER` | none (OIDC off) | Issuer of the identity provider; `https` required, discovery runs at start; an issuer that does not answer is retried on use (JWTs get a 503 meanwhile, API tokens work), a discovery document that contradicts the configuration stops the start ([ADR 0031](../adr/0031-oidc-issuer-down-at-start.md)). |
 | `auth.oidc.audience` | | none, required with `auth.oidc` | Accepted audiences. |
 | `auth.oidc.groups_claim` | | `groups` | Claim listing the user's groups. |
+| `auth.oidc.interactive_clients` | | none | Client ids people sign in to by hand, normally `web.oidc.client_id`. Only their tokens can count as a person ([security](security.md#a-person-or-a-program)). With at least one, ID tokens are refused, and `web.oidc.bearer: id_token` stops the start. |
 | `auth.policy_file` | | built-in `viewer` / `operator` / `admin` | RBAC policy file (roles and group mappings, unknown keys rejected). |
 | `auth.group_roles` | | `{}` | Group to roles, merged over the policy. A role that does not exist stops the start. |
 | `auth.rate_limit.rate` / `burst` | | `20` / `60` | Requests per second and burst, per principal (per client address before authentication, see `http.trusted_proxies`), shared by the API and the MCP server; over it, a 429. |

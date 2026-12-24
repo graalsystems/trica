@@ -131,9 +131,7 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 		Logger: d.Log,
 	}
 	if o := w.cfg.Auth.OIDC; o != nil {
-		a.OIDC, err = startOIDC(d.Log, auth.OIDCConfig{
-			Issuer: o.Issuer, Audience: o.Audience, GroupsClaim: o.GroupsClaim, GroupRoles: pol.GroupRoles,
-		})
+		a.OIDC, err = startOIDC(d.Log, oidcConfig(o, pol))
 		if err != nil {
 			return nil, err
 		}
@@ -155,6 +153,14 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 			OnAnonymousRefusal: anonymousRefusals(d.Metrics),
 		}),
 	}, nil
+}
+
+// oidcConfig is what the verifier is built from.
+func oidcConfig(o *server.OIDCConfig, pol *auth.Policy) auth.OIDCConfig {
+	return auth.OIDCConfig{
+		Issuer: o.Issuer, Audience: o.Audience, GroupsClaim: o.GroupsClaim, GroupRoles: pol.GroupRoles,
+		InteractiveClients: o.InteractiveClients,
+	}
 }
 
 // anonymousRefusals counts the refusals of callers that did not authenticate:
