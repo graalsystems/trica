@@ -78,6 +78,7 @@ func run(addr string) error {
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", newAPI(idp.valid)))
 	// The service desk and GET /me know who signed in; more specific than the mock above.
 	mux.Handle("/api/v1/me", meHandler(idp))
+	mux.Handle("/api/v1/desk/", http.StripPrefix("/api/v1/desk", newDesk(idp)))
 	mux.Handle("/idp/", idp)
 	mux.Handle("/", ui)
 
@@ -139,7 +140,7 @@ type grant struct {
 type idp struct {
 	issuer string
 	mu     sync.Mutex
-	codes  map[string]grant // authorisation codes, single use
+	codes  map[string]grant  // authorisation codes, single use
 	tokens map[string]string // access tokens issued, and whose they are
 }
 

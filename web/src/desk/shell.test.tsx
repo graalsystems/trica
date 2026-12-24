@@ -10,8 +10,25 @@ const config = (desk: object | null) => ({ oidc: SSO, ...(desk ? { desk } : {}) 
 const ON = { portal_only: false, console_url: "" };
 const PORTAL = { portal_only: true, console_url: "" };
 
-function server(actions: string[], desk: object | null = ON) {
-  return mockApi({ ...defaultRoutes(meWith(actions)), "GET /ui-config.json": config(desk) });
+const TYPE = { kind: "request", may_file: true, may_file_for_others: false, description: { en: "A computer from the standard list", fr: "Un poste de la liste" } };
+const TYPES = {
+  revision: 1,
+  types: [
+    { ...TYPE, key: "standard-hardware", title: { en: "Standard hardware", fr: "Matériel standard" } },
+    { ...TYPE, key: "for-others", title: { en: "Onboarding kit", fr: "Kit d’arrivée" }, may_file: false, may_file_for_others: true },
+  ],
+};
+const TICKET = {
+  id: "0b000000-0000-4000-8000-000000000001", key: "REQ-000001", kind: "request", type: "standard-hardware", title: "Laptop A",
+  state: "awaiting_approval", version: 1, created_at: "2026-12-01T09:00:00Z", updated_at: "2026-12-02T10:00:00Z",
+};
+const DESK = {
+  "GET /desk/types": TYPES,
+  "GET /desk/tickets": { items: [TICKET, { ...TICKET, id: "0b000000-0000-4000-8000-000000000002", key: "REQ-000002", state: "brand_new" }], total: 2, limit: 50, offset: 0 },
+};
+
+function server(actions: string[], desk: object | null = ON, more: Record<string, object> = {}) {
+  return mockApi({ ...defaultRoutes(meWith(actions)), "GET /ui-config.json": config(desk), ...DESK, ...more });
 }
 
 /** What the portal may call: its listener serves nothing else (ADR 0079). */
@@ -107,4 +124,37 @@ describe("the portal", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Single sign-on is not configured");
     expect(screen.queryByLabelText("Access token")).not.toBeInTheDocument();
   });
+
+  it("lists what the caller may ask for", async () => {
+    server(["desk.use"]);
+    renderApp({ at: "/portal" });
+    expect(await screen.findByRole("heading", { level: 2, name: "Standard hardware" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Onboarding kit" })).toBeInTheDocument();
+    expect(screen.getAllByText("Only on behalf of somebody else.")).toHaveLength(1);
+    await expectNoA11yViolations();
+  });
+
+  it("says so when there is nothing to ask for", async () => {
+    server(["desk.use"], ON, { "GET /desk/types": { revision: 0, types: [] } });
+    renderApp({ at: "/portal" });
+    expect(await screen.findByText("There is nothing you may request yet.")).toBeInTheDocument();
+  });
+
+  it("lists the caller's requests with their state in words, and an unknown state as sent", async () => {
+    const api = server(["desk.use"]);
+    renderApp({ at: "/portal" });
+    await userEvent.setup().click(await screen.findByRole("link", { name: "My requests" }));
+    expect(await screen.findByText("REQ-000001")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting approval")).toBeInTheDocument();
+    expect(screen.getByText("brand_new")).toBeInTheDocument();
+    expect(api.calls.find((c) => c.path === "/desk/tickets")?.query.get("scope")).toBe("mine");
+    await expectNoA11yViolations();
+  });
+
+  it("offers to file a first request when there is none", async () => {
+    server(["desk.use"], ON, { "GET /desk/tickets": { items: [], total: 0, limit: 50, offset: 0 } });
+    renderApp({ at: "/portal/tickets" });
+    expect(await screen.findByText("You have no request yet.")).toBeInTheDocument();
+  });
+
 });

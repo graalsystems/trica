@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -49,3 +50,5 @@ func meHandler(p *idp) http.Handler {
 		writeJSON(w, http.StatusOK, obj{"subject": who.subject, "kind": "user", "actions": who.actions})
 	})
 }
+
+func (p persona) may(action string) bool { return slices.Contains(p.actions, action) }

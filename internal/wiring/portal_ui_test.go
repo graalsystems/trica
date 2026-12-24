@@ -20,7 +20,7 @@ auth:
 `, func(r *rig) { r.oidcClient = issuer.Client() })
 	config := func(base string) string {
 		t.Helper()
-		res, err := http.Get(base + "/ui-config.json") //nolint:noctx // a test against a local listener
+		res, err := http.Get(base + "/ui-config.json")
 		if err != nil {
 			t.Fatal(err)
 		}
