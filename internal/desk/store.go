@@ -91,6 +91,14 @@ type Ticket struct {
 	Version            int
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	// FormDigest fingerprints the form as it was filed.
+	FormDigest   string
+	AmountCents  *int64
+	Currency     string
+	RequesterSub string
+	// ArrivalDate and ArrivalEntity are set for a future colleague.
+	ArrivalDate   string
+	ArrivalEntity string
 }
 
 // NewTicket is what a filing stores.
@@ -114,11 +122,20 @@ type NewTicket struct {
 	FollowUpOf         string
 	// IdempotencyKey makes a repeated filing by the same actor return the first ticket.
 	IdempotencyKey string
+	FormDigest     string
+	ArrivalDate    string // YYYY-MM-DD
+	ArrivalEntity  string
+	// RequestDigest, when set, fingerprints the request as the caller made it, and stands
+	// for the fields above when a repeated filing is told from another one.
+	RequestDigest string
 }
 
 // requestDigest fingerprints what the caller asked for: not the definitions in force nor
 // what the server derived from them, which may differ between a request and its retry.
 func (n *NewTicket) requestDigest() (string, error) {
+	if n.RequestDigest != "" {
+		return n.RequestDigest, nil
+	}
 	raw, err := json.Marshal([]any{n.TypeKey, n.Title, n.Form, strings.ToLower(n.RequesterEmail), n.RequesterName, n.FollowUpOf})
 	if err != nil {
 		return "", err
@@ -130,13 +147,16 @@ func (n *NewTicket) requestDigest() (string, error) {
 const ticketCols = `id::text, key, kind, type_key, definition_revision, type_digest, state,
 	coalesce(hold_reason, ''), coalesce(title, ''), form, coalesce(requester_email, ''),
 	coalesce(requester_name, ''), filed_by_actor, coalesce(filed_by_email, ''), filed_via,
-	coalesce(group_name, ''), version, created_at, updated_at`
+	coalesce(group_name, ''), version, created_at, updated_at, coalesce(form_digest, ''), amount_cents,
+	coalesce(currency, ''), coalesce(requester_sub, ''), coalesce(arrival_date::text, ''),
+	coalesce(arrival_entity, '')`
 
 func scanTicket(row pgx.Row) (*Ticket, error) {
 	var t Ticket
 	err := row.Scan(&t.ID, &t.Key, &t.Kind, &t.TypeKey, &t.DefinitionRevision, &t.TypeDigest, &t.State,
 		&t.HoldReason, &t.Title, &t.Form, &t.RequesterEmail, &t.RequesterName, &t.FiledByActor,
-		&t.FiledByEmail, &t.FiledVia, &t.Group, &t.Version, &t.CreatedAt, &t.UpdatedAt)
+		&t.FiledByEmail, &t.FiledVia, &t.Group, &t.Version, &t.CreatedAt, &t.UpdatedAt, &t.FormDigest,
+		&t.AmountCents, &t.Currency, &t.RequesterSub, &t.ArrivalDate, &t.ArrivalEntity)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, store.ErrNotFound
 	}
@@ -158,6 +178,28 @@ func nullable(s string) any {
 	return s
 }
 
+// repeated returns the ticket an actor already filed under an idempotency key for the
+// request of this fingerprint, nil when the key was never used, and ErrIdempotencyReuse
+// when it was used for another request.
+func (t *Tx) repeated(ctx context.Context, actor, key, digest string) (*Ticket, error) {
+	var id, first string
+	err := t.tx.QueryRow(ctx, `SELECT id::text, coalesce(idempotency_digest, '') FROM desk_tickets
+		WHERE filed_by_actor = $1 AND idempotency_key = $2`, actor, key).Scan(&id, &first)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case first != digest:
+		return nil, ErrIdempotencyReuse
+	}
+	return t.ticket(ctx, id)
+}
+
+func (t *Tx) ticket(ctx context.Context, id string) (*Ticket, error) {
+	return scanTicket(t.tx.QueryRow(ctx, `SELECT `+ticketCols+` FROM desk_tickets WHERE id = $1`, id))
+}
+
 // CreateTicket stores a ticket and gives it its key. With an idempotency key already used
 // by the same actor for the same request, it returns the ticket of that first request and
 // false.
@@ -167,18 +209,9 @@ func (t *Tx) CreateTicket(ctx context.Context, n NewTicket) (*Ticket, bool, erro
 		return nil, false, fmt.Errorf("desk: form: %w", err)
 	}
 	if n.IdempotencyKey != "" {
-		var first string
-		err := t.tx.QueryRow(ctx, `SELECT coalesce(idempotency_digest, '') FROM desk_tickets
-			WHERE filed_by_actor = $1 AND idempotency_key = $2`, n.FiledByActor, n.IdempotencyKey).Scan(&first)
-		switch {
-		case err == nil && first != digest:
-			return nil, false, ErrIdempotencyReuse
-		case err == nil:
-			got, err := scanTicket(t.tx.QueryRow(ctx, `SELECT `+ticketCols+` FROM desk_tickets
-				WHERE filed_by_actor = $1 AND idempotency_key = $2`, n.FiledByActor, n.IdempotencyKey))
+		got, err := t.repeated(ctx, n.FiledByActor, n.IdempotencyKey, digest)
+		if got != nil || err != nil {
 			return got, false, err
-		case !errors.Is(err, pgx.ErrNoRows):
-			return nil, false, err
 		}
 	}
 	prefix := "REQ"
@@ -196,14 +229,16 @@ func (t *Tx) CreateTicket(ctx context.Context, n NewTicket) (*Ticket, bool, erro
 	got, err := scanTicket(t.tx.QueryRow(ctx, `
 		INSERT INTO desk_tickets (key, kind, type_key, definition_revision, type_digest, state, title, form,
 			amount_cents, currency, requester_email, requester_name, requester_sub, filed_by_actor,
-			filed_by_email, filed_via, group_name, follow_up_of, idempotency_key, idempotency_digest)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+			filed_by_email, filed_via, group_name, follow_up_of, idempotency_key, idempotency_digest,
+			form_digest, arrival_date, arrival_entity)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+			$21, $22::text::date, $23)
 		RETURNING `+ticketCols,
 		fmt.Sprintf("%s-%06d", prefix, seq), n.Kind, n.TypeKey, n.DefinitionRevision, n.TypeDigest, n.State,
 		nullable(n.Title), form, n.AmountCents, nullable(n.Currency), nullable(strings.ToLower(n.RequesterEmail)),
 		nullable(n.RequesterName), nullable(n.RequesterSub), n.FiledByActor,
 		nullable(strings.ToLower(n.FiledByEmail)), n.FiledVia, nullable(n.Group), nullable(n.FollowUpOf),
-		nullable(n.IdempotencyKey), digest))
+		nullable(n.IdempotencyKey), digest, nullable(n.FormDigest), nullable(n.ArrivalDate), nullable(n.ArrivalEntity)))
 	if err != nil {
 		return nil, false, fmt.Errorf("desk: new ticket: %w", err)
 	}

@@ -57,15 +57,8 @@ func (b *Bundle) Plan(typeKey, requester, filer string, answers map[string]strin
 			continue
 		}
 		planned := PlannedApproval{Approval: line}
-		for _, g := range append([]string{line.Group}, line.Fallback...) {
-			people := b.people(g)
-			delete(people, requester)
-			delete(people, filer)
-			if len(people) > 0 {
-				planned.Holder, planned.Deciders = g, slices.Sorted(maps.Keys(people))
-				break
-			}
-		}
+		planned.Holder, planned.Deciders = b.holder(append([]string{line.Group}, line.Fallback...),
+			map[string]bool{requester: true, filer: true})
 		p.Approvals = append(p.Approvals, planned)
 	}
 	if len(t.Approvals) > 0 && len(p.Approvals) == 0 {
@@ -78,6 +71,19 @@ func (b *Bundle) Plan(typeKey, requester, filer string, answers map[string]strin
 		}
 	}
 	return p, nil
+}
+
+// holder returns the group that decides a line, the first of the list that holds somebody
+// not excluded, with those people; "" when nobody may.
+func (b *Bundle) holder(groups []string, excluded map[string]bool) (string, []string) {
+	for _, g := range groups {
+		people := b.people(g)
+		maps.DeleteFunc(people, func(p string, _ bool) bool { return excluded[p] })
+		if len(people) > 0 {
+			return g, slices.Sorted(maps.Keys(people))
+		}
+	}
+	return "", nil
 }
 
 func (b *Bundle) mayFile(t *RequestType, requester, filer string) error {

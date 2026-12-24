@@ -194,6 +194,16 @@ type storedContent struct {
 	Files map[string]string `json:"files"`
 }
 
+// bundle parses the files a set of definitions was stored with.
+func (c storedContent) bundle() (*Bundle, error) {
+	sources := map[string][]byte{}
+	for name, text := range c.Files {
+		sources[name] = []byte(text)
+	}
+	b, _, err := FromSources(sources)
+	return b, err
+}
+
 // Active returns the definitions in force, store.ErrNotFound when none ever were. It
 // parses what was validated at activation and does not validate it again, so that a
 // release with stricter rules keeps serving its tickets.
@@ -208,11 +218,7 @@ func (s *Store) Active(ctx context.Context) (*Definitions, error) {
 	if err != nil {
 		return nil, err
 	}
-	sources := map[string][]byte{}
-	for name, text := range content.Files {
-		sources[name] = []byte(text)
-	}
-	if d.Bundle, _, err = FromSources(sources); err != nil {
+	if d.Bundle, err = content.bundle(); err != nil {
 		return nil, fmt.Errorf("desk: definitions of revision %d, in force: %w", d.Revision, err)
 	}
 	return &d, nil
