@@ -64,7 +64,8 @@ func (w *Wiring) deskLoader(d server.Deps, log *audit.Log) *desk.Loader {
 		return nil
 	}
 	e := w.deskEngine(d)
-	return &desk.Loader{Store: e.Store, Dir: w.cfg.Desk.DefinitionsDir, Audit: log, Log: d.Log, OnActivate: e.Reassess}
+	// Who holds the lines awaiting approval follows the groups, in the same transaction.
+	return &desk.Loader{Store: e.Store, Dir: w.cfg.Desk.DefinitionsDir, Audit: log, Log: d.Log, OnActivate: e.Activated}
 }
 
 // deskService is what the REST API serves the desk from: nil without a desk block, and

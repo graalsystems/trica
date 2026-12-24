@@ -161,7 +161,7 @@ func mayDecide(b *Bundle, ticket *Ticket, lines []ApprovalLine, line *ApprovalLi
 		return "", false
 	}
 	excluded := excludedFrom(ticket, lines)
-	holder, people := b.holder(line.chain(), excluded)
+	holder, people := b.holderOf(line, excluded)
 	return holder, slices.Contains(people, email)
 }
 

@@ -402,6 +402,11 @@ func (c *Config) validate() error {
 	if c.Desk != nil && (c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0) {
 		return errors.New("config: desk needs auth.oidc.interactive_clients: the clients people sign in to (ADR 0074)")
 	}
+	if c.Desk != nil {
+		if err := c.Desk.Validate(); err != nil {
+			return fmt.Errorf("config: %w", err)
+		}
+	}
 	if t := c.Transport; t.Addr != "" && (t.CADir == "" || len(t.Hosts) == 0) {
 		return errors.New("config: transport.addr needs transport.ca_dir and transport.hosts")
 	}

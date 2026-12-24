@@ -20,7 +20,7 @@ const (
 
 // caller is a principal as the desk's groups name it.
 type caller struct {
-	kind   string // memberPerson or memberSource
+	kind string // memberPerson or memberSource
 	// member is the address, or the source. A person whose address is held by another account
 	// has none here: they read what they filed under their subject, and no more.
 	member  string
