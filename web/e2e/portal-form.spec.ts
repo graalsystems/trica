@@ -51,6 +51,8 @@ test("a requester picks a model, sees who will approve and sends it", async ({ p
 
 test("the desk speaks the reader's language, titles and groups included", async ({ page }) => {
   await signInAs(page, "alice");
+  // Signing in is over before the language changes and the page is left.
+  await expect(page.getByRole("heading", { level: 2, name: "Standard hardware" })).toBeVisible();
   await page.evaluate(() => window.localStorage.setItem("trica.locale", "fr"));
   await page.goto("/portal/new/standard-hardware");
   await page.getByRole("radio", { name: /^Écran/ }).check();
