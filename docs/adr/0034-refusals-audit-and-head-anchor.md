@@ -1,6 +1,6 @@
 # ADR-0034: The server audits refusals in front of its handlers and anchors the chain's head
 
-- **Status**: accepted (2026-10)
+- **Status**: accepted (2026-10), amended (2026-12: anonymous refusals are sampled)
 - **Concerns**: `internal/audit` (`NewMiddleware`, `Options`, `Log.Head`), `internal/wiring`
   (`limit`, `runAuditAnchor`), `internal/auth` (`WithPrincipal`, `RecordReason`),
   `internal/server` (`audit` section). Closes issue #56; completes ADR 0013 and ADR 0025.
@@ -33,8 +33,8 @@ turned against the database.
    peer, or what a proxy of `http.trusted_proxies` reports in `X-Forwarded-For`) per
    `audit.rate_limited_every` (one minute); the next entry of that caller carries the number
    left out in `details.suppressed`. A caller whose period ends with a count no entry carried
-   has it logged (`rate-limited requests not recorded in the audit log`). 401s are not sampled:
-   they are bounded by the rate limiter, which counts unauthenticated requests per address.
+   has it logged (`rate-limited requests not recorded in the audit log`). A principal's 401 and
+   403 are not sampled; those of requests that did not authenticate are (amendment below).
 4. **The refusal names who was refused and why.** The rate limiter's authentication
    (`wiring.limit`) gives the principal to the audit slot (`auth.WithPrincipal` does it for
    every caller) and records why a credential did not authenticate (`auth.RecordReason`). The
@@ -66,5 +66,25 @@ turned against the database.
   authentication) and the health and metrics endpoints.
 - A 403 on a read inside a handler (a site-scoped principal asking for another site's object)
   is recorded by the middleware with the HTTP status, not a domain action.
-- Under a sustained flood from many addresses, the sampler holds one key per address for a
-  period: memory grows with the number of distinct callers in one minute, then is swept.
+- Under a sustained flood of 429s from many principals, the sampler holds one key per principal
+  for a period. Anonymous callers are bounded by the cap of the amendment below.
+
+## Amendment (2026-12): anonymous refusals are sampled
+
+A 401 was recorded every time, on the ground that the rate limiter bounds them. It bounds them
+per address and per second, not in total: on a host reachable from the Internet, anyone can add
+rows without end to a log that is chained and cannot be purged.
+
+- Every refusal (401, 403, 429) of a request that did not authenticate, a bad credential
+  included, is sampled: one entry per status, client address (an IPv6 /64 counts as one) and
+  `audit.rate_limited_every`.
+- Addresses are cheap, so the entries of a period are also capped at 20, all addresses together
+  (per replica; not configurable). The next entry carries what the cap left out in
+  `details.suppressed_over_cap`. At the default period that is at most 28,800 rows a day and
+  replica.
+- `trica_audit_anonymous_refusals_total{status}` counts every anonymous refusal.
+- A principal's refusals are unchanged: every 401 and 403 is recorded, its 429s are sampled.
+
+The cost: during a flood the log holds a sample, and an anonymous attempt that matters (a
+guessed credential) can be one of those left out. The counter shows the flood; the addresses
+are in the access logs of the proxy.

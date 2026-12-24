@@ -189,12 +189,20 @@ fetched once with a timeout and a size limit, and never followed to a non-`https
 
 ## Audit log
 
-Every mutating request (not GET, HEAD, OPTIONS) and every denied request (401, 403, 429) is
-recorded once the response is decided; with `RefusalsOnly` (what the server mounts), the
+Every mutating request (not GET, HEAD, OPTIONS) and every denied request (401, 403, 429) of a
+principal is recorded once the response is decided (the sampling below is the exception); with `RefusalsOnly` (what the server mounts), the
 denied ones only, the handlers recording their calls. A request whose handler appended an
-entry with the request's context gets no second one. A 429 is recorded once per caller and
+entry with the request's context gets no second one. A principal's 429 is recorded once per
 `audit.rate_limited_every` (one minute); the next entry of that caller counts the others in
 `details.suppressed`, and a count no entry will carry is logged when the caller is forgotten.
+
+The log is chained and never purged, so requests that did not authenticate (no credential, a bad
+one) cannot each add a row: their refusals (401, 403, 429) are recorded once per status, client
+address (an IPv6 /64 counts as one) and period, and no more than 20 per period and replica, all
+addresses together. The next entry counts the repeats in `details.suppressed` and what the cap
+left out in `details.suppressed_over_cap`; `trica_audit_anonymous_refusals_total{status}` counts
+every one of them. Under a flood the log therefore holds a sample, not every address: alert on
+the counter, and read the addresses in the ingress logs.
 
 | Field | Content |
 |---|---|

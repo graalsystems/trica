@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/audit"
@@ -149,8 +152,25 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 		cache:   graph.NewCache(d.Store, d.Schema),
 		refusals: audit.NewMiddleware(al, audit.Options{
 			RefusalsOnly: true, RateLimitedEvery: w.cfg.Audit.RateLimitedEvery, Logger: d.Log,
+			OnAnonymousRefusal: anonymousRefusals(d.Metrics),
 		}),
 	}, nil
+}
+
+// anonymousRefusals counts the refusals of callers that did not authenticate:
+// the audit log holds a sample of them (ADR 0034), the counter their total.
+func anonymousRefusals(reg prometheus.Registerer) func(int) {
+	total := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "trica_audit_anonymous_refusals_total",
+		Help: "Refusals (401, 403, 429) of requests that did not authenticate, sampled in the audit log or not.",
+	}, []string{"status"})
+	for _, s := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests} {
+		total.WithLabelValues(strconv.Itoa(s))
+	}
+	if reg != nil {
+		reg.MustRegister(total)
+	}
+	return func(status int) { total.WithLabelValues(strconv.Itoa(status)).Inc() }
 }
 
 // collectTargets loads the targets file once, for the collection component
