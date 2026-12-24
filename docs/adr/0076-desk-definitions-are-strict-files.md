@@ -28,12 +28,21 @@ works that way.
    restriction, a retention or an agent's limits must not load without it. Anchors and aliases
    are refused because they would let a key reach a place the table does not look at.
 5. **Parsing and validating are separate.** The parser answers "is this the format"; whether
-   the definitions make sense (references, an approval nobody can give) is the validator's,
-   a later step.
+   the definitions make sense is the validator's.
+6. **The validator proves the approvals rather than trusting them.** It tries every answer
+   that changes which lines apply and every pair of requester and filer, searching the
+   orders in which people may decide: a filing with no line, an amount between two
+   thresholds and a line with nobody left to decide it are refused before the definitions
+   reach a server.
+7. **Two evaluators, one set of vectors.** The browser previews the form with its own
+   implementation of the conditions; `internal/desk/testdata/conditions.json` is run by the
+   Go tests and by vitest, and a change to it runs both in CI.
 
 ## Consequences
 
 - A release that starts serving a key changes the table; the format version stays 1.
+- A definition that is valid today can be refused after a change of groups alone: the proofs
+  read the members.
 - A bundle using a later feature fails in the deployment's checks before it reaches a server.
 - Adding a key that is not in the grammar is a change of the code, the table and this format.
 - The releases in the table are the planned ones; a feature that moves changes the table.
