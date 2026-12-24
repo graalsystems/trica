@@ -213,6 +213,10 @@ func (s *Server) dispatch(ctx context.Context, req *gosdk.CallToolRequest, resol
 	out, err = h(t)
 	if err != nil {
 		status, slug, detail, internal := api.ErrorInfo(err)
+		var refused *deskFailure
+		if errors.As(err, &refused) {
+			status, slug, detail, internal = refused.status, refused.slug, refused.detail, false
+		}
 		if internal {
 			s.log.Error("mcp: internal error", slog.String("tool", name), slog.String("actor", p.Subject), slog.Any("error", err))
 		}
