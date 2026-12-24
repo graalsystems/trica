@@ -225,6 +225,10 @@ func (e *Engine) CompleteTask(ctx context.Context, ticketID, taskID, note string
 // it. Only its requester may, or its filer while the requester is a future colleague who
 // has no address.
 func (e *Engine) Cancel(ctx context.Context, ticketID string, by Viewer) (*Ticket, error) {
+	// A token exchanged for a person is a program acting for them: it withdraws nothing.
+	if by.Principal != nil && by.Principal.Delegated {
+		return nil, ErrHumanOnly
+	}
 	email, err := person(by.Principal)
 	if err != nil {
 		return nil, err

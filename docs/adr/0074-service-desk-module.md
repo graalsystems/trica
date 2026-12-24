@@ -161,6 +161,16 @@ ADRs.
 - **The task waits for the provider** (`waiting_external`) from the click, delivered or not.
   A reference holds no space and no `@`, and matches the provider's `ref_pattern`.
 
+## Software agents
+
+- **A token scope of its own, `desk`**: `desk.use` and nothing else, on the desk's MCP endpoint
+  only. It expires, takes no other scope, and is bound to a source.
+- **An agent is a member of a group through that source**, never of an approval or fallback
+  group. Its visibility is that of its groups, on the types whose `agents.mode` allows agents.
+- **The server holds the limits**, whatever a client offers: an agent never files, decides,
+  sends to a provider, cancels or does a task, and a token exchanged for a person never decides,
+  sends or cancels.
+
 ## Consequences
 
 - A second domain in the product, with its own tables and its own rules; the inventory's rules

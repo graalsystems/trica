@@ -28,8 +28,8 @@ import (
 // token goes to stdout and nowhere else: not to the log, not to an error.
 
 const adminUsage = `usage:
-  trica token create --name N --owner SUBJECT --roles R1,R2 --scopes read|write|admin
-                     [--types T1,T2] [--sites S1,S2] [--expires 720h] [--config FILE]
+  trica token create --name N --owner SUBJECT --roles R1,R2 --scopes read|write|admin|desk
+                     [--types T1,T2] [--sites S1,S2] [--source KIND:NAME] [--expires 720h] [--config FILE]
   trica token list   [--config FILE]
   trica token revoke --id N [--config FILE]
   trica enrol create --binding KIND:NAME [--ttl 24h] [--config FILE]
@@ -65,7 +65,7 @@ func runToken(ctx context.Context, args []string, stdout, stderr io.Writer, gete
 		f.name = fs.String("name", "", "token name (required)")
 		f.owner = fs.String("owner", "", "subject of the user owning the token (required)")
 		f.roles = fs.String("roles", "", "owner roles, comma separated, defined in the RBAC policy (required)")
-		f.scopes = fs.String("scopes", "", "read, write or admin, comma separated (required)")
+		f.scopes = fs.String("scopes", "", "read, write or admin, comma separated; or desk alone, for an agent of the service desk (required)")
 		f.types = fs.String("types", "", "restrict the token to these object types")
 		f.sites = fs.String("sites", "", "restrict the token to these sites")
 		f.source = fs.String("source", "", "source its batches are attributed to, e.g. arista:sw-a1 (default: api:token-<id>)")

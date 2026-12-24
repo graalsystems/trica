@@ -372,3 +372,32 @@ func TestDeskTablesGoWithTheirMigration(t *testing.T) {
 		t.Errorf("%d desk tables and sequences came back, want %d", n, want)
 	}
 }
+
+// Migration 00017 lets a token take the desk scope; rolling it back keeps the row of such a
+// token, revoked and with no scope.
+func TestDeskTokenScopeGoesWithItsMigration(t *testing.T) {
+	s := testdb.New(t)
+	ctx := context.Background()
+	// Each row needs a hash of its own.
+	insert := `INSERT INTO api_tokens (name, hash, scopes, created_by)
+		VALUES ('agent', convert_to(gen_random_uuid()::text, 'UTF8'), ARRAY['desk'], 'user:x')`
+	if _, err := s.Pool.Exec(ctx, insert); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MigrateDownOne(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var live int
+	if err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM api_tokens WHERE revoked_at IS NULL OR cardinality(scopes) > 0`).Scan(&live); err != nil || live != 0 {
+		t.Fatalf("%d desk token(s) survive, %v", live, err)
+	}
+	if _, err := s.Pool.Exec(ctx, insert); err == nil {
+		t.Error("the desk scope is still accepted")
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if _, err := s.Pool.Exec(ctx, insert); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -88,6 +88,21 @@ func ValidTokenSource(source string) error {
 	return nil
 }
 
+// checkDeskToken holds the rules of a token of the "desk" scope (ADR 0074).
+func checkDeskToken(p CreateParams) error {
+	switch {
+	case len(p.Scopes) != 1:
+		return fmt.Errorf("%w: the desk scope takes no other scope", ErrInvalidToken)
+	case p.ExpiresAt == nil:
+		return fmt.Errorf("%w: a desk token must expire", ErrInvalidToken)
+	case p.Source == "":
+		return fmt.Errorf("%w: a desk token needs a source, which is how the desk's groups name it", ErrInvalidToken)
+	case len(p.Types) > 0 || len(p.Sites) > 0:
+		return fmt.Errorf("%w: a desk token cannot be limited to types or sites", ErrInvalidToken)
+	}
+	return nil
+}
+
 // TokenStore creates, authenticates and revokes API tokens in PostgreSQL.
 //
 // The secret is 256 random bits, so a plain SHA-256 is enough to store: there is nothing to
@@ -121,6 +136,11 @@ func (s *TokenStore) Create(ctx context.Context, owner *Principal, p CreateParam
 	}
 	if strings.TrimSpace(p.Name) == "" || len(p.Scopes) == 0 {
 		return "", nil, fmt.Errorf("%w: a name and at least one scope are required", ErrInvalidToken)
+	}
+	if slices.Contains(p.Scopes, ScopeDesk) {
+		if err := checkDeskToken(p); err != nil {
+			return "", nil, err
+		}
 	}
 	for _, sc := range p.Scopes {
 		if !slices.Contains(Scopes, sc) {

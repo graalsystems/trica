@@ -63,7 +63,7 @@ find a leaked one.
 
 | Property | Meaning |
 |---|---|
-| scopes | `read` allows `read`; `write` allows `read` and `propose`; `admin` allows all four actions |
+| scopes | `read` allows `read`; `write` allows `read` and `propose`; `admin` allows the four inventory actions; `desk` allows `desk.use` ([below](#agents-of-the-service-desk)) |
 | types, sites | optional: the token can only touch these object types and sites; empty = no restriction |
 | expiry | optional; the token is refused from that instant |
 | revocation | takes effect on the next request |
@@ -74,6 +74,23 @@ find a leaked one.
 A scope is a ceiling, never an extension. A token is allowed an action only if its scopes allow
 it **and** its owner roles grant it. Creating a token whose scope needs an action the creator's
 roles cannot perform is refused. Only a user, not a token, can create a token.
+
+#### Agents of the service desk
+
+A software agent of the service desk holds a token of the `desk` scope:
+
+```bash
+trica token create --name desk-clerk --owner alice --roles requester --scopes desk \
+  --source mcp:desk-clerk --expires 2160h
+```
+
+- The token is for the desk's MCP endpoint only: the REST API and `/mcp` answer 403.
+- It takes no other scope and no type or site restriction, it must expire, and it must be bound
+  to a source. The groups of the desk's definitions that list this source in `sources` are the
+  agent's; an approval or fallback group takes no source.
+- It never files, decides, sends to a provider, cancels or does a task: those are a person's.
+- It sees the tickets of the types whose `agents.mode` is `analysis` or `act`, and among them
+  those its groups handle, watch or have a task on.
 
 #### Minting the first token
 
@@ -158,7 +175,7 @@ interactive client that a program can obtain tokens for.
 | `desk.use` | use the service desk ([ADR 0074](../adr/0074-service-desk-module.md)); no desk route is served yet |
 | `desk.admin` | administer the service desk; no desk route is served yet |
 
-No token scope grants a desk action, and a role that holds one cannot be limited to types or sites.
+The only token scope that grants a desk action is `desk`, and it grants `desk.use` alone. A role that holds a desk action cannot be limited to types or sites.
 
 | Default role | Actions |
 |---|---|

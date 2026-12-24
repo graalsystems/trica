@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/graalsystems/trica/internal/auth"
 )
 
 // amountKey is the word a condition reads the amount of a request with.
@@ -105,6 +107,35 @@ func (c *checker) groups() {
 			}
 			seen[lower] = true
 		}
+		sources := map[string]bool{}
+		for _, s := range g.Sources {
+			if err := auth.ValidTokenSource(s); err != nil {
+				c.failf(where, "source %q is not a source a token can be bound to (kind:name)", s)
+			} else if sources[s] {
+				c.failf(where, "source %q is listed twice", s)
+			}
+			sources[s] = true
+		}
+	}
+}
+
+// agents checks what software agents may do on a type.
+func (c *checker) agents(where string, t *RequestType) {
+	a := t.Agents
+	if a == nil {
+		return
+	}
+	if a.Mode == "" {
+		c.failf(where, "agents needs a mode (none, analysis, act)")
+	}
+	for _, g := range a.Groups {
+		c.group(where+", agents.groups", g, false)
+	}
+	if a.Mode != AgentsAct && (len(a.Groups) > 0 || a.MayResolve) {
+		c.failf(where, "agents.groups and agents.may_resolve go with mode act")
+	}
+	if t.Restricted && a.Mode != AgentsNone {
+		c.failf(where, "no agent works a restricted type: agents.mode is none")
 	}
 }
 
@@ -258,6 +289,7 @@ func (c *checker) requestType(t *RequestType) {
 		}
 	}
 	c.tasks(where, t, fields)
+	c.agents(where, t)
 }
 
 func (c *checker) field(where string, f *Field) {

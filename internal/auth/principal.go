@@ -68,6 +68,12 @@ type Principal struct {
 	Owner string
 }
 
+// DeskAgent reports whether the principal is a software agent of the service desk: an API
+// token of the desk scope.
+func (p *Principal) DeskAgent() bool {
+	return p != nil && p.Kind == KindToken && slices.Contains(p.Scopes, ScopeDesk)
+}
+
 // HasRole reports whether the principal holds role.
 func (p *Principal) HasRole(role string) bool {
 	return p != nil && slices.Contains(p.Roles, role)
