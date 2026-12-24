@@ -195,6 +195,105 @@ tests:
         equal:
           path: subjects
           value: [{kind: ServiceAccount, name: RELEASE-NAME-trica-remote-collector, namespace: inventory}]
+  - it: grants none of the link rules unless asked
+    template: templates/remote-collector-rbac.yaml
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+    asserts:
+      - hasDocuments: {count: 2}
+      - documentIndex: 0
+        isKind: {of: ClusterRole}
+      - documentIndex: 0
+        lengthEqual: {path: rules, count: 5}
+      - documentIndex: 0
+        equal: {path: "rules[4].resources", value: [virtualmachineinstances]}
+  - it: grants the volume claims and storage classes only with rbac.storage
+    template: templates/remote-collector-rbac.yaml
+    documentIndex: 0
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.storage: true
+    asserts:
+      - isKind: {of: ClusterRole}
+      - lengthEqual: {path: rules, count: 7}
+      - equal: {path: "rules[5]", value: {apiGroups: [""], resources: [persistentvolumeclaims], verbs: [get, list, watch]}}
+      - equal: {path: "rules[6]", value: {apiGroups: [storage.k8s.io], resources: [storageclasses], verbs: [get, list, watch]}}
+  - it: grants the VirtualServers only with rbac.nginx
+    template: templates/remote-collector-rbac.yaml
+    documentIndex: 0
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.nginx: true
+    asserts:
+      - isKind: {of: ClusterRole}
+      - lengthEqual: {path: rules, count: 6}
+      - equal: {path: "rules[5]", value: {apiGroups: [k8s.nginx.org], resources: [virtualservers], verbs: [get, list, watch]}}
+  - it: grants the NetworkPolicies only with rbac.networkPolicies
+    template: templates/remote-collector-rbac.yaml
+    documentIndex: 0
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.networkPolicies: true
+    asserts:
+      - isKind: {of: ClusterRole}
+      - lengthEqual: {path: rules, count: 6}
+      - equal: {path: "rules[5]", value: {apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: [get, list, watch]}}
+  - it: grants the CiliumNetworkPolicies only with rbac.cilium
+    template: templates/remote-collector-rbac.yaml
+    documentIndex: 0
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.cilium: true
+    asserts:
+      - isKind: {of: ClusterRole}
+      - lengthEqual: {path: rules, count: 6}
+      - equal: {path: "rules[5]", value: {apiGroups: [cilium.io], resources: [ciliumnetworkpolicies], verbs: [get, list, watch]}}
+  - it: grants every link rule together, to the collector's account only
+    template: templates/remote-collector-rbac.yaml
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.storage: true
+      remoteCollector.kubernetes.rbac.nginx: true
+      remoteCollector.kubernetes.rbac.networkPolicies: true
+      remoteCollector.kubernetes.rbac.cilium: true
+    asserts:
+      - hasDocuments: {count: 2}
+      - documentIndex: 0
+        lengthEqual: {path: rules, count: 10}
+      - documentIndex: 0
+        equal: {path: "rules[5].resources", value: [persistentvolumeclaims]}
+      - documentIndex: 0
+        equal: {path: "rules[6].resources", value: [storageclasses]}
+      - documentIndex: 0
+        equal: {path: "rules[7].resources", value: [virtualservers]}
+      - documentIndex: 0
+        equal: {path: "rules[8].resources", value: [networkpolicies]}
+      - documentIndex: 0
+        equal: {path: "rules[9].resources", value: [ciliumnetworkpolicies]}
+      - documentIndex: 1
+        equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: RELEASE-NAME-trica-remote-collector, namespace: inventory}]
+  - it: leaves the in-cluster collector's role alone
+    template: templates/collect-rbac.yaml
+    documentIndex: 0
+    set:
+      collect.enabled: true
+      collect.targets: [{kind: kubernetes, name: prod, address: in-cluster}]
+      collect.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.storage: true
+      remoteCollector.kubernetes.rbac.cilium: true
+    asserts:
+      - isKind: {of: ClusterRole}
+      - equal: {path: metadata.name, value: RELEASE-NAME-trica-collector}
+      - lengthEqual: {path: rules, count: 5}
+  - it: refuses a link rule flag that is not a boolean
+    set:
+      remoteCollector.kubernetes.rbac.enabled: true
+      remoteCollector.kubernetes.rbac.cilium: "yes"
+    asserts:
+      - failedTemplate: {}
   - it: mounts the token with the role
     template: templates/remote-collector-deployment.yaml
     set:

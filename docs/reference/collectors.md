@@ -486,6 +486,12 @@ TLS.
 3. Set `remoteCollector.serverUrl`, `ca.existingConfigMap`, `enrolment.existingSecret` and the
    targets. When `serverUrl` is an address, `serverName` is one of the server's `transport.hosts`.
 
+For an `in-cluster` kubernetes target, `remoteCollector.kubernetes.rbac` grants the same read-only
+ClusterRole as `collect.kubernetes.rbac`, bound to the collector's own service account, with the
+same flags, all off by default: `rbac.argocd` and `rbac.argocdNamespace` (ADR 0069), `rbac.storage`
+for the option `links_storage`, `rbac.nginx` for `endpoints_nginx`, `rbac.networkPolicies` for
+`links_network_policies` and `rbac.cilium` for `links_cilium` (ADR 0075).
+
 Once every target has its certificate (`trica_collector_sent_batches_total` counts for each) the
 token Secret can be deleted. The state volume is what must be kept. A target added later needs
 its own token.
