@@ -37,6 +37,13 @@ works that way.
 7. **Two evaluators, one set of vectors.** The browser previews the form with its own
    implementation of the conditions; `internal/desk/testdata/conditions.json` is run by the
    Go tests and by vitest, and a change to it runs both in CI.
+8. **A lock beside the definitions.** `desk.lock` records the revision and a fingerprint of
+   every group, provider, catalog and type, taken from the values as written: comments and
+   the order of keys do not count, and a release that learns a new key does not change the
+   fingerprint of definitions that do not use it. `trica desk lock --check`, run in the
+   checks of the repository that holds them, fails when a content changes without the
+   revision rising. It is checked where the change is reviewed because a server only ever
+   sees one version.
 
 ## Consequences
 

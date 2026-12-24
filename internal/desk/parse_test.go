@@ -20,7 +20,7 @@ func TestExamplesParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) < 2 || b.Revision != 1 || len(b.Types) != 2 || len(b.Groups) == 0 || len(b.Catalogs) == 0 || len(b.Providers) != 1 {
+	if len(files) < 2 || b.Revision != 1 || len(b.Types) != 4 || len(b.Groups) == 0 || len(b.Catalogs) == 0 || len(b.Providers) != 1 {
 		t.Fatalf("files %v, bundle %+v", files, b)
 	}
 	hw := b.Types[0]

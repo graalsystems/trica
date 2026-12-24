@@ -1,14 +1,14 @@
 # Desk definitions
 
 > Format `trica-desk`, version 1 ([ADR 0076](../adr/0076-desk-definitions-are-strict-files.md)).
-> So far no command and no server reads these files; the rules below are those of the
-> validator (`internal/desk`, see [What is refused](#what-is-refused)).
+> So far no server reads these files. [`trica desk`](desk-cli.md) checks them, previews who
+> would approve a request and locks their revision (see [What is refused](#what-is-refused)).
 
 A definitions directory holds `*.yaml` / `*.yml` files (hidden files are ignored), at most
 4 MiB together. Each file starts with `format: trica-desk` and `version: 1`. Exactly one
 declares `revision`, a positive integer for the whole set. Unknown keys, anchors, aliases,
 several documents in one file and a name declared by two files are refused. Generic examples:
-[`docs/examples/desk/`](../examples/desk/).
+[`docs/examples/desk/`](../examples/desk/), with their `desk.lock`.
 
 Labels (`label`, `title`, `description`, `help`) map a language code to a text.
 `everyone` is a reserved group meaning any caller of the desk.
