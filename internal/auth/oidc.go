@@ -40,6 +40,11 @@ type OIDCConfig struct {
 	// Audience lists the accepted `aud` values (the client id of trica, the API audience).
 	// At least one is required: a token minted for another service is not ours.
 	Audience []string
+	// MCPAudience lists `aud` values accepted on the MCP endpoints only: a token that has
+	// one of them and none of Audience is refused unless the request's context allows it
+	// (AllowMCPAudience), and is never interactive. It is the audience of a token exchanged
+	// for a person to talk to the MCP server, which must not become a REST caller.
+	MCPAudience []string
 	// Algorithms is the allow-list; RS256 and ES256 when empty. Only those two are accepted
 	// at all, so "none" and HMAC algorithms can never be enabled by configuration.
 	Algorithms []string
@@ -277,6 +282,14 @@ func (v *Verifier) key(ctx context.Context, kid string) (*jose.JSONWebKey, error
 	return nil, fmt.Errorf("%w: unknown key id", ErrTokenInvalid)
 }
 
+type mcpAudienceKey struct{}
+
+// AllowMCPAudience returns ctx for a request to an MCP endpoint, where a token of an
+// audience of OIDCConfig.MCPAudience is accepted.
+func AllowMCPAudience(ctx context.Context) context.Context {
+	return context.WithValue(ctx, mcpAudienceKey{}, true)
+}
+
 // Verify validates a bearer JWT and returns the user principal.
 func (v *Verifier) Verify(ctx context.Context, raw string) (*Principal, error) {
 	// The allow-list is applied while parsing, before any key is looked up: "none" and
@@ -315,11 +328,17 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Principal, error) {
 	}
 	err = std.ValidateWithLeeway(jwt.Expected{
 		Issuer:      v.cfg.Issuer,
-		AnyAudience: v.cfg.Audience,
+		AnyAudience: slices.Concat(v.cfg.Audience, v.cfg.MCPAudience),
 		Time:        v.now(),
 	}, v.cfg.Leeway)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTokenInvalid, err)
+	}
+	// Closed by default: only a request that says it is for an MCP endpoint takes a token
+	// of an MCP audience.
+	mcpOnly := !slices.ContainsFunc(v.cfg.Audience, std.Audience.Contains)
+	if mcpOnly && ctx.Value(mcpAudienceKey{}) == nil {
+		return nil, fmt.Errorf("%w: the audience is accepted on the MCP endpoints only", ErrTokenInvalid)
 	}
 	if len(v.cfg.InteractiveClients) > 0 && isIDToken(all) {
 		return nil, fmt.Errorf("%w: an ID token is not an API credential", ErrTokenInvalid)
@@ -343,7 +362,7 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Principal, error) {
 			p.Actor = claimString(m["sub"])
 		}
 	}
-	p.Interactive = v.interactive(p)
+	p.Interactive = !mcpOnly && v.interactive(p)
 	return p, nil
 }
 

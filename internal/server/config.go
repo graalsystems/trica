@@ -163,6 +163,10 @@ type MCPConfig struct {
 	// DisableLocalhostProtection turns off the MCP SDK's Host-header check for
 	// a server listening on a loopback address behind a same-host proxy.
 	DisableLocalhostProtection bool `yaml:"disable_localhost_protection"`
+	// Audiences lists `aud` values accepted on the MCP endpoints only, besides those of
+	// auth.oidc.audience: the audience of the tokens an assistant obtains for a person. A
+	// token of one of them is refused by the REST API (ADR 0083).
+	Audiences []string `yaml:"audiences"`
 }
 
 // TransportConfig is the "transport" section (ADR 0008, 0025).
@@ -370,6 +374,16 @@ func (c *Config) validate() error {
 	}
 	if o := c.Auth.OIDC; o != nil && (o.Issuer == "" || len(o.Audience) == 0) {
 		return errors.New("config: auth.oidc needs an issuer and at least one audience")
+	}
+	if len(c.MCP.Audiences) > 0 {
+		if c.Auth.OIDC == nil {
+			return errors.New("config: mcp.audiences needs auth.oidc")
+		}
+		for _, a := range c.MCP.Audiences {
+			if a == "" || slices.Contains(c.Auth.OIDC.Audience, a) {
+				return fmt.Errorf("config: mcp.audiences: %q is empty or also in auth.oidc.audience, which the REST API accepts", a)
+			}
+		}
 	}
 	if c.HTTP.PortalAddr != "" && c.Auth.OIDC == nil {
 		return errors.New("config: http.portal_addr needs auth.oidc: the portal takes no API token (ADR 0079)")

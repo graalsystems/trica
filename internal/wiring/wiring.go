@@ -152,6 +152,7 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 	if o := w.cfg.Auth.OIDC; o != nil {
 		cfg := oidcConfig(o, pol)
 		cfg.HTTPClient = w.oidcClient
+		cfg.MCPAudience = w.cfg.MCP.Audiences
 		a.OIDC, err = startOIDC(d.Log, cfg)
 		if err != nil {
 			return nil, err
