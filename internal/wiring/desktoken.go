@@ -21,3 +21,11 @@ func refuseDeskTokens(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// allowMCPAudience marks the requests of the MCP endpoints, where a token of
+// mcp.audiences is accepted (ADR 0083). Every other listener and path refuses it.
+func allowMCPAudience(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(auth.AllowMCPAudience(r.Context())))
+	})
+}

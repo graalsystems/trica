@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/graalsystems/trica/internal/desk"
+	"github.com/graalsystems/trica/internal/store"
 )
 
 // Page sizes.
@@ -39,7 +40,7 @@ func (s *Server) toolDeskTypes(t *tc, _ deskNoArgs) (deskTypes, error) {
 	if err != nil {
 		return deskTypes{}, err
 	}
-	revision, offered, err := s.cfg.Desk.Catalogue(t.ctx, by.Principal)
+	revision, offered, err := s.cfg.Desk.Types(t.ctx, by)
 	if err != nil {
 		return deskTypes{}, err
 	}
@@ -82,7 +83,7 @@ func (s *Server) toolDeskDescribe(t *tc, in deskTypeArgs) (deskTypeDetail, error
 	if err != nil {
 		return deskTypeDetail{}, err
 	}
-	revision, o, err := s.cfg.Desk.Describe(t.ctx, in.Type, by.Principal)
+	revision, o, err := s.describe(t, in.Type, by)
 	if err != nil {
 		return deskTypeDetail{}, err
 	}
@@ -100,6 +101,20 @@ func (s *Server) toolDeskDescribe(t *tc, in deskTypeArgs) (deskTypeDetail, error
 		out.Fields[i].Options = []deskOption{}
 	}
 	return out, nil
+}
+
+// describe is one of the types the caller is offered.
+func (s *Server) describe(t *tc, key string, by desk.Viewer) (int, *desk.Offered, error) {
+	revision, all, err := s.cfg.Desk.Types(t.ctx, by)
+	if err != nil {
+		return 0, nil, err
+	}
+	for i := range all {
+		if all[i].Type.Key == key {
+			return revision, &all[i], nil
+		}
+	}
+	return 0, nil, store.ErrNotFound
 }
 
 // auditTarget keeps an identifier as the target of an audit entry, never anything else.
@@ -120,7 +135,7 @@ func (s *Server) toolDeskOptions(t *tc, in deskOptionsArgs) (deskOptions, error)
 	if err != nil {
 		return deskOptions{}, err
 	}
-	_, o, err := s.cfg.Desk.Describe(t.ctx, in.Type, by.Principal)
+	_, o, err := s.describe(t, in.Type, by)
 	if err != nil {
 		return deskOptions{}, err
 	}
@@ -176,7 +191,8 @@ func (s *Server) toolDeskSearch(t *tc, in deskSearchArgs) (deskSearch, error) {
 		return deskSearch{}, err
 	}
 	got, total, err := s.cfg.Desk.Search(t.ctx, by,
-		desk.TicketFilter{Mine: in.Mine, State: in.State, Type: in.Type, Query: in.Query}, limit, offset)
+		desk.SearchFilter{TicketFilter: desk.TicketFilter{Mine: in.Mine, State: in.State}, Type: in.Type, Query: in.Query},
+		limit, offset)
 	if err != nil {
 		return deskSearch{}, err
 	}

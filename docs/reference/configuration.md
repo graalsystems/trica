@@ -48,6 +48,7 @@ secret does not exist (the UI is a public PKCE client).
 | `mcp.disabled` | | `false` | Leave `/mcp` unmounted. |
 | `mcp.graph_refresh` | | `1m` | The dependency graph, read by the MCP graph tools and by the topology map (`GET /topology/map`, also with `mcp.disabled`), is rebuilt on the next read after a commit, made by this server or announced by another replica on the `trica_changes` channel (ADR 0032); and at most this late after a commit whose notification was lost (a listener reconnecting, a pooler in transaction mode). |
 | `mcp.disable_localhost_protection` | | `false` | Accept loopback `Host` headers behind a same-host proxy. |
+| `mcp.audiences` | | none | Token audiences accepted on `/mcp` and `/mcp/desk` only, besides `auth.oidc.audience`: that of the tokens an assistant obtains for a person. The REST API refuses them, and they never count as a person at a keyboard. None may be in `auth.oidc.audience` (ADR 0083). |
 | `deduce.disabled` | | `false` | Stop the cabling deducer. |
 | `deduce.interval` | | `5m` | Time between deduction passes; one replica deduces at a time. Also the time between device type library passes. |
 | `web.disabled` | | `false` | Leave `/` unmounted. |

@@ -22,9 +22,8 @@ import (
 // Desk is the service desk as its MCP endpoint uses it; *desk.Engine implements it.
 type Desk interface {
 	Identify(ctx context.Context, by desk.Viewer) (*desk.Identity, error)
-	Catalogue(ctx context.Context, p *auth.Principal) (int, []desk.Offered, error)
-	Describe(ctx context.Context, key string, p *auth.Principal) (int, *desk.Offered, error)
-	Search(ctx context.Context, by desk.Viewer, f desk.TicketFilter, limit, offset int) ([]desk.Ticket, int, error)
+	Types(ctx context.Context, by desk.Viewer) (int, []desk.Offered, error)
+	Search(ctx context.Context, by desk.Viewer, f desk.SearchFilter, limit, offset int) ([]desk.Ticket, int, error)
 	View(ctx context.Context, ref string, by desk.Viewer) (*desk.Details, error)
 }
 

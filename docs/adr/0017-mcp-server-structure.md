@@ -85,3 +85,8 @@ because every later tool follows them.
 - The graph adapter is untested until the graph PR merges; the contract tests use a canned
   graph.
 - Resources, prompts and a rate limit are not part of this decision and are not built.
+
+## Amendment (2026-12)
+
+The service desk has a second endpoint, `/mcp/desk`, with its own tools and a stricter audit
+record: see ADR 0083. The rules above are those of `/mcp`.

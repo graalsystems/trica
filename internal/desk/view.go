@@ -103,10 +103,10 @@ func (s *Store) read(ctx context.Context, fn func(*Tx) error) error {
 	return s.DB.InTx(ctx, func(tx pgx.Tx) error { return fn(&Tx{tx: tx}) })
 }
 
-// View returns a ticket somebody may see, named by identifier or key, and
-// store.ErrNotFound for any other.
+// View returns a ticket a caller, person or software agent, may see, named by identifier
+// or key, and store.ErrNotFound for any other.
 func (e *Engine) View(ctx context.Context, ref string, by Viewer) (*Details, error) {
-	email, err := person(by.Principal)
+	c, err := callerOf(by)
 	if err != nil {
 		return nil, err
 	}
@@ -116,11 +116,18 @@ func (e *Engine) View(ctx context.Context, ref string, by Viewer) (*Details, err
 	}
 	var out *Details
 	err = e.Store.read(ctx, func(t *Tx) error {
-		ticket, err := t.seen(ctx, id, email, by.DeskAdmin)
+		current, err := e.inForce(ctx, t.tx)
 		if err != nil {
 			return err
 		}
-		out, err = e.details(ctx, t, ticket, by, email)
+		if current == nil {
+			return store.ErrNotFound // a ticket is filed under definitions
+		}
+		ticket, err := visible(ctx, t.tx, current, c, id)
+		if err != nil {
+			return err
+		}
+		out, err = e.details(ctx, t, ticket, by, c)
 		return err
 	})
 	if err != nil {
@@ -129,7 +136,13 @@ func (e *Engine) View(ctx context.Context, ref string, by Viewer) (*Details, err
 	return out, nil
 }
 
-func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, email string) (*Details, error) {
+func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, c caller) (*Details, error) {
+	// An agent has no address, and no address is an agent's.
+	agent := c.kind == memberSource
+	email := ""
+	if !agent {
+		email = c.member
+	}
 	d := &Details{Ticket: ticket, Answers: []Answer{}, Lines: []LineView{}, Duplicates: []Duplicate{},
 		Allowed: []string{}, Blocked: []Blocked{}}
 	filed, err := e.definitionsAt(ctx, t.tx, ticket.DefinitionRevision)
@@ -137,8 +150,11 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 		return nil, err
 	}
 	d.Type = filed.Bundle.requestType(ticket.TypeKey)
-	if d.Insider, err = t.insider(ctx, ticket, email, by.DeskAdmin); err != nil {
-		return nil, err
+	// An agent sees a ticket only through a group that works it.
+	if d.Insider = agent; !agent {
+		if d.Insider, err = t.insider(ctx, ticket, email, by.DeskAdmin); err != nil {
+			return nil, err
+		}
 	}
 	// An anonymised ticket has no form left.
 	var form map[string]any
@@ -161,7 +177,9 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 		v := LineView{ApprovalLine: l}
 		if l.State == ApprovalRequested && ticket.State == StateAwaitingApproval {
 			requested = true
-			_, v.MayDecide = mayDecide(current.Bundle, ticket, lines, &l, email, by.Principal.Subject)
+			if !agent {
+				_, v.MayDecide = mayDecide(current.Bundle, ticket, lines, &l, email, by.Principal.Subject)
+			}
 			mine = mine || v.MayDecide
 		}
 		d.Lines = append(d.Lines, v)
@@ -185,7 +203,9 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 		}
 	}
 
-	d.allow(ActComment)
+	if !agent {
+		d.allow(ActComment)
+	}
 	if d.Insider {
 		d.allow(ActCommentInternal)
 	}
@@ -193,13 +213,15 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 		switch {
 		case mine && by.Principal.Interactive:
 			d.allow(ActDecide)
-		case mine:
+		case mine || agent:
 			d.block(ActDecide, ErrHumanOnly.Error())
 		default:
 			d.block(ActDecide, ErrNotEligible.Error())
 		}
 	}
-	if _, err := NextTicketState(ticket.State, TicketCancel); actsAsRequester(ticket, email) {
+	if _, err := NextTicketState(ticket.State, TicketCancel); agent {
+		return d, nil
+	} else if actsAsRequester(ticket, email) {
 		if err == nil {
 			d.allow(ActCancel)
 		} else {
