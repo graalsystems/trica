@@ -35,7 +35,8 @@ var ErrBindingRefused = errors.New("transport: binding not granted by this token
 var ErrBindingInUse = errors.New("transport: binding already enrolled")
 
 // classLockSpace is the first key of the transaction advisory lock that
-// serialises the class enrolments of one binding. The two-key form does not
+// serialises what issues or revokes the certificates of one binding: class
+// enrolments, renewals and revocations. The two-key form does not
 // overlap the one-key locks of the deducer, the engine and the audit log.
 const classLockSpace = 7426300
 
@@ -196,11 +197,20 @@ func (r *Registry) enrol(ctx context.Context, token, requested string, issue fun
 	return cert, nil
 }
 
+// lockName takes, until the end of tx, the advisory lock of binding, held by
+// whatever issues or revokes its certificates.
+func lockName(ctx context.Context, tx pgx.Tx, binding string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2))`, classLockSpace, binding); err != nil {
+		return fmt.Errorf("transport: lock binding: %w", err)
+	}
+	return nil
+}
+
 // lockBinding takes the class enrolment lock of binding until the end of tx,
 // then refuses the binding if a certificate still valid at now holds it.
 func lockBinding(ctx context.Context, tx pgx.Tx, binding string, now time.Time) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2))`, classLockSpace, binding); err != nil {
-		return fmt.Errorf("transport: lock binding: %w", err)
+	if err := lockName(ctx, tx, binding); err != nil {
+		return err
 	}
 	var held bool
 	err := tx.QueryRow(ctx,
@@ -217,13 +227,34 @@ func lockBinding(ctx context.Context, tx pgx.Tx, binding string, now time.Time) 
 	return nil
 }
 
-// renew signs with issue and records the certificate.
-func (r *Registry) renew(ctx context.Context, binding string, issue func() (*x509.Certificate, error)) (*x509.Certificate, error) {
-	cert, err := issue()
+// errRevoked is a renewal whose presenting certificate was revoked while the
+// request was in flight.
+var errRevoked = errors.New("transport: certificate revoked")
+
+// renew signs with issue and records the certificate that succeeds presented.
+// It takes the lock of the binding, as a revocation does, and checks presented
+// under it: a renewal cannot slip a new certificate past a revocation that
+// runs at the same time.
+func (r *Registry) renew(ctx context.Context, binding, presented string, issue func() (*x509.Certificate, error)) (*x509.Certificate, error) {
+	var cert *x509.Certificate
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := lockName(ctx, tx, binding); err != nil {
+			return err
+		}
+		var revoked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM revoked_certs WHERE serial = $1)`, presented).Scan(&revoked); err != nil {
+			return fmt.Errorf("transport: revocation check: %w", err)
+		}
+		if revoked {
+			return errRevoked
+		}
+		var err error
+		if cert, err = issue(); err != nil {
+			return err
+		}
+		return recordIssued(ctx, tx, cert, binding, r.now())
+	})
 	if err != nil {
-		return nil, err
-	}
-	if err := recordIssued(ctx, r.pool, cert, binding, r.now()); err != nil {
 		return nil, err
 	}
 	return cert, nil
@@ -244,12 +275,25 @@ func recordIssued(ctx context.Context, q execer, cert *x509.Certificate, binding
 }
 
 // Revoke adds a certificate serial (lowercase hex, as listed by
-// [Registry.IssuedTo]) to the revocation list. Revoking twice is not an error.
-// Every request is checked against the list, so the effect is immediate.
+// [Registry.Certificates]) to the revocation list. Revoking twice is not an
+// error. Every request is checked against the list, so the effect is
+// immediate. It revokes that certificate only: the ones renewed from it, or
+// before it and not expired yet, stay valid (see [Registry.RevokeBinding]).
 func (r *Registry) Revoke(ctx context.Context, serial, reason string) error {
-	_, err := r.pool.Exec(ctx,
-		`INSERT INTO revoked_certs (serial, reason, revoked_at) VALUES ($1, $2, $3) ON CONFLICT (serial) DO NOTHING`,
-		serial, reason, r.now())
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var binding string
+		err := tx.QueryRow(ctx, `SELECT binding FROM issued_certs WHERE serial = $1`, serial).Scan(&binding)
+		if err == nil {
+			err = lockName(ctx, tx, binding)
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO revoked_certs (serial, reason, revoked_at) VALUES ($1, $2, $3) ON CONFLICT (serial) DO NOTHING`,
+			serial, reason, r.now())
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("transport: revoke: %w", err)
 	}
@@ -259,15 +303,49 @@ func (r *Registry) Revoke(ctx context.Context, serial, reason string) error {
 // RevokeBinding revokes every certificate issued for binding that has not
 // expired yet, and returns how many it added to the list.
 func (r *Registry) RevokeBinding(ctx context.Context, binding, reason string) (int, error) {
-	now := r.now()
-	tag, err := r.pool.Exec(ctx,
-		`INSERT INTO revoked_certs (serial, reason, revoked_at)
-		 SELECT serial, $2, $3 FROM issued_certs WHERE binding = $1 AND not_after > $3
-		 ON CONFLICT (serial) DO NOTHING`, binding, reason, now)
+	var n int
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := lockName(ctx, tx, binding); err != nil {
+			return err
+		}
+		now := r.now()
+		tag, err := tx.Exec(ctx,
+			`INSERT INTO revoked_certs (serial, reason, revoked_at)
+			 SELECT serial, $2, $3 FROM issued_certs WHERE binding = $1 AND not_after > $3
+			 ON CONFLICT (serial) DO NOTHING`, binding, reason, now)
+		n = int(tag.RowsAffected())
+		return err
+	})
 	if err != nil {
 		return 0, fmt.Errorf("transport: revoke binding: %w", err)
 	}
-	return int(tag.RowsAffected()), nil
+	return n, nil
+}
+
+// Certificate is one certificate the CA signed, as an operator sees it.
+type Certificate struct {
+	Binding   string
+	Serial    string
+	IssuedAt  time.Time
+	NotAfter  time.Time
+	RevokedAt *time.Time // nil while not revoked
+	Reason    string
+}
+
+// Certificates lists the certificates issued, by binding then newest first.
+func (r *Registry) Certificates(ctx context.Context) ([]Certificate, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT c.binding, c.serial, c.issued_at, c.not_after, r.revoked_at, coalesce(r.reason, '')
+		   FROM issued_certs c LEFT JOIN revoked_certs r ON r.serial = c.serial
+		  ORDER BY c.binding, c.issued_at DESC, c.serial`)
+	if err != nil {
+		return nil, fmt.Errorf("transport: list certificates: %w", err)
+	}
+	certs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Certificate])
+	if err != nil {
+		return nil, fmt.Errorf("transport: list certificates: %w", err)
+	}
+	return certs, nil
 }
 
 // IsRevoked reports whether serial is on the revocation list.
@@ -278,6 +356,23 @@ func (r *Registry) IsRevoked(ctx context.Context, serial string) (bool, error) {
 		return false, fmt.Errorf("transport: revocation check: %w", err)
 	}
 	return revoked, nil
+}
+
+// ValidBindings lists the bindings that hold an unexpired, unrevoked
+// certificate allowed to report as source (see [pki.Allows]).
+func (r *Registry) ValidBindings(ctx context.Context, source string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT c.binding FROM issued_certs c
+		WHERE (c.binding = $1 OR starts_with($1, c.binding || ':')) AND c.not_after > $2
+		  AND NOT EXISTS (SELECT 1 FROM revoked_certs r WHERE r.serial = c.serial)
+		ORDER BY c.binding`, source, r.now())
+	if err != nil {
+		return nil, fmt.Errorf("transport: list certificates: %w", err)
+	}
+	bindings, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("transport: list certificates: %w", err)
+	}
+	return bindings, nil
 }
 
 // IssuedTo lists the serials of the certificates issued for binding, newest

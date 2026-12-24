@@ -2,7 +2,6 @@ package auth
 
 import (
 	"math"
-	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -88,23 +87,26 @@ func (l *RateLimiter) Size() int {
 	return len(l.buckets)
 }
 
-// limitKey identifies the caller: the principal when authenticated, else the peer address. The
-// forwarded-for headers are not trusted here; behind a proxy, mount the limiter after the
-// authentication middleware so that principals, not addresses, are limited.
+// limitKey identifies the caller: the principal when authenticated, else the client address,
+// which is the peer's unless TrustProxies was mounted in front (ClientAddr).
 func limitKey(r *http.Request) string {
 	if p, ok := FromContext(r.Context()); ok {
 		return p.Subject
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	return "ip:" + host
+	return "ip:" + ClientAddr(r)
 }
 
 // Middleware answers 429 with a Retry-After header (whole seconds, at least 1) when the
 // caller's bucket is empty. Mount it after Middleware to limit per principal.
 func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
+	return l.MiddlewareRefusing(next, func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+	})
+}
+
+// MiddlewareRefusing is Middleware with the caller's own 429 body: refuse writes the status
+// and the body, Retry-After being already set.
+func (l *RateLimiter) MiddlewareRefusing(next http.Handler, refuse http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ok, wait := l.Allow(limitKey(r))
 		if ok {
@@ -114,6 +116,6 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 		secs := max(int(math.Ceil(wait.Seconds())), 1)
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
 		RecordReason(r.Context(), "rate limit exceeded")
-		writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+		refuse(w, r)
 	})
 }

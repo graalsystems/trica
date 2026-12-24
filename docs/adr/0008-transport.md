@@ -32,6 +32,9 @@ Reference: [transport](../reference/transport.md).
 - The binding is a source prefix of at least two segments (`agent:host-01`); a batch source
   equals it or starts with `binding:`. It travels in a URI SAN, `urn:trica:source:<binding>`.
 - 408 and 429 are retried through the spool like a 5xx; every other 4xx is final and not spooled.
+- A connection keeps the certificate of its handshake, so the client drops it after a renewal;
+  it also drops it after a request that got no answer, since a connection can be lost without
+  either end knowing and HTTP/2 would go on reusing it.
 - Revocation is a PostgreSQL lookup on every request, failing closed.
 - A fleet enrols with a class token that mints each name under a prefix once
   ([ADR 0035](0035-class-enrolment-tokens.md)).

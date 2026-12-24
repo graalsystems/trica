@@ -10,14 +10,16 @@ variables override it. `TRICA_CONFIG` names the file when `--config` is not give
 | `http.addr` | `TRICA_HTTP_ADDR` | `:8080` | Listen address. |
 | `http.portal_addr` | | none (no portal listener) | Listen address of the [portal listener](security.md#the-portal-listener), a port apart from `http.addr`, that serves the portal only (ADR 0079). Needs `auth.oidc`. Chart: `portal.enabled`. |
 | `http.shutdown_timeout` | | `20s` | Grace period for in-flight requests on SIGTERM. |
+| `http.trusted_proxies` | | `[]` | CIDR ranges of the reverse proxies in front of the server. Only a request coming from one of them has its `X-Forwarded-For` believed, for the rate limiter and the audit log ([client address](security.md#client-address-behind-a-proxy)). A value that is not a CIDR range stops the start. |
 | `log_level` | `TRICA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stderr. |
 | `migrate_on_start` | | `true` (`false` in the portal role) | Apply pending migrations before serving, under an advisory lock (ADR 0014). |
 | `sweep_interval` | | `1m` | How often unseen objects are marked absent. |
 | `schema_overlays` | | `[]` | YAML files with custom types, attributes and relations merged over the built-in schema (ADR 0003). A broken overlay stops the start. |
 | `policy.priorities` | | `[]` | Per-attribute source priorities (ADR 0004). Built in, below any configured rule: a person (`user:*`) outranks other sources on `name` of places (ADR 0067). |
 | `policy.propose` | | `[]` | Source globs whose batches wait for approval, e.g. `mcp:*`, `deduce:*` (ADR 0009). |
-| `policy.absent_after` | | `30m` | How long an observed object may go unseen before it is marked absent (ADR 0007). |
+| `policy.absent_after` | | `30m` | How long an observed object may go unseen before it is marked absent, once its sources have run since (ADR 0007). |
 | `policy.confirm_every` | | `absent_after`/3 | How often an unchanged object, claim or relation claim has its `last_seen` moved forward. Each move is an UPDATE and so WAL; capped at half of `absent_after`. |
+| `policy.source_silent_after` | | `168h` | How long a source that has stopped succeeding keeps the objects it claims from being marked absent (ADR 0007). |
 
 ### Authentication and limits
 
@@ -32,10 +34,11 @@ secret does not exist (the UI is a public PKCE client).
 | `auth.oidc.audience` | | none, required with `auth.oidc` | Accepted audiences. |
 | `auth.oidc.groups_claim` | | `groups` | Claim listing the user's groups. |
 | `auth.oidc.interactive_clients` | | none | Client ids people sign in to by hand, normally `web.oidc.client_id`. Only their tokens can count as a person ([security](security.md#a-person-or-a-program)). With at least one, ID tokens are refused, and `web.oidc.bearer: id_token` stops the start. |
+| `auth.human_only_decisions` | | `false` | Only a person decides inventory proposals: approving or rejecting one with an API token, or a token that is not [interactive](security.md#a-person-or-a-program), gets a 403 `human-only`, whatever its rights. Needs `auth.oidc.interactive_clients`, or the server does not start ([ADR 0009](../adr/0009-mcp-writes-are-proposals.md)). |
 | `auth.policy_file` | | built-in `viewer` / `operator` / `admin` | RBAC policy file (roles and group mappings, unknown keys rejected). |
 | `auth.group_roles` | | `{}` | Group to roles, merged over the policy. A role that does not exist stops the start. |
-| `auth.rate_limit.rate` / `burst` | | `20` / `60` | Requests per second and burst, per principal (per peer address before authentication), shared by the API and the MCP server; over it, a 429. |
-| `audit.rate_limited_every` | | `1m` | A 429 is recorded in the audit log once per caller and period; the next entry counts the others in `details.suppressed` ([ADR 0034](../adr/0034-refusals-audit-and-head-anchor.md)). |
+| `auth.rate_limit.rate` / `burst` | | `20` / `60` | Requests per second and burst, per principal (per client address before authentication, see `http.trusted_proxies`), shared by the API and the MCP server; over it, a 429. |
+| `audit.rate_limited_every` | | `1m` | Sampling period of the audit log: a principal's 429 is recorded once per period; a request that did not authenticate (401, 403, 429) once per status, client address (IPv6: /64) and period, and at most 20 such entries per period, all addresses together. The next entry counts the others in `details.suppressed` and `details.suppressed_over_cap` ([ADR 0034](../adr/0034-refusals-audit-and-head-anchor.md)). |
 | `audit.anchor_interval` | | `5m` | How often each replica logs the head of the audit chain (`audit chain head`, `head_id`, `head_hash`) and publishes `trica_audit_head_id`. An entry anchored at the previous read that is gone or changed is logged as an error and counted in `trica_audit_head_regressions_total`. |
 
 ### Components
@@ -155,7 +158,7 @@ With the Helm chart, the block is `live.config` (checked by the chart's values s
 |---|---|
 | `GET /healthz` | Liveness: the process serves HTTP. Does not touch the database. |
 | `GET /readyz` | Readiness: started and the database answers within 2 s. |
-| `GET /metrics` | Prometheus metrics: `trica_build_info`, `trica_absence_sweeps_total`, `trica_absence_sweep_errors_total`, `trica_objects_marked_absent_total`, `trica_deduce_runs_total`, `trica_deduce_errors_total`, `trica_deduce_skipped_total`, `trica_deduce_cables`, `trica_deduce_findings`, `trica_deduce_last_success_timestamp_seconds`, `trica_deduce_duration_seconds`, `trica_audit_head_id`, `trica_audit_head_regressions_total`, `trica_audit_anchor_errors_total`, `trica_audit_anchor_last_success_timestamp_seconds`, Go and process collectors. |
+| `GET /metrics` | Prometheus metrics: `trica_build_info`, `trica_absence_sweeps_total`, `trica_absence_sweep_errors_total`, `trica_objects_marked_absent_total`, `trica_deduce_runs_total`, `trica_deduce_errors_total`, `trica_deduce_skipped_total`, `trica_deduce_cables`, `trica_deduce_findings`, `trica_deduce_last_success_timestamp_seconds`, `trica_deduce_duration_seconds`, `trica_audit_head_id`, `trica_audit_head_regressions_total`, `trica_audit_anchor_errors_total`, `trica_audit_anchor_last_success_timestamp_seconds`, `trica_audit_anonymous_refusals_total` (when the API or MCP is served), Go and process collectors. |
 | `/api/v1/` | The REST API ([reference](api.md)). Bearer token or OIDC JWT. |
 | `/mcp` | The MCP server, streamable HTTP ([reference](mcp.md)). Bearer token or OIDC JWT. |
 | `/` | The web UI, served from the binary when built with the `webui` tag; otherwise a placeholder page says so. `/ui-config.json` tells the browser how to sign in. |
@@ -174,8 +177,9 @@ With the Helm chart, the block is `live.config` (checked by the chart's values s
 | `trica token revoke --id N` | Revoke a token at once; the row is kept. |
 | `trica enrol create --binding KIND:NAME \| --prefix KIND [--ttl 24h]` | Create a one-time enrolment token, or with `--prefix` a class token that enrols each name under the prefix once (ADR 0035), for an agent or collector ([transport](transport.md)); prints it once on stdout, and its id and where the CA certificate is on stderr. |
 | `trica enrol revoke --id HEX` | End an enrolment token now, by the id printed at its creation. Certificates already issued stay valid. |
+| `trica source retire KIND:NAME [--reason TEXT]` | Remove the health record of a source that is gone for good, so it stops being stale; audited ([collectors](collectors.md#retiring-a-source)). |
 | `trica version` | Print the version. |
 
-`token` and `enrol` take `--config` (or `TRICA_CONFIG`) and read the database URL like `migrate`
+`token`, `enrol` and `source` take `--config` (or `TRICA_CONFIG`) and read the database URL like `migrate`
 (`TRICA_DATABASE_URL`, else `database.url_file`). The schema must be migrated: start the server
 once, or run `trica migrate up`.

@@ -37,7 +37,7 @@ func (w *Wiring) portalHandler(d server.Deps) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	return api.PortalGate(c.refusals(limit(c.limiter, authz, srv.PortalHandler())), ui), nil
+	return api.PortalGate(c.proxies(c.refusals(limit(c.limiter, authz, srv.PortalHandler(), api.TooManyRequests))), ui), nil
 }
 
 // portalComponents is all the portal role runs (ADR 0080): the portal listener, and the

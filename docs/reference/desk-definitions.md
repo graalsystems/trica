@@ -1,6 +1,6 @@
 # Desk definitions
 
-> Format `trica-desk`, version 1 ([ADR 0074](../adr/0074-desk-definitions-are-strict-files.md)).
+> Format `trica-desk`, version 1 ([ADR 0076](../adr/0076-desk-definitions-are-strict-files.md)).
 > So far no server reads these files. [`trica desk`](desk-cli.md) checks them, previews who
 > would approve a request and locks their revision (see [What is refused](#what-is-refused)).
 

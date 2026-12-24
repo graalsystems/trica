@@ -20,7 +20,7 @@ const deskUse = `usage: trica desk check DIR
        trica desk lock [--check] DIR
        trica desk paths --json`
 
-// runDesk is `trica desk`: the checks of the desk definitions (ADR 0074), made where they
+// runDesk is `trica desk`: the checks of the desk definitions (ADR 0076), made where they
 // are changed, and the path list of the portal (ADR 0079). It reads no database and
 // contacts no server.
 func runDesk(args []string, stdout, stderr io.Writer) error {
