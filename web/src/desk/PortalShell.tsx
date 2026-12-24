@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router";
 import { useCan } from "../hooks";
 import { PortalLayout } from "./PortalLayout";
 import { CataloguePage } from "./CataloguePage";
+import { NewTicketPage } from "./NewTicketPage";
 import { NoRightsPage } from "./NoRightsPage";
 import { PortalNotFoundPage } from "./PortalNotFoundPage";
 import { TicketsPage } from "./TicketsPage";
@@ -17,6 +18,7 @@ export function PortalShell() {
     <Routes>
       <Route element={<PortalLayout />}>
         <Route index element={<CataloguePage />} />
+        <Route path="new/:type" element={<NewTicketPage />} />
         <Route path="tickets" element={<TicketsPage />} />
         <Route path="*" element={<PortalNotFoundPage />} />
       </Route>
