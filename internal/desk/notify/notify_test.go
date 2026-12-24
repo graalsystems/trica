@@ -23,7 +23,8 @@ import (
 
 func TestEveryMailIsWrittenInEveryLanguage(t *testing.T) {
 	names := []string{ApprovalRequested, ApprovalReminder, ApprovalBlocked, TaskOpen, TaskReminder, TicketResolved,
-		TicketRejected, DefinitionsActivated}
+		TicketRejected, DefinitionsActivated,
+		WebhookRefused}
 	data := Data{Key: "REQ-000001", Link: "https://desk.example.com/portal/tickets/REQ-000001", Revision: 2,
 		Groups: []string{"purchasing", "direction"}}
 	types := map[string]string{"en": "Hardware", "fr": "Matériel"}

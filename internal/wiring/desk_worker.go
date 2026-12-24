@@ -49,6 +49,7 @@ func newDeskWorkerMetrics(reg prometheus.Registerer) *deskWorkerMetrics {
 	}
 	for _, r := range []string{"sent", "retried", "dead"} {
 		m.deliveries.WithLabelValues("email", r)
+		m.deliveries.WithLabelValues("webhook", r)
 	}
 	reg.MustRegister(m.passes, m.errors, m.skipped, m.lastSuccess, m.deliveries, m.pending, m.oldest, m.blocked)
 	return m
@@ -60,6 +61,13 @@ func (w *Wiring) deskWorker(d server.Deps, m *deskWorkerMetrics) (*desk.Worker, 
 	out := &desk.Worker{
 		Engine: &desk.Engine{Store: &desk.Store{DB: d.Store}}, PublicURL: cfg.PublicURL, Log: d.Log,
 		Observe: func(channel, result string) { m.deliveries.WithLabelValues(channel, result).Inc() },
+	}
+	for _, h := range cfg.Webhooks {
+		p, err := notify.NewPoster(h)
+		if err != nil {
+			return nil, err
+		}
+		out.Webhooks = append(out.Webhooks, p)
 	}
 	if n := cfg.Notify; n != nil {
 		out.Locales, out.Admins = n.Locales, n.Admins

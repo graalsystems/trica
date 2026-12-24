@@ -31,3 +31,7 @@
 If you did not expect this, tell a desk administrator.
 
 {{.Link}}{{end}}
+{{define "webhook_refused.subject"}}Service desk: a webhook is refused{{end}}
+{{define "webhook_refused.body"}}The destination "{{.Destination}}" answered {{.Status}}: it will not take what the service desk sends until its configuration or its secret is fixed.
+
+{{.Link}}{{end}}

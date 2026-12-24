@@ -66,7 +66,8 @@ secret does not exist (the UI is a public PKCE client).
 | `desk.notify.smtp` | | none (no mail) | Mail server: `host`, `port` (587; 465 with `tls: tls`), `tls` (`starttls`, the default and required of the server, `tls`, or `none`), `ca_file`, `from`, `username` and `password` (a `file:` or `env:` reference, never the value; with the chart, a Secret of `desk.secrets`). Mails are plain text with a link and never the text of a ticket ([ADR 0082](../adr/0082-desk-outbox-mail-and-timers.md)). |
 | `desk.notify.locales` | | `[en]` | Languages of a mail, `en` or `fr`: the subject in the first, the body in each. |
 | `desk.notify.admins` | | none | Addresses of the desk administrators: told of a request nobody can approve and of a change of the approval groups. |
-| `desk.webhooks`, `desk.secrets` | | none | Destinations told about ticket events and credential references. Their content is not checked yet. Never put a secret in the configuration. |
+| `desk.webhooks` | | none | List of destinations told that a ticket reached a phase ([desk webhooks](#desk-webhooks)). Needs `desk.public_url`. |
+| `desk.secrets` | | none | Credential references of providers. Their content is not checked yet. Never put a secret in the configuration. |
 | `collect.targets_file` | | none (no collector runs) | Targets the server collects from, on schedule, one replica at a time ([collectors](collectors.md), ADR 0026). A file that does not parse stops the start. |
 | `devicetypes.extra_dir` | `TRICA_DEVICETYPES_EXTRA_DIR` | none (embedded library only) | Directory of your own device models and face images, laid out like the library (`<Vendor>/*.yaml`, `elevation-images/<manufacturer>/<slug>.<front\|rear>.<png\|jpg\|jpeg\|webp>`), read at start over the embedded library: a model with an embedded slug replaces it, an image replaces the embedded one ([device types](devicetypes.md#your-own-models-and-images), ADR 0042). Not a directory: the start is refused. An invalid file inside: the library is not loaded, the server runs. Chart: `deviceTypes.existingClaim`. |
 | `transport.addr` | `TRICA_TRANSPORT_ADDR` | none (transport off) | Listen address of the mutual-TLS endpoint, a port apart from `http.addr` (ADR 0025). |
@@ -79,6 +80,36 @@ The device type library (ADR 0020) is matched against the devices at start, afte
 migrations, then every `deduce.interval` (also when the deducer is disabled), so a device
 discovered later gets its device type without a restart; a failed pass is logged, retried at the
 next tick, and does not stop the server.
+
+### Desk webhooks
+
+Each entry of `desk.webhooks`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `name` | required | Unique: lower-case letters, digits, `-`, `_`. |
+| `url` | required | `https` only, without credentials. Redirects are not followed. |
+| `auth` | required | `bearer`: the secret is sent as `Bearer <secret>`. `hmac`: `sha256=<hex HMAC-SHA256 of the raw body, keyed by the secret>`. |
+| `secret` | required | `file:` or `env:` reference, read at each delivery (with the chart, a Secret of `desk.secrets`). |
+| `header` | `Authorization` (bearer), `X-Signature-256` (hmac) | Header that carries the proof. |
+| `events` | all | Phases: `created`, `approved`, `reopened`, `resolved`, `rejected`, `cancelled`, `closed`. |
+| `kinds` / `types` | all | Ticket kinds (`request`, `incident`) and request type keys. |
+| `ca_file` | system | Authorities of the receiver's certificate. |
+
+The request is a `POST` of JSON with `Content-Type: application/json`, `User-Agent: trica-desk` and
+`Idempotency-Key` (the same, with the same body, at every attempt). It holds identifiers only:
+
+```json
+{"id":"42","occurred_at":"2026-01-05T09:30:00Z","event":"ticket.approved","phase":"approved",
+ "run_key":"REQ-000123:approved",
+ "ticket":{"key":"REQ-000123","kind":"request","type":"standard-hardware","state":"open","version":3,
+  "url":"https://desk.example.com/portal/tickets/REQ-000123"}}
+```
+
+Anything but a 2xx is tried again (after 1 minute, then four times longer, 6 hours at most, 8
+attempts). A 401, 404, 409 or 422 is also mailed to `desk.notify.admins`, once a day for each
+destination. There is no timestamp in the signature: a receiver drops what it already has by
+`Idempotency-Key`.
 
 ### Live topology overlay
 

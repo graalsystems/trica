@@ -35,6 +35,16 @@ several replicas, or copy what people wrote into a mail box.
 - **An activation that changes who approves is told** to who was and who is in the approval and
   fallback groups that changed, and to the administrators.
 
+## Webhooks
+
+- **Identifiers only.** A receiver is told the key, type, kind, state and version of a ticket and
+  the phase it reached, and reads the rest under its own rights. `run_key` is `<key>:<phase>`.
+- **The ticket as the event left it** is kept in the outbox row, so that every attempt sends the
+  same bytes under the same `Idempotency-Key`, the row's identifier.
+- **https only, no redirect**: the proof goes nowhere else.
+- A receiver that answers 401, 404, 409 or 422 will not change its mind by itself: the desk
+  administrators are mailed, once a day for each destination, and the retries go on.
+
 ## Consequences
 
 - Without a mail server the desk works and tells nobody; one warning says so at start.

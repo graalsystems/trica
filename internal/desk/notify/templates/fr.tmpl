@@ -31,3 +31,7 @@
 Si vous ne l’attendiez pas, prévenez un administrateur du centre de services.
 
 {{.Link}}{{end}}
+{{define "webhook_refused.subject"}}Centre de services : un webhook est refusé{{end}}
+{{define "webhook_refused.body"}}La destination « {{.Destination}} » a répondu {{.Status}} : elle n’acceptera pas les envois du centre de services tant que sa configuration ou son secret n’est pas corrigé.
+
+{{.Link}}{{end}}

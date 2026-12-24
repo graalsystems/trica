@@ -277,7 +277,7 @@ func TestDeskBlock(t *testing.T) {
   definitions_dir: /etc/trica/desk
   public_url: https://support.example.org
   console_url: https://trica.example.org
-  webhooks: [{name: agents, url: "https://agents.example.org/hook", auth: bearer}]
+  webhooks: [{name: agents, url: "https://agents.example.org/hook", auth: bearer, secret: "file:/run/secrets/hook"}]
   secrets: [{name: provider, file: /run/secrets/provider}]
   notify: {smtp: {host: mail.example.org, from: desk@example.org}}
 `)
