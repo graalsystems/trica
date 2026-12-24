@@ -17,8 +17,8 @@ type Untrusted struct {
 // DeskBlocked is something that might be done on a ticket and may not be done through
 // these tools, with the reason as a code.
 type DeskBlocked struct {
-	Action string `json:"action" jsonschema:"comment, comment_internal, cancel or decide"`
-	Reason string `json:"reason" jsonschema:"human-only, not-eligible, not-in-group, not-allowed, invalid-transition or ticket-closed"`
+	Action string `json:"action" jsonschema:"comment, comment_internal, cancel, decide, send or complete_task"`
+	Reason string `json:"reason" jsonschema:"human-only, not-eligible, not-in-group, not-allowed or invalid-transition"`
 }
 
 // Arguments.

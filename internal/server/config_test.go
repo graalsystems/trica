@@ -71,6 +71,10 @@ func TestLoadConfigRejects(t *testing.T) {
 		"ID token bearer with interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: id_token}}\n",
 		"human only without interactive clients":   "auth: {human_only_decisions: true, oidc: {issuer: \"https://id.example.org\", audience: [a]}}\n",
 		"human only without oidc":                  "auth: {human_only_decisions: true}\n",
+
+		"MCP audiences without OIDC": "mcp: {audiences: [m]}\n",
+		"empty MCP audience":         "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a]}}\nmcp: {audiences: [\"\"]}\n",
+		"MCP audience of the API":    "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a]}}\nmcp: {audiences: [a]}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := LoadConfig(writeFile(t, "c.yaml", body)); err == nil {

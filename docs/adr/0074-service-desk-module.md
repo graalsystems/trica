@@ -171,6 +171,24 @@ ADRs.
   sends to a provider, cancels or does a task, and a token exchanged for a person never decides,
   sends or cancels.
 
+## The REST API
+
+- **The API owns its types** (`api.Desk`, ADR 0025); `internal/deskapi` adapts the engine to them.
+  The routes are in the table of the others, all under `/desk/`; all but `/desk/admin/` are served
+  on the portal listener. Without a `desk` block they answer 404.
+- **A token exchanged for a person is refused on these routes** (`human-only`): such a token has
+  the person's rights on the desk's assistant endpoint only.
+- **A decision is preceded by the visibility check**: whoever may not see a ticket is told it does
+  not exist, and a program is refused before anything is read.
+- **Every ticket answer says what the reader may do now** (`allowed`) and what they may not, with
+  a reason code (`blocked`), worked out by the same rules as the act.
+- **A duplicate is another ticket of the same type, for the same catalogue item (the field the
+  amount is read from) and the same beneficiary**, neither rejected nor cancelled. It is told to
+  who may approve and to desk administrators, and refuses nothing.
+- **Internal notes, the text handed to a provider and its link are for who works the ticket**:
+  never for its requester, whatever their groups, desk administrators apart.
+- **The audit records of the desk hold identifiers, states and sizes**, never what was written.
+
 ## Consequences
 
 - A second domain in the product, with its own tables and its own rules; the inventory's rules
