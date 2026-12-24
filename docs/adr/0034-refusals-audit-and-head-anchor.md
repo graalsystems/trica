@@ -29,7 +29,8 @@ turned against the database.
    middleware watching it that the request has its entry; the middleware then records nothing.
    A mutating call refused with a 403 by the API is recorded once, by the API, with its domain
    action.
-3. **A 429 is sampled**: one entry per caller (the principal, else the peer address) per
+3. **A 429 is sampled**: one entry per caller (the principal, else the client address: the
+   peer, or what a proxy of `http.trusted_proxies` reports in `X-Forwarded-For`) per
    `audit.rate_limited_every` (one minute); the next entry of that caller carries the number
    left out in `details.suppressed`. A caller whose period ends with a count no entry carried
    has it logged (`rate-limited requests not recorded in the audit log`). 401s are not sampled:

@@ -40,7 +40,9 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 
 {{- define "trica.config" -}}
 {{- $cfg := deepCopy .Values.config -}}
-{{- $_ := set $cfg "http" (dict "addr" (printf ":%v" .Values.service.port)) -}}
+{{- $http := deepCopy (default (dict) $cfg.http) -}}
+{{- $_ := set $http "addr" (printf ":%v" .Values.service.port) -}}
+{{- $_ := set $cfg "http" $http -}}
 {{- $_ := set $cfg "database" (dict "url_file" "/var/run/secrets/trica/database-url") -}}
 {{- if .Values.transport.enabled -}}
 {{- $t := deepCopy (default (dict) $cfg.transport) -}}

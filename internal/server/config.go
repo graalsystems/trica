@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/graalsystems/trica/internal/auth"
 	"github.com/graalsystems/trica/internal/live"
 	"github.com/graalsystems/trica/internal/reconcile"
 	"github.com/graalsystems/trica/internal/theme"
@@ -230,6 +231,10 @@ type DatabaseConfig struct {
 type HTTPConfig struct {
 	Addr            string        `yaml:"addr"`
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout"`
+	// TrustedProxies lists the CIDR ranges of the reverse proxies in front of
+	// the server. Only a request from one of them has its X-Forwarded-For
+	// believed, for the rate limiter and the audit log. Empty: none.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 }
 
 // EnvDatabaseURL is the environment variable holding the database URL.
@@ -322,6 +327,9 @@ func (c *Config) validate() error {
 	case "debug", "info", "warn", "error":
 	default:
 		return fmt.Errorf("config: log_level %q: want debug, info, warn or error", c.LogLevel)
+	}
+	if _, err := auth.ParseTrustedProxies(c.HTTP.TrustedProxies); err != nil {
+		return fmt.Errorf("config: http.trusted_proxies: %w", err)
 	}
 	if o := c.Auth.OIDC; o != nil && (o.Issuer == "" || len(o.Audience) == 0) {
 		return errors.New("config: auth.oidc needs an issuer and at least one audience")

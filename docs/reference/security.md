@@ -157,9 +157,20 @@ are load errors.
 
 ## Rate limiting
 
-A token bucket per principal (per peer address for an unauthenticated request): `burst`
+A token bucket per principal (per client address for an unauthenticated request): `burst`
 requests at once, refilled at `rate` per second. An empty bucket gets `429` with `Retry-After`
-in whole seconds. `X-Forwarded-For` is not trusted.
+in whole seconds. On the API the 429 is a problem (`urn:trica:problem:rate-limited`).
+
+### Client address behind a proxy
+
+The client address is the peer's, and `X-Forwarded-For` is ignored, unless the peer is in
+`http.trusted_proxies`. Then the header is read from its end, skipping addresses that are
+themselves trusted proxies: the first other one is the client. What stands before it was
+written by the client and is never read. `X-Real-IP` and `Forwarded` are not read.
+
+Behind a reverse proxy with no trusted range, every unauthenticated caller shares the proxy's
+bucket. List only the proxies' own addresses: any host inside a trusted range can name itself
+whatever it likes.
 
 ## Themes
 

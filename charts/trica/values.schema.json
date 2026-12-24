@@ -320,7 +320,7 @@
     "config": {
       "type": "object",
       "additionalProperties": true,
-      "description": "Server configuration (docs/reference/configuration.md); http.addr, database.url_file, transport.addr/ca_dir/hosts, collect.targets_file, live (from live.config), schema_overlays and devicetypes.extra_dir (with deviceTypes.existingClaim) are set by the chart."
+      "description": "Server configuration (docs/reference/configuration.md), http.trusted_proxies included; http.addr, database.url_file, transport.addr/ca_dir/hosts, collect.targets_file, live (from live.config), schema_overlays and devicetypes.extra_dir (with deviceTypes.existingClaim) are set by the chart."
     },
     "schemaOverlays": {
       "type": "object",

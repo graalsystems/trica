@@ -66,6 +66,9 @@ type core struct {
 	// and 429 answered before or around their handlers (#56). It is shared,
 	// so that one caller's 429s are sampled once across both.
 	refusals func(http.Handler) http.Handler
+	// proxies finds the client behind the trusted reverse proxies, outermost on
+	// the API and MCP so that the limiter and the audit see it.
+	proxies func(http.Handler) http.Handler
 }
 
 // New returns the wiring for cfg.
@@ -132,12 +135,17 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 			return nil, err
 		}
 	}
+	trusted, err := auth.ParseTrustedProxies(w.cfg.HTTP.TrustedProxies)
+	if err != nil {
+		return nil, fmt.Errorf("http.trusted_proxies: %w", err)
+	}
 	rl := w.cfg.Auth.RateLimit
 	al := &audit.Log{Store: d.Store}
 	return &core{
 		authz:   &Authorizer{Auth: a, Policy: pol},
 		auditor: &Auditor{Log: al},
 		limiter: auth.NewRateLimiter(rl.Rate, rl.Burst),
+		proxies: auth.TrustProxies(trusted),
 		cache:   graph.NewCache(d.Store, d.Schema),
 		refusals: audit.NewMiddleware(al, audit.Options{
 			RefusalsOnly: true, RateLimitedEvery: w.cfg.Audit.RateLimitedEvery, Logger: d.Log,
@@ -225,7 +233,7 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 	if d.Metrics != nil {
 		d.Metrics.MustRegister(srv.SourceMetrics())
 	}
-	mux.Handle(api.Prefix+"/", c.refusals(limit(c.limiter, c.authz, srv.Handler())))
+	mux.Handle(api.Prefix+"/", c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), api.TooManyRequests))))
 	return nil
 }
 
@@ -258,7 +266,7 @@ func (w *Wiring) mountMCP(mux *http.ServeMux, d server.Deps) error {
 	if err != nil {
 		return err
 	}
-	h := c.refusals(limit(c.limiter, c.authz, srv.Handler()))
+	h := c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), nil)))
 	mux.Handle(mcp.Prefix, h)
 	mux.Handle(mcp.Prefix+"/", h)
 	return nil

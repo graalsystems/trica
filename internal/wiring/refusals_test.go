@@ -3,6 +3,7 @@ package wiring_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -117,6 +118,53 @@ func TestServerSamplesRateLimitedAudit(t *testing.T) {
 	_, es := r.auditEntries()
 	limited := find(es, func(e audit.Entry) bool { return e.Details["status"] == 429.0 })
 	if len(limited) != 1 || limited[0].Actor != "token:2" || limited[0].Details["reason"] != "rate limit exceeded" {
+		t.Fatalf("429 entries = %+v", limited)
+	}
+}
+
+// Behind a trusted proxy the anonymous callers are limited, and recorded, each by its own
+// address, not all together by the proxy's; the API says 429 as a problem.
+func TestServerLimitsByClientBehindATrustedProxy(t *testing.T) {
+	r := newRig(t, `http: {addr: "127.0.0.1:0", trusted_proxies: ["127.0.0.0/8"]}
+auth: {rate_limit: {rate: 0.001, burst: 1}}`)
+	get := func(path, forwarded string) (*http.Response, string) {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, r.base+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Forwarded-For", forwarded)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res, string(body)
+	}
+	for _, c := range []struct {
+		path, client string
+		want         int
+	}{
+		{"/api/v1/me", "198.51.100.1", http.StatusUnauthorized},
+		{"/api/v1/me", "198.51.100.2", http.StatusUnauthorized},
+		{"/api/v1/me", "198.51.100.1", http.StatusTooManyRequests},
+		{"/mcp", "198.51.100.3", http.StatusUnauthorized},
+		{"/mcp", "198.51.100.4", http.StatusUnauthorized},
+		{"/mcp", "198.51.100.3", http.StatusTooManyRequests},
+	} {
+		res, body := get(c.path, c.client)
+		if res.StatusCode != c.want {
+			t.Fatalf("%s from %s: %d, want %d: %.200s", c.path, c.client, res.StatusCode, c.want, body)
+		}
+		if c.want == http.StatusTooManyRequests && c.path == "/api/v1/me" &&
+			(res.Header.Get("Content-Type") != "application/problem+json" || res.Header.Get("Retry-After") == "" ||
+				!strings.Contains(body, "urn:trica:problem:rate-limited")) {
+			t.Errorf("429 of the API: %v %s", res.Header, body)
+		}
+	}
+	_, es := r.auditEntries()
+	limited := find(es, func(e audit.Entry) bool { return e.Details["status"] == 429.0 })
+	if len(limited) != 2 || limited[0].Details["remote"] != "198.51.100.1" || limited[1].Details["remote"] != "198.51.100.3" {
 		t.Fatalf("429 entries = %+v", limited)
 	}
 }
