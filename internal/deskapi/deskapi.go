@@ -209,10 +209,12 @@ func (a *deskAPI) Preview(ctx context.Context, by api.DeskCaller, in api.DeskFil
 	if err != nil {
 		return api.DeskPreview{}, deskError(err)
 	}
-	out := api.DeskPreview{Type: got.Type, Title: got.Title, Revision: got.DefinitionRevision, State: got.State,
+	out := api.DeskPreview{Type: got.Type, Title: got.Title, TitleText: deskText(got.Labels.Title), Revision: got.DefinitionRevision, State: got.State,
 		AmountCents: got.AmountCents, Currency: got.Currency, Approvals: []api.DeskPlanLine{}}
 	for _, l := range got.Approvals {
-		out.Approvals = append(out.Approvals, api.DeskPlanLine{Stage: l.Stage, Group: l.Group, Holder: l.Holder, Blocked: l.Blocked})
+		out.Approvals = append(out.Approvals, api.DeskPlanLine{Stage: l.Stage, Group: l.Group,
+			GroupLabel: deskText(got.Labels.Group(l.Group)), Holder: l.Holder, HolderLabel: deskText(got.Labels.Group(l.Holder)),
+			Blocked: l.Blocked})
 	}
 	return out, nil
 }
@@ -247,9 +249,13 @@ func (a *deskAPI) Tickets(ctx context.Context, by api.DeskCaller, q api.DeskTick
 	if err != nil {
 		return nil, 0, deskError(err)
 	}
+	labels, err := a.engine.TicketLabels(ctx, got)
+	if err != nil {
+		return nil, 0, deskError(err)
+	}
 	out := []api.DeskTicketSummary{}
 	for i := range got {
-		out = append(out, ticketSummary(&got[i]))
+		out = append(out, ticketSummary(&got[i], labels[i]))
 	}
 	return out, total, nil
 }
@@ -290,8 +296,8 @@ func (a *deskAPI) Approvals(ctx context.Context, by api.DeskCaller) ([]api.DeskW
 	}
 	out := []api.DeskWaiting{}
 	for _, w := range got {
-		out = append(out, api.DeskWaiting{Ticket: ticketSummary(w.Ticket),
-			Approval:   deskApproval(desk.LineView{ApprovalLine: w.Line, MayDecide: true}),
+		out = append(out, api.DeskWaiting{Ticket: ticketSummary(w.Ticket, w.Labels),
+			Approval:   deskApproval(desk.LineView{ApprovalLine: w.Line, MayDecide: true}, w.Labels),
 			Duplicates: deskDuplicates(w.Duplicates)})
 	}
 	return out, nil
@@ -335,8 +341,9 @@ func (a *deskAPI) Cancel(ctx context.Context, by api.DeskCaller, ref string) (ap
 	return a.view(ctx, v, id)
 }
 
-func ticketSummary(t *desk.Ticket) api.DeskTicketSummary {
-	return api.DeskTicketSummary{ID: t.ID, Key: t.Key, Kind: t.Kind, Type: t.TypeKey, Title: t.Title, State: t.State,
+func ticketSummary(t *desk.Ticket, l desk.Labels) api.DeskTicketSummary {
+	return api.DeskTicketSummary{ID: t.ID, Key: t.Key, Kind: t.Kind, Type: t.TypeKey, Title: t.Title,
+		TitleText: deskText(l.Title), State: t.State,
 		RequesterEmail: t.RequesterEmail, RequesterName: t.RequesterName, AmountCents: t.AmountCents, Currency: t.Currency,
 		Version: t.Version, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
 }
@@ -344,7 +351,7 @@ func ticketSummary(t *desk.Ticket) api.DeskTicketSummary {
 func deskTicket(d *desk.Details) api.DeskTicket {
 	t := d.Ticket
 	out := api.DeskTicket{
-		DeskTicketSummary: ticketSummary(t), FiledByEmail: t.FiledByEmail, FiledVia: t.FiledVia,
+		DeskTicketSummary: ticketSummary(t, d.Labels), FiledByEmail: t.FiledByEmail, FiledVia: t.FiledVia,
 		Answers: []api.DeskAnswer{}, Approvals: []api.DeskApproval{}, Tasks: []api.DeskTask{}, Comments: []api.DeskComment{},
 		Duplicates: deskDuplicates(d.Duplicates), Allowed: d.Allowed, Blocked: []api.DeskBlocked{},
 	}
@@ -356,10 +363,10 @@ func deskTicket(d *desk.Details) api.DeskTicket {
 			Choices: deskChoices(a.Choices), Currency: a.Currency})
 	}
 	for _, l := range d.Lines {
-		out.Approvals = append(out.Approvals, deskApproval(l))
+		out.Approvals = append(out.Approvals, deskApproval(l, d.Labels))
 	}
 	for _, k := range d.Tasks {
-		out.Tasks = append(out.Tasks, deskTaskView(d.Type, k, d.TaskActions[k.ID]))
+		out.Tasks = append(out.Tasks, deskTaskView(d.Type, k, d.TaskActions[k.ID], d.Labels))
 	}
 	for _, c := range d.Comments {
 		out.Comments = append(out.Comments, deskComment(c))
@@ -370,8 +377,9 @@ func deskTicket(d *desk.Details) api.DeskTicket {
 	return out
 }
 
-func deskApproval(l desk.LineView) api.DeskApproval {
-	return api.DeskApproval{ID: l.ID, Stage: l.Stage, Group: l.Group, State: l.State, Holder: l.Holder, Blocked: l.Blocked,
+func deskApproval(l desk.LineView, words desk.Labels) api.DeskApproval {
+	return api.DeskApproval{ID: l.ID, Stage: l.Stage, Group: l.Group, GroupLabel: deskText(words.Group(l.Group)),
+		State: l.State, Holder: l.Holder, HolderLabel: deskText(words.Group(l.Holder)), Blocked: l.Blocked,
 		RequestedAt: l.RequestedAt, DueAt: l.DueAt, DecidedAt: l.DecidedAt, DecidedByEmail: l.DecidedByEmail,
 		DecidedByName: l.DecidedByName, Comment: l.Comment, MayDecide: l.MayDecide}
 }

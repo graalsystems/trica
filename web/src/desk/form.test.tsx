@@ -34,7 +34,7 @@ const PREVIEW = {
   type: "standard-hardware", title: "Laptop", revision: 1, state: "awaiting_approval", amount_cents: 140000, currency: "EUR",
   approvals: [
     { stage: 2, group: "direction", blocked: true },
-    { stage: 1, group: "purchasing-under-500", holder: "purchasing", blocked: false },
+    { stage: 1, group: "purchasing-under-500", holder: "purchasing", holder_label: l("Purchasing team"), blocked: false },
   ],
 };
 
@@ -91,7 +91,7 @@ describe("the request form", () => {
     await user.click(screen.getByRole("button", { name: "Check who will approve" }));
     const plan = await screen.findByRole("region", { name: "Who will approve" });
     const steps = within(plan).getAllByText(/^Step/).map((s) => s.parentElement?.textContent);
-    expect(steps[0]).toContain("purchasing");
+    expect(steps[0]).toContain("Purchasing team");
     expect(steps[1]).toContain("direction");
     expect(steps[1]).toContain("Nobody can decide this step today");
     expect(api.count("POST /desk/tickets")).toBe(0);

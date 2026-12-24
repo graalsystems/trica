@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 import { usePageTitle } from "../usePageTitle";
 import { deskApi, type Work } from "./api";
 import { TaskState } from "./StatePill";
-import { useText } from "./text";
+import { useGroup, useText } from "./text";
 
 /** The unfinished tasks of the caller's groups: what to do, then what waits on a provider or an earlier step. */
 export function WorkPage() {
@@ -34,6 +34,7 @@ export function WorkPage() {
 
 function Tasks({ title, id, items }: { title: string; id: string; items: Work[] }) {
   const text = useText();
+  const group = useGroup();
   if (items.length === 0) return null;
   return (
     <section aria-labelledby={id}>
@@ -47,10 +48,10 @@ function Tasks({ title, id, items }: { title: string; id: string; items: Work[] 
             </div>
             <p className="portal-ticket-title">
               <Link to={`/portal/tickets/${ticket.key}`}>
-                {text(task.label, task.key)} — {ticket.title}
+                {text(task.label, task.key)} — {text(ticket.title_text, ticket.title)}
               </Link>
             </p>
-            <p className="hint mono">{task.group}</p>
+            <p className="hint">{group(task)}</p>
           </li>
         ))}
       </ul>

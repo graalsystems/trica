@@ -60,6 +60,7 @@ type Duplicate struct {
 type Details struct {
 	Ticket  *Ticket
 	Type    *RequestType // in the revision the ticket was filed under
+	Labels  Labels
 	Answers []Answer
 	Lines   []LineView
 	Tasks   []TicketTask
@@ -175,6 +176,7 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 	if err != nil {
 		return nil, err
 	}
+	d.Labels = ticketLabels(ticket, filed, current)
 	requested, mine := false, false
 	for _, l := range lines {
 		v := LineView{ApprovalLine: l}

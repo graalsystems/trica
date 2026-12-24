@@ -5,6 +5,7 @@ import { ErrorBox } from "../components/Async";
 import { Card } from "../components/ui/Card";
 import { useI18n } from "../i18n";
 import { deskApi, type Approval, type Ticket } from "./api";
+import { useGroup } from "./text";
 
 /**
  * The decision on one approval line, by the person who holds it. A rejection needs a
@@ -13,6 +14,7 @@ import { deskApi, type Approval, type Ticket } from "./api";
 export function DecisionPanel({ ticket, approval }: { ticket: Ticket; approval: Approval }) {
   const { t } = useI18n();
   const client = useQueryClient();
+  const group = useGroup();
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState(false);
   const decide = useMutation({
@@ -41,7 +43,7 @@ export function DecisionPanel({ ticket, approval }: { ticket: Ticket; approval: 
 
   return (
     <Card title={t("desk.decision.title")} titleId={`decision-${approval.id}`}>
-      <p>{t("desk.decision.as", { group: approval.holder || approval.group })}</p>
+      <p>{t("desk.decision.as", { group: group(approval) })}</p>
       <form onSubmit={submit} noValidate>
         <div className="portal-field">
           <label htmlFor={`reason-${approval.id}`}>{t("desk.decision.reason")}</label>

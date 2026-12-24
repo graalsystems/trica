@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,6 +141,11 @@ func TestDeskCatalogueAndPreview(t *testing.T) {
 		preview.AmountCents == nil || *preview.AmountCents != 30000 {
 		t.Errorf("preview: %+v", preview)
 	}
+	small := api.DeskText{"en": "Small purchases", "fr": "Petits achats"}
+	if line := preview.Approvals[0]; preview.TitleText["fr"] != "Matériel standard: Écran" || preview.TitleText["en"] != preview.Title ||
+		!maps.Equal(line.GroupLabel, small) || !maps.Equal(line.HolderLabel, small) {
+		t.Errorf("preview words: %v %+v", preview.TitleText, line)
+	}
 	var list api.Page[api.DeskTicketSummary]
 	e.call("GET", "/tickets?scope=visible", some, "", 200, &list)
 	if list.Total != 0 || len(e.aud.Entries()) != 0 {
@@ -226,6 +232,16 @@ func TestDeskPurchaseOverREST(t *testing.T) {
 		len(inbox.Items[0].Duplicates) != 1 || inbox.Items[0].Duplicates[0].Key != second.Key {
 		t.Fatalf("inbox: %+v", inbox)
 	}
+	if w := inbox.Items[0]; w.Ticket.TitleText["fr"] != "Matériel standard: Écran" || w.Approval.GroupLabel["fr"] != "Petits achats" ||
+		w.Approval.HolderLabel["fr"] != "Petits achats" || seen.TitleText["fr"] != "Matériel standard: Écran" ||
+		seen.Approvals[0].HolderLabel["fr"] != "Petits achats" {
+		t.Errorf("words: %+v %+v", w, seen.Approvals[0])
+	}
+	var filed api.Page[api.DeskTicketSummary]
+	e.call("GET", "/tickets", some, "", 200, &filed)
+	if len(filed.Items) != 2 || filed.Items[0].TitleText["fr"] != "Matériel standard: Écran" || filed.Items[0].Title != "Standard hardware: Screen" {
+		t.Errorf("list words: %+v", filed.Items)
+	}
 	var none api.DeskInbox
 	e.call("GET", "/approvals", some, "", 200, &none)
 	if len(none.Items) != 0 {
@@ -237,6 +253,13 @@ func TestDeskPurchaseOverREST(t *testing.T) {
 	e.call("POST", decision, approver, approve, 200, &decided)
 	if decided.State != "open" || decided.Approvals[0].State != "approved" || len(decided.Tasks) == 0 || decided.Tasks[0].Key != "record-purchase" {
 		t.Errorf("decided: %+v", decided)
+	}
+	var queue api.DeskQueue
+	office := e.person("admin.one")
+	e.call("GET", "/tasks", office, "", 200, &queue)
+	if len(queue.Items) == 0 || queue.Items[0].Task.GroupLabel["fr"] != "Administration" || decided.Tasks[0].GroupLabel["fr"] != "Administration" ||
+		queue.Items[0].Ticket.TitleText["fr"] != "Matériel standard: Écran" {
+		t.Errorf("work words: %+v", queue.Items)
 	}
 	e.refused("POST", decision, approver, approve, 409, "already-decided")
 

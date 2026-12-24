@@ -6,12 +6,14 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { useI18n } from "../i18n";
 import { usePageTitle } from "../usePageTitle";
 import { deskApi } from "./api";
-import { useMoney } from "./text";
+import { useGroup, useMoney, useText } from "./text";
 
 /** What waits for the caller's decision, oldest first. The decision is taken on the ticket. */
 export function ApprovalsPage() {
   const { t } = useI18n();
   const money = useMoney();
+  const text = useText();
+  const group = useGroup();
   usePageTitle(t("desk.nav.approvals"));
   const inbox = useQuery({ queryKey: ["desk", "approvals"], queryFn: ({ signal }) => deskApi.approvals(signal) });
   return (
@@ -27,10 +29,10 @@ export function ApprovalsPage() {
                 <li key={approval.id} className="card">
                   <div className="portal-ticket-head">
                     <span className="mono">{ticket.key}</span>
-                    <span className="mono">{approval.holder || approval.group}</span>
+                    <span>{group(approval)}</span>
                   </div>
                   <p className="portal-ticket-title">
-                    <Link to={`/portal/tickets/${ticket.key}`}>{ticket.title}</Link>
+                    <Link to={`/portal/tickets/${ticket.key}`}>{text(ticket.title_text, ticket.title)}</Link>
                   </p>
                   <p>
                     {ticket.requester_name || ticket.requester_email}

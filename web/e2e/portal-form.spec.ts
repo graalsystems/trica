@@ -21,7 +21,7 @@ test("a requester picks a model, sees who will approve and sends it", async ({ p
   await page.getByRole("radio", { name: "Replacement" }).check();
   await page.getByRole("textbox", { name: /Delivery site/ }).fill("Building 2");
   await page.getByRole("button", { name: "Check who will approve" }).click();
-  await expect(page.getByRole("region", { name: "Who will approve" })).toContainText("purchasing");
+  await expect(page.getByRole("region", { name: "Who will approve" })).toContainText("Purchasing");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectAccessible(page);
   await page.screenshot({ path: test.info().outputPath("form.png"), fullPage: true });
@@ -47,4 +47,21 @@ test("a requester picks a model, sees who will approve and sends it", async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectAccessible(page);
   await page.screenshot({ path: test.info().outputPath("ticket.png"), fullPage: true });
+});
+
+test("the desk speaks the reader's language, titles and groups included", async ({ page }) => {
+  await signInAs(page, "alice");
+  // Signing in is over before the language changes and the page is left.
+  await expect(page.getByRole("heading", { level: 2, name: "Standard hardware" })).toBeVisible();
+  await page.evaluate(() => window.localStorage.setItem("trica.locale", "fr"));
+  await page.goto("/portal/new/standard-hardware");
+  await page.getByRole("radio", { name: /^Écran/ }).check();
+  await page.getByRole("radio", { name: "Remplacement" }).check();
+  await page.getByRole("button", { name: "Voir qui approuvera" }).click();
+  const plan = page.getByRole("region", { name: "Qui approuvera" });
+  await expect(plan).toContainText("Écran");
+  await expect(plan).toContainText("Petits achats");
+  await page.getByRole("button", { name: "Envoyer la demande" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Écran" })).toBeVisible();
+  await expect(page.getByRole("list").filter({ hasText: "Petits achats" })).toBeVisible();
 });

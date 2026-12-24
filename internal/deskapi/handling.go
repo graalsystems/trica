@@ -13,13 +13,14 @@ import (
 	"github.com/graalsystems/trica/internal/store"
 )
 
-func deskTaskView(t *desk.RequestType, k desk.TicketTask, allowed []string) api.DeskTask {
+func deskTaskView(t *desk.RequestType, k desk.TicketTask, allowed []string, words desk.Labels) api.DeskTask {
 	label := api.DeskText{}
 	// A task keeps the position its type gave it.
 	if t != nil && k.Seq <= len(t.Tasks) {
 		label = deskText(t.Tasks[k.Seq-1].Label)
 	}
-	return api.DeskTask{ID: k.ID, Key: k.Key, Label: label, Kind: k.Kind, Group: k.Group, Provider: k.Provider,
+	return api.DeskTask{ID: k.ID, Key: k.Key, Label: label, Kind: k.Kind, Group: k.Group,
+		GroupLabel: deskText(words.Group(k.Group)), Provider: k.Provider,
 		State: k.State, ExternalRef: k.ExternalRef, ExternalURL: k.ExternalURL, HandoffText: k.HandoffText,
 		ResultNote: k.ResultNote, OpenedAt: k.OpenedAt, HandedAt: k.HandedAt, DoneAt: k.DoneAt,
 		Allowed: append([]string{}, allowed...)}
@@ -36,7 +37,8 @@ func (a *deskAPI) Work(ctx context.Context, by api.DeskCaller) ([]api.DeskWork, 
 	}
 	out := []api.DeskWork{}
 	for _, w := range got {
-		out = append(out, api.DeskWork{Ticket: ticketSummary(w.Ticket), Task: deskTaskView(w.Type, w.Task, w.Actions)})
+		out = append(out, api.DeskWork{Ticket: ticketSummary(w.Ticket, w.Labels),
+			Task: deskTaskView(w.Type, w.Task, w.Actions, w.Labels)})
 	}
 	return out, nil
 }

@@ -47,6 +47,13 @@ func priced(key, en, fr string, cents int) obj {
 
 func choice(key, en, fr string) obj { return obj{"key": key, "label": text(en, fr)} }
 
+// groupLabels name the groups of the mock desk for a reader.
+var groupLabels = map[string]obj{
+	"purchasing-under-500": text("Small purchases", "Petits achats"),
+	"purchasing":           text("Purchasing", "Achats"),
+	"office-admin":         text("Office administration", "Administration"),
+}
+
 var deskTypes = []obj{
 	{"key": "standard-hardware", "kind": "request", "title": text("Standard hardware", "Matériel standard"),
 		"description": text("A computer or a screen from the standard list.", "Un ordinateur ou un écran de la liste."),
@@ -87,9 +94,10 @@ func newDesk(p *idp) http.Handler {
 	}))
 	mux.HandleFunc("POST /tickets/preview", d.as(func(w http.ResponseWriter, r *http.Request, _ persona) {
 		if in, ok := readFiling(w, r); ok {
-			writeJSON(w, http.StatusOK, obj{"type": in.Type, "title": in.title, "revision": 1, "state": "awaiting_approval",
+			writeJSON(w, http.StatusOK, obj{"type": in.Type, "title": in.title, "title_text": in.words, "revision": 1, "state": "awaiting_approval",
 				"amount_cents": in.cents, "currency": "EUR",
-				"approvals": []obj{{"stage": 1, "group": in.group(), "holder": in.group(), "blocked": false}}})
+				"approvals": []obj{{"stage": 1, "group": in.group(), "group_label": groupLabels[in.group()],
+					"holder": in.group(), "holder_label": groupLabels[in.group()], "blocked": false}}})
 		}
 	}))
 	mux.HandleFunc("POST /tickets", d.as(d.file))
@@ -137,6 +145,7 @@ type filing struct {
 
 	def     obj
 	title   string
+	words   obj // title in each language
 	cents   int
 	answers []obj
 }
@@ -177,7 +186,8 @@ func readFiling(w http.ResponseWriter, r *http.Request) (*filing, bool) {
 				a["choices"] = []obj{c}
 				if key == in.def["amount_from"] {
 					in.cents, _ = c["price_cents"].(int)
-					in.title = c["label"].(obj)["en"].(string)
+					in.words = c["label"].(obj)
+					in.title = in.words["en"].(string)
 				}
 			}
 		}
@@ -207,12 +217,12 @@ func (d *deskMock) file(w http.ResponseWriter, r *http.Request, who persona) {
 	n := len(d.tickets) + 1
 	t := &mockTicket{owner: who.subject, doc: obj{
 		"id": fmt.Sprintf("0b000000-0000-4000-8000-%012x", n), "key": fmt.Sprintf("REQ-%06d", n), "kind": "request",
-		"type": in.Type, "title": in.title, "state": "awaiting_approval", "amount_cents": in.cents, "currency": "EUR",
+		"type": in.Type, "title": in.title, "title_text": in.words, "state": "awaiting_approval", "amount_cents": in.cents, "currency": "EUR",
 		"version": 1, "created_at": now(), "updated_at": now(),
 		"requester_email": who.email(), "requester_name": who.name, "filed_by_email": who.email(), "filed_via": "portal",
 		"answers": in.answers,
 		"approvals": []obj{{"id": fmt.Sprintf("0c000000-0000-4000-8000-%012x", n), "stage": 1, "group": in.group(),
-			"holder": in.group(), "state": "requested", "blocked": false, "may_decide": false, "requested_at": now()}},
+			"group_label": groupLabels[in.group()], "holder": in.group(), "holder_label": groupLabels[in.group()], "state": "requested", "blocked": false, "may_decide": false, "requested_at": now()}},
 		"tasks": []obj{}, "comments": []obj{}, "duplicates": []obj{}, "allowed": []string{}, "blocked": []obj{},
 	}}
 	d.tickets = append(d.tickets, t)
@@ -362,7 +372,7 @@ func (d *deskMock) decide(w http.ResponseWriter, r *http.Request, who persona, t
 // approved opens a ticket whose line was approved, with the order to hand to a provider.
 func (d *deskMock) approved(t *mockTicket) {
 	t.doc["tasks"] = []obj{{"id": t.doc["key"].(string) + "-order", "key": "order", "label": text("Order it", "Le commander"),
-		"kind": "external", "group": handlers, "provider": "Example supplier", "state": "open", "allowed": []string{}}}
+		"kind": "external", "group": handlers, "group_label": groupLabels[handlers], "provider": "Example supplier", "state": "open", "allowed": []string{}}}
 	t.touch("open")
 }
 
