@@ -2,6 +2,7 @@ package notify
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"io"
 	"mime"
@@ -37,7 +38,7 @@ type Received struct {
 
 // NewFakeSMTP listens on the loopback. conf, when not nil, offers STARTTLS.
 func NewFakeSMTP(conf *tls.Config) (*FakeSMTP, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
