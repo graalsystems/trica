@@ -432,6 +432,23 @@
       },
       "additionalProperties": false
     },
+    "portal": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "ingressFrom": {
+          "type": "array"
+        }
+      },
+      "additionalProperties": false
+    },
     "transport": {
       "type": "object",
       "properties": {

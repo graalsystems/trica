@@ -113,6 +113,16 @@ transport:
   # (LoadBalancer or a TLS-passthrough route): list their source here.
   ingressFrom: []
 
+# Portal listener (ADR 0079): a second port that serves the portal only, to
+# people signed in through OIDC (config.auth.oidc is required). Off by default.
+# Route the public name of the portal to this port and no other.
+portal:
+  enabled: false
+  port: 8082
+  # Who may reach the portal port: the proxy in front of it. Empty: any pod in
+  # the release namespace.
+  ingressFrom: []
+
 # Collectors run by the server (docs/reference/collectors.md). Off by default.
 # Each target is an entry of the targets file; credentials are references to
 # files mounted from existing Secrets (collect.secrets), never values.

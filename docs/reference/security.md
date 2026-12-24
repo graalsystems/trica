@@ -186,6 +186,24 @@ group_roles:                 # OIDC group -> roles
 Unknown fields, unknown actions, a role without actions and a group mapped to an undefined role
 are load errors.
 
+## The portal listener
+
+`http.portal_addr` opens a second listener for the portal face of the server (ADR 0079). It
+serves what is declared, and answers 404 to the rest, whatever the method: no console page, no
+inventory API, no MCP, no probe, no metric. `trica desk paths --json` prints the list:
+
+| | paths |
+|---|---|
+| exact | `/`, `/portal`, `/oidc/callback`, `/ui-config.json`, `/favicon.svg`, `/api/v1/me` |
+| prefix | `/portal/`, `/assets/`, `/theme/`, `/api/v1/desk/` |
+| refused under a prefix | `/api/v1/desk/admin/` |
+
+It authenticates through OIDC only: an API token is answered 401, whatever its role. A proxy
+that publishes the portal routes these paths, and only these, to the portal port: the list and
+the port are two separate barriers, and a test of the deployment can compare its routes with
+the list. The listener is plain HTTP, like the main one: terminate TLS in front of it. The
+desk has no route yet, so today the API of the portal is `GET /api/v1/me`.
+
 ## Rate limiting
 
 A token bucket per principal (per client address for an unauthenticated request): `burst`

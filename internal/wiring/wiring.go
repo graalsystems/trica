@@ -42,6 +42,7 @@ type Wiring struct {
 	coreErr error
 
 	transportAddr atomic.Value // string, the bound address of the transport
+	portalAddr    atomic.Value // string, the bound address of the portal
 
 	libOnce sync.Once
 	lib     *devicetypes.Index // nil when the library did not load
@@ -54,6 +55,8 @@ type Wiring struct {
 	themeErr    error
 	// themeClient downloads a theme URL; nil means the default client.
 	themeClient *http.Client
+	// oidcClient fetches the issuer's documents; nil means the default client.
+	oidcClient *http.Client
 }
 
 // core is the shared state.
@@ -86,6 +89,13 @@ func (w *Wiring) TransportAddr() string {
 	return a
 }
 
+// PortalAddr is the address the portal listens on, once it does (empty when
+// http.portal_addr is unset or the portal is not started yet).
+func (w *Wiring) PortalAddr() string {
+	a, _ := w.portalAddr.Load().(string)
+	return a
+}
+
 // Components lists what a server mounts besides health and metrics. Mount
 // order matters only in that the catch-all UI is registered on "/", which the
 // mux ranks below every more specific pattern.
@@ -102,6 +112,9 @@ func (w *Wiring) Components() []server.Component {
 	cs = append(cs, server.Component{Name: "theme", Run: w.runTheme})
 	if !w.cfg.Deduce.Disabled {
 		cs = append(cs, server.Component{Name: "deduce", Run: w.runDeduce})
+	}
+	if w.cfg.HTTP.PortalAddr != "" {
+		cs = append(cs, server.Component{Name: "portal", Run: w.runPortal})
 	}
 	if w.cfg.Transport.Addr != "" {
 		cs = append(cs, server.Component{Name: "transport", Run: w.runTransport})
@@ -131,7 +144,9 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 		Logger: d.Log,
 	}
 	if o := w.cfg.Auth.OIDC; o != nil {
-		a.OIDC, err = startOIDC(d.Log, oidcConfig(o, pol))
+		cfg := oidcConfig(o, pol)
+		cfg.HTTPClient = w.oidcClient
+		a.OIDC, err = startOIDC(d.Log, cfg)
 		if err != nil {
 			return nil, err
 		}
@@ -329,16 +344,7 @@ func (w *Wiring) runGraphRefresh(ctx context.Context, d server.Deps) error {
 }
 
 func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
-	var cfg web.Config
-	if o := w.cfg.Web.OIDC; o != nil {
-		cfg.OIDC = &web.OIDC{Issuer: o.Issuer, ClientID: o.ClientID, Scopes: o.Scopes, Bearer: o.Bearer}
-	}
-	ts, err := w.themeService(d)
-	if err != nil {
-		return err
-	}
-	cfg.Theme = themeProvider{ts}
-	h, err := web.DefaultWithConfig(cfg)
+	h, err := w.webHandler(d)
 	if err != nil {
 		return err
 	}
@@ -347,6 +353,21 @@ func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
 	}
 	mux.Handle("/", h)
 	return nil
+}
+
+// webHandler serves the embedded web UI, on the main listener and behind the
+// portal's list of paths.
+func (w *Wiring) webHandler(d server.Deps) (http.Handler, error) {
+	var cfg web.Config
+	if o := w.cfg.Web.OIDC; o != nil {
+		cfg.OIDC = &web.OIDC{Issuer: o.Issuer, ClientID: o.ClientID, Scopes: o.Scopes, Bearer: o.Bearer}
+	}
+	ts, err := w.themeService(d)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Theme = themeProvider{ts}
+	return web.DefaultWithConfig(cfg)
 }
 
 // logFailure logs an error unless it is a cancellation; it is used by loops that must not stop the server for a recoverable

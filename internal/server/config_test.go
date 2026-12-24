@@ -65,7 +65,9 @@ func TestLoadConfigRejects(t *testing.T) {
 		"bad level":                "log_level: loud\n",
 		"bad duration":             "sweep_interval: often\n",
 		"unknown collect key":      "collect: {targets: x}\n",
+		"portal without OIDC":      "http: {portal_addr: \":8082\"}\n",
 		"empty interactive client": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [\"\"]}}\n",
+
 		"ID token bearer with interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: id_token}}\n",
 		"human only without interactive clients":   "auth: {human_only_decisions: true, oidc: {issuer: \"https://id.example.org\", audience: [a]}}\n",
 		"human only without oidc":                  "auth: {human_only_decisions: true}\n",

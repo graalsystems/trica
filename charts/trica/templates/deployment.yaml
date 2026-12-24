@@ -105,6 +105,11 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+            {{- if .Values.portal.enabled }}
+            - name: portal
+              containerPort: {{ .Values.portal.port }}
+              protocol: TCP
+            {{- end }}
             {{- if .Values.transport.enabled }}
             - name: transport
               containerPort: {{ .Values.transport.port }}
