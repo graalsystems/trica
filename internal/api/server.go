@@ -71,6 +71,9 @@ type Config struct {
 	// Themes administers the console's theme (ADR 0054). Nil: the endpoints
 	// answer 404.
 	Themes ThemeAdmin
+	// HumanOnlyDecisions reserves the approval and rejection of proposals to an
+	// interactive principal (auth.human_only_decisions, ADR 0009).
+	HumanOnlyDecisions bool
 }
 
 // LiveSource is the live overlay: a shared, cached measurement set.
@@ -96,6 +99,7 @@ type Server struct {
 	graph      *graph.Cache
 	mapStale   time.Duration
 	themes     ThemeAdmin
+	humanOnly  bool
 }
 
 // New builds a Server. It fails without an engine, an Authorizer and an
@@ -113,7 +117,7 @@ func New(cfg Config) (*Server, error) {
 		eng: cfg.Engine, st: cfg.Engine.Store, searcher: &search.Searcher{Store: cfg.Engine.Store},
 		auth: cfg.Authorizer, audit: cfg.Auditor, log: cfg.Logger, version: cfg.Version, now: cfg.Now,
 		images: cfg.Images, lib: cfg.Library,
-		live: cfg.Live, collectors: cfg.Collectors, graph: cfg.Graph, mapStale: cmp.Or(cfg.MapMaxStale, mapMaxStale), themes: cfg.Themes,
+		live: cfg.Live, collectors: cfg.Collectors, graph: cfg.Graph, mapStale: cmp.Or(cfg.MapMaxStale, mapMaxStale), themes: cfg.Themes, humanOnly: cfg.HumanOnlyDecisions,
 	}
 	if s.log == nil {
 		s.log = slog.Default()
@@ -233,7 +237,7 @@ func (s *Server) wrap(rt route) http.Handler {
 				return
 			}
 			c.p = p
-			if !s.auth.Allow(p, rt.Action, "", "") {
+			if rt.Action != ActionAny && !s.auth.Allow(p, rt.Action, "", "") {
 				if rt.Mutating {
 					s.recordAudit(c, rt, OutcomeDenied, http.StatusForbidden)
 				}

@@ -47,6 +47,11 @@ type OIDCConfig struct {
 	GroupsClaim string
 	// GroupRoles maps a group to RBAC roles (Policy.GroupRoles).
 	GroupRoles map[string][]string
+	// InteractiveClients are the client ids a person signs in to by hand (the web UI). A
+	// token is Interactive only when it was issued to one of them; with none, no token is,
+	// and nothing else changes. With at least one, ID tokens are refused: they say who
+	// signed in, they are not a credential of the API.
+	InteractiveClients []string
 	// Leeway tolerates clock skew on exp, nbf and iat; 30 s when zero.
 	Leeway time.Duration
 	// MinRefreshInterval bounds JWKS refreshes triggered by unknown key ids, so a stream of
@@ -316,13 +321,81 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Principal, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTokenInvalid, err)
 	}
+	if len(v.cfg.InteractiveClients) > 0 && isIDToken(all) {
+		return nil, fmt.Errorf("%w: an ID token is not an API credential", ErrTokenInvalid)
+	}
 	groups := claimStrings(all[v.cfg.GroupsClaim])
-	return &Principal{
-		Subject: "user:" + std.Subject,
-		Kind:    KindUser,
-		Groups:  groups,
-		Roles:   v.rolesFor(groups),
-	}, nil
+	p := &Principal{
+		Subject:     "user:" + std.Subject,
+		Kind:        KindUser,
+		Groups:      groups,
+		Roles:       v.rolesFor(groups),
+		Name:        claimString(all["name"]),
+		ClientID:    authorisedParty(all, std.Audience),
+		OAuthScopes: oauthScopes(all),
+	}
+	if verified, _ := all["email_verified"].(bool); verified {
+		p.Email = strings.ToLower(strings.TrimSpace(claimString(all["email"])))
+	}
+	if act, ok := all["act"]; ok {
+		p.Delegated = true
+		if m, ok := act.(map[string]any); ok {
+			p.Actor = claimString(m["sub"])
+		}
+	}
+	p.Interactive = v.interactive(p)
+	return p, nil
+}
+
+// interactive is the rule of ADR 0013: a verified e-mail, issued to an interactive client,
+// nobody acting for the subject, and no offline access (a token that outlives the session is
+// a program's, not a person's). Every condition that cannot be read says no.
+func (v *Verifier) interactive(p *Principal) bool {
+	return p.Email != "" &&
+		p.ClientID != "" && slices.Contains(v.cfg.InteractiveClients, p.ClientID) &&
+		!p.Delegated &&
+		!slices.Contains(p.OAuthScopes, "offline_access")
+}
+
+// isIDToken recognises an ID token by what only an ID token carries: the typ claim "ID"
+// (Keycloak) or the at_hash or c_hash of OpenID Connect Core. An issuer that marks its ID
+// tokens with none of these is told apart by the audience alone.
+func isIDToken(claims map[string]any) bool {
+	if strings.EqualFold(claimString(claims["typ"]), "ID") {
+		return true
+	}
+	_, atHash := claims["at_hash"]
+	_, cHash := claims["c_hash"]
+	return atHash || cHash
+}
+
+// authorisedParty is azp or, without that claim, the only audience. An azp that is present
+// and not a string names nobody: it does not fall back to the audience.
+func authorisedParty(claims map[string]any, aud jwt.Audience) string {
+	if azp, ok := claims["azp"]; ok {
+		return claimString(azp)
+	}
+	if len(aud) == 1 {
+		return aud[0]
+	}
+	return ""
+}
+
+// oauthScopes reads scope (a space-separated string, RFC 8693) and scp (a string or a list).
+func oauthScopes(claims map[string]any) []string {
+	var out []string
+	for _, name := range []string{"scope", "scp"} {
+		for _, s := range claimStrings(claims[name]) {
+			out = append(out, strings.Fields(s)...)
+		}
+	}
+	return out
+}
+
+// claimString reads a string claim; other types give "".
+func claimString(v any) string {
+	s, _ := v.(string)
+	return s
 }
 
 func (v *Verifier) rolesFor(groups []string) []string {

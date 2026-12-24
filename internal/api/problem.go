@@ -65,6 +65,7 @@ var titles = map[int]string{
 	http.StatusConflict:              "Conflict",
 	http.StatusRequestEntityTooLarge: "Request too large",
 	http.StatusUnprocessableEntity:   "Unprocessable content",
+	http.StatusTooManyRequests:       "Too many requests",
 	http.StatusInternalServerError:   "Internal error",
 	http.StatusServiceUnavailable:    "Service unavailable",
 }
@@ -101,6 +102,12 @@ func classify(err error) (*httpError, bool) {
 		return newErr(http.StatusServiceUnavailable, "canceled", "request canceled"), false
 	}
 	return newErr(http.StatusInternalServerError, "internal", "an internal error occurred"), true
+}
+
+// TooManyRequests answers a request the rate limiter refused. The limiter is mounted in
+// front of the whole API and has already set Retry-After.
+func TooManyRequests(w http.ResponseWriter, r *http.Request) {
+	writeProblem(w, r, newErr(http.StatusTooManyRequests, "rate-limited", "rate limit exceeded; retry after the Retry-After delay"))
 }
 
 func writeProblem(w http.ResponseWriter, r *http.Request, he *httpError) {

@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/graalsystems/trica/internal/appmap"
 	"github.com/graalsystems/trica/internal/reconcile"
 	"github.com/graalsystems/trica/internal/search"
 	"github.com/graalsystems/trica/internal/store"
@@ -21,9 +22,13 @@ type route struct {
 	ID      string
 	Tag     string
 	Summary string
-	// Action is the right the caller needs (ActionRead...). Empty means the
-	// endpoint is public (probes only).
+	// Action is the right the caller needs (ActionRead...). ActionAny means
+	// authentication and no right. Empty means the endpoint is public (probes
+	// only).
 	Action string
+	// Portal routes are also served on the portal listener, and are the only ones it
+	// serves (ADR 0079): GET /me and /desk/, never /desk/admin/.
+	Portal bool
 	// Mutating routes are audited by wrap.
 	Mutating bool
 	// Audit is the audit action name of a mutating route.
@@ -134,8 +139,8 @@ func (s *Server) routeTable() []route {
 		{Method: "GET", Path: "/openapi.json", ID: "getOpenAPI", Tag: tOps, Action: ActionRead,
 			Summary:   "This document, generated from the route table and the schema registry.",
 			Responses: ok(map[string]any{}), H: s.hOpenAPI},
-		{Method: "GET", Path: "/me", ID: "getMe", Tag: tOps, Action: ActionRead,
-			Summary:   "Who the caller is and which actions it holds (what a UI may offer; the server still checks every call).",
+		{Method: "GET", Path: "/me", ID: "getMe", Tag: tOps, Action: ActionAny, Portal: true,
+			Summary:   "Who the caller is and which actions it holds, possibly none (what a UI may offer; the server still checks every call).",
 			Responses: ok(Me{}), H: s.hMe},
 		{Method: "GET", Path: "/health/collection", ID: "getCollectionHealth", Tag: tOps, Action: ActionRead,
 			Summary: "Collection health: the last run of every source.", Params: list(),
@@ -208,6 +213,18 @@ func (s *Server) routeTable() []route {
 			Params: []param{requiredParam(qEnum("level", "The level to show.", topomap.LevelGlobal, topomap.LevelSite, topomap.LevelRoom, topomap.LevelRack, topomap.LevelUnplaced)),
 				qUUID("id", "The place the level is about: a site, a room or a rack. Absent for global and unplaced.")},
 			Responses: ok(topomap.TopologyMap{}), Errors: []int{http.StatusBadRequest, http.StatusForbidden, http.StatusNotFound}, H: s.hTopologyMap},
+		{Method: "GET", Path: "/applications/map", ID: "getApplicationMap", Tag: tInv, Action: ActionRead,
+			Summary: "The applications and the links between them (ADR 0077): one link per ordered pair, rolled up from the depends_on, calls and relies_on relations of the applications, their components, instances, workloads and endpoints. declared says a depends_on or calls relation is among them, the ones that move impact; relies_on is evidence and moves none. With id, that application, what it is linked to and the relations behind each link. Computed from the shared inventory graph, at most 10 seconds behind the last commit; everything listed or counted is only what the caller may read.",
+			Params: []param{qUUID("id", "One application: the map around it, with the relations behind each link."),
+				{Name: "evidence", In: "query", Desc: "false leaves the evidence links (relies_on) out (default true).", Schema: map[string]any{"type": "boolean"}},
+				qEnum("filter", "undeclared: the links with evidence and no declaration; unevidenced: the declared links nothing gives evidence of.", appmap.FilterUndeclared, appmap.FilterUnevidenced)},
+			Responses: ok(appmap.Map{}), Errors: []int{http.StatusBadRequest, http.StatusNotFound}, H: s.hApplicationMap},
+		{Method: "GET", Path: "/impact", ID: "getImpact", Tag: tInv, Action: ActionRead,
+			Summary: "What goes down or degrades if objects fail (ADR 0011), from the shared inventory graph, at most 10 seconds behind the last commit: the counts per type, then the affected objects, down first. Only declared dependencies and physical or hosting relations propagate; relies_on is evidence and propagates nothing. Affected objects are listed and counted only if the caller may read them. A failed or anchor object the caller may not read is answered as one that does not exist.",
+			Params: list(qStr("objects", "The objects that fail: ids, comma separated (1 to 50).", true),
+				qStr("anchors", "Objects connectivity is measured from, ids, comma separated (at most 50; default: Internet accesses, firewalls and routers).", false),
+				qStr("types", "Only list affected objects of these types, comma separated; the counts stay whole.", false)),
+			Responses: ok(ImpactView{}), Errors: []int{http.StatusBadRequest, http.StatusNotFound}, H: s.hImpact},
 		{Method: "GET", Path: "/racks/{id}/contents", ID: "getRackContents", Tag: tInv, Action: ActionRead,
 			Summary:   "The devices mounted in a rack, with position, face, model, height and depth, and each device's airflow check against the rack's front_aisle (ADR 0049): one call for an elevation. A device is listed only if the caller may read it, its model only if the caller may read the model. Ordered by position, unknown positions last.",
 			Params:    list(pathUUID("id", "Rack id.")),

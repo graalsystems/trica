@@ -1,0 +1,71 @@
+format: trica-desk
+version: 1
+types:
+  - key: standard-hardware
+    kind: request
+    title: {en: Standard hardware, fr: Matériel standard}
+    filing: {by: [everyone], on_behalf: [office-admin]}
+    fields:
+      - {key: item, kind: choice, catalog: hardware-profiles, required: true, label: {en: Model, fr: Modèle}, share_with_provider: true}
+      - {key: reason, kind: choice, options: [new-joiner, replacement, change], required: true, label: {en: Reason, fr: Motif}}
+      - {key: entity, kind: choice, catalog: entities, required: true, label: {en: Entity, fr: Entité}}
+      - {key: old_device, kind: text, label: {en: Old device, fr: Ancien poste}}
+      - {key: delivery_site, kind: text, share_with_provider: true, label: {en: Delivery site, fr: Site de livraison}}
+    amount_from: item # the amount is the price of the chosen item, in cents
+    approvals:
+      - {stage: 1, group: purchasing-under-500, when: {lt: {amount: 50000}}, fallback: [purchasing, direction]}
+      - {stage: 1, group: purchasing, when: {gte: {amount: 50000}}, fallback: [direction]}
+    tasks:
+      - {key: record-purchase, kind: internal, group: office-admin}
+      - {key: provider-order, kind: external, provider: it-provider, send: on_click, group: office-admin, when: {equals: {entity: fr}}}
+      - {key: local-purchase, kind: internal, group: office-admin, when: {not_in: {entity: [fr]}}}
+      - {key: return-old-device, kind: internal, group: office-admin, when: {present: old_device}}
+      - {key: confirm-delivery, kind: internal, group: office-admin}
+    watchers: [office-admin]
+
+  - key: software-licence
+    kind: request
+    title: {en: Software licence, fr: Licence logicielle}
+    filing: {by: [everyone], on_behalf: [office-admin]}
+    fields:
+      - {key: product, kind: choice, catalog: licences, required: true, label: {en: Product, fr: Produit}, share_with_provider: true}
+      - {key: entity, kind: choice, catalog: entities, required: true, label: {en: Entity, fr: Entité}}
+    amount_from: product # the yearly cost
+    approvals:
+      - {stage: 1, group: purchasing-under-500, when: {lt: {amount: 50000}}, fallback: [purchasing, direction]}
+      - {stage: 1, group: purchasing, when: {gte: {amount: 50000}}, fallback: [direction]}
+      - {stage: 2, group: technical-direction, when: {has_tag: {product: technical-approval}}, fallback: [direction]}
+    tasks:
+      - {key: provider-order, kind: external, provider: it-provider, send: on_click, group: office-admin, when: {equals: {product: meetings-premium}}}
+      - {key: assign-seat, kind: internal, group: licence-admins, when: {equals: {product: assistant-premium}}}
+    watchers: [office-admin]
+
+  # The amount is what the requester estimates; purchasing and the technical direction
+  # decide side by side (the same stage).
+  - key: other-purchase
+    kind: request
+    title: {en: Other purchase, fr: Autre achat}
+    filing: {by: [everyone], on_behalf: [office-admin]}
+    fields:
+      - {key: what, kind: long_text, required: true, max_length: 2000, label: {en: What and why, fr: Quoi et pourquoi}}
+      - {key: estimate, kind: amount, currency: EUR, required: true, label: {en: Estimate without tax, fr: Montant estimé HT}}
+    amount_from: estimate
+    approvals:
+      - {stage: 1, group: purchasing-under-500, when: {lt: {amount: 50000}}, fallback: [purchasing, direction]}
+      - {stage: 1, group: purchasing, when: {gte: {amount: 50000}}, fallback: [direction]}
+      - {stage: 1, group: technical-direction, fallback: [direction]}
+    tasks:
+      - {key: record-purchase, kind: internal, group: office-admin}
+    watchers: [office-admin]
+
+  # An incident has no approval: a group of at least two people handles it.
+  - key: equipment-incident
+    kind: incident
+    title: {en: Equipment incident, fr: Incident sur un équipement}
+    filing: {by: [everyone], on_behalf: [office-admin]}
+    fields:
+      - {key: equipment, kind: choice, options: [computer, screen, network], required: true, label: {en: Equipment, fr: Équipement}}
+      - {key: symptom, kind: long_text, required: true, share_with_provider: true, label: {en: Symptom, fr: Symptôme}}
+    routing: {group: licence-admins}
+    tasks:
+      - {key: provider-repair, kind: external, provider: it-provider, send: on_filing, group: office-admin, when: {equals: {equipment: computer}}}

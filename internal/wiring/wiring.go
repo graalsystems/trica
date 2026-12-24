@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/audit"
@@ -39,6 +42,7 @@ type Wiring struct {
 	coreErr error
 
 	transportAddr atomic.Value // string, the bound address of the transport
+	portalAddr    atomic.Value // string, the bound address of the portal
 
 	libOnce sync.Once
 	lib     *devicetypes.Index // nil when the library did not load
@@ -51,6 +55,8 @@ type Wiring struct {
 	themeErr    error
 	// themeClient downloads a theme URL; nil means the default client.
 	themeClient *http.Client
+	// oidcClient fetches the issuer's documents; nil means the default client.
+	oidcClient *http.Client
 }
 
 // core is the shared state.
@@ -66,6 +72,9 @@ type core struct {
 	// and 429 answered before or around their handlers (#56). It is shared,
 	// so that one caller's 429s are sampled once across both.
 	refusals func(http.Handler) http.Handler
+	// proxies finds the client behind the trusted reverse proxies, outermost on
+	// the API and MCP so that the limiter and the audit see it.
+	proxies func(http.Handler) http.Handler
 }
 
 // New returns the wiring for cfg.
@@ -80,10 +89,20 @@ func (w *Wiring) TransportAddr() string {
 	return a
 }
 
+// PortalAddr is the address the portal listens on, once it does (empty when
+// http.portal_addr is unset or the portal is not started yet).
+func (w *Wiring) PortalAddr() string {
+	a, _ := w.portalAddr.Load().(string)
+	return a
+}
+
 // Components lists what a server mounts besides health and metrics. Mount
 // order matters only in that the catch-all UI is registered on "/", which the
 // mux ranks below every more specific pattern.
 func (w *Wiring) Components() []server.Component {
+	if w.cfg.PortalRole() {
+		return w.portalComponents()
+	}
 	cs := []server.Component{
 		{Name: "api", Mount: w.mountAPI, Run: w.runGraphRefresh},
 	}
@@ -97,8 +116,14 @@ func (w *Wiring) Components() []server.Component {
 	if !w.cfg.Deduce.Disabled {
 		cs = append(cs, server.Component{Name: "deduce", Run: w.runDeduce})
 	}
+	if w.cfg.HTTP.PortalAddr != "" {
+		cs = append(cs, server.Component{Name: "portal", Run: w.runPortal})
+	}
 	if w.cfg.Transport.Addr != "" {
 		cs = append(cs, server.Component{Name: "transport", Run: w.runTransport})
+	}
+	if w.cfg.Desk != nil {
+		cs = append(cs, server.Component{Name: "desk", Run: w.runDesk})
 	}
 	if w.cfg.Collect.TargetsFile != "" {
 		cs = append(cs, server.Component{Name: "collect", Run: w.runCollect})
@@ -125,12 +150,16 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 		Logger: d.Log,
 	}
 	if o := w.cfg.Auth.OIDC; o != nil {
-		a.OIDC, err = startOIDC(d.Log, auth.OIDCConfig{
-			Issuer: o.Issuer, Audience: o.Audience, GroupsClaim: o.GroupsClaim, GroupRoles: pol.GroupRoles,
-		})
+		cfg := oidcConfig(o, pol)
+		cfg.HTTPClient = w.oidcClient
+		a.OIDC, err = startOIDC(d.Log, cfg)
 		if err != nil {
 			return nil, err
 		}
+	}
+	trusted, err := auth.ParseTrustedProxies(w.cfg.HTTP.TrustedProxies)
+	if err != nil {
+		return nil, fmt.Errorf("http.trusted_proxies: %w", err)
 	}
 	rl := w.cfg.Auth.RateLimit
 	al := &audit.Log{Store: d.Store}
@@ -138,11 +167,37 @@ func (w *Wiring) build(d server.Deps) (*core, error) {
 		authz:   &Authorizer{Auth: a, Policy: pol},
 		auditor: &Auditor{Log: al},
 		limiter: auth.NewRateLimiter(rl.Rate, rl.Burst),
+		proxies: auth.TrustProxies(trusted),
 		cache:   graph.NewCache(d.Store, d.Schema),
 		refusals: audit.NewMiddleware(al, audit.Options{
 			RefusalsOnly: true, RateLimitedEvery: w.cfg.Audit.RateLimitedEvery, Logger: d.Log,
+			OnAnonymousRefusal: anonymousRefusals(d.Metrics),
 		}),
 	}, nil
+}
+
+// oidcConfig is what the verifier is built from.
+func oidcConfig(o *server.OIDCConfig, pol *auth.Policy) auth.OIDCConfig {
+	return auth.OIDCConfig{
+		Issuer: o.Issuer, Audience: o.Audience, GroupsClaim: o.GroupsClaim, GroupRoles: pol.GroupRoles,
+		InteractiveClients: o.InteractiveClients,
+	}
+}
+
+// anonymousRefusals counts the refusals of callers that did not authenticate:
+// the audit log holds a sample of them (ADR 0034), the counter their total.
+func anonymousRefusals(reg prometheus.Registerer) func(int) {
+	total := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "trica_audit_anonymous_refusals_total",
+		Help: "Refusals (401, 403, 429) of requests that did not authenticate, sampled in the audit log or not.",
+	}, []string{"status"})
+	for _, s := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests} {
+		total.WithLabelValues(strconv.Itoa(s))
+	}
+	if reg != nil {
+		reg.MustRegister(total)
+	}
+	return func(status int) { total.WithLabelValues(strconv.Itoa(status)).Inc() }
 }
 
 // collectTargets loads the targets file once, for the collection component
@@ -218,11 +273,15 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 	}
 	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: c.authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
 		Images: lib, Library: lib, Live: ls, Collectors: api.RegistryCollectors{InServer: targets},
-		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts}})
+		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts},
+		HumanOnlyDecisions: w.cfg.Auth.HumanOnlyDecisions})
 	if err != nil {
 		return err
 	}
-	mux.Handle(api.Prefix+"/", c.refusals(limit(c.limiter, c.authz, srv.Handler())))
+	if d.Metrics != nil {
+		d.Metrics.MustRegister(srv.SourceMetrics())
+	}
+	mux.Handle(api.Prefix+"/", c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), api.TooManyRequests))))
 	return nil
 }
 
@@ -255,7 +314,7 @@ func (w *Wiring) mountMCP(mux *http.ServeMux, d server.Deps) error {
 	if err != nil {
 		return err
 	}
-	h := c.refusals(limit(c.limiter, c.authz, srv.Handler()))
+	h := c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), nil)))
 	mux.Handle(mcp.Prefix, h)
 	mux.Handle(mcp.Prefix+"/", h)
 	return nil
@@ -291,16 +350,7 @@ func (w *Wiring) runGraphRefresh(ctx context.Context, d server.Deps) error {
 }
 
 func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
-	var cfg web.Config
-	if o := w.cfg.Web.OIDC; o != nil {
-		cfg.OIDC = &web.OIDC{Issuer: o.Issuer, ClientID: o.ClientID, Scopes: o.Scopes, Bearer: o.Bearer}
-	}
-	ts, err := w.themeService(d)
-	if err != nil {
-		return err
-	}
-	cfg.Theme = themeProvider{ts}
-	h, err := web.DefaultWithConfig(cfg)
+	h, err := w.webHandler(d)
 	if err != nil {
 		return err
 	}
@@ -309,6 +359,21 @@ func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
 	}
 	mux.Handle("/", h)
 	return nil
+}
+
+// webHandler serves the embedded web UI, on the main listener and behind the
+// portal's list of paths.
+func (w *Wiring) webHandler(d server.Deps) (http.Handler, error) {
+	var cfg web.Config
+	if o := w.cfg.Web.OIDC; o != nil {
+		cfg.OIDC = &web.OIDC{Issuer: o.Issuer, ClientID: o.ClientID, Scopes: o.Scopes, Bearer: o.Bearer}
+	}
+	ts, err := w.themeService(d)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Theme = themeProvider{ts}
+	return web.DefaultWithConfig(cfg)
 }
 
 // logFailure logs an error unless it is a cancellation; it is used by loops that must not stop the server for a recoverable

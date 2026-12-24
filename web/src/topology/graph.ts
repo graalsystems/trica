@@ -1,5 +1,7 @@
 // The drawing of the topology: cytoscape for the canvas and the interaction,
-// ELK (layered) for the layout. This file is the only one that touches them.
+// ELK (layered) for the layout. This file is the only one that loads them: a
+// graph elsewhere (the application map) is made by createCytoscape, which
+// registers ELK and keeps the page's policy.
 //
 // On the screen the graph follows the theme: its colours are the page's
 // --trica-graph-* tokens (styles/tokens.css), read when it is drawn and again
@@ -489,6 +491,37 @@ export function claimCytoscapeStyle(doc: Document): void {
   doc.head.append(m);
 }
 
+/**
+ * The one way to make a graph: ELK is registered, cytoscape's inline style is
+ * kept out (the page's style-src is 'self'), and the tests draw headless.
+ */
+export function createCytoscape(
+  container: HTMLElement | null,
+  options: Omit<cytoscape.CytoscapeOptions, "container" | "headless" | "styleEnabled">,
+): Core {
+  register();
+  if (!graphEnv.headless && container) claimCytoscapeStyle(container.ownerDocument);
+  return cytoscape({
+    container: graphEnv.headless ? undefined : container,
+    headless: graphEnv.headless,
+    // A headless graph computes no style unless asked; the tests read it.
+    styleEnabled: true,
+    ...options,
+  });
+}
+
+/** Calls `restyle` when the theme changes, the reader's choice (data-theme) or the system's; returns how to stop. */
+export function watchTheme(doc: Document | undefined, restyle: () => void): () => void {
+  const observer = doc && typeof MutationObserver !== "undefined" ? new MutationObserver(restyle) : undefined;
+  if (doc) observer?.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const media = doc?.defaultView?.matchMedia?.("(prefers-color-scheme: light)");
+  media?.addEventListener?.("change", restyle);
+  return () => {
+    observer?.disconnect();
+    media?.removeEventListener?.("change", restyle);
+  };
+}
+
 const NODE_FONT = 12;
 const NODE_PAD = 8;
 const NODE_HEIGHT = 26;
@@ -636,14 +669,7 @@ export function draw(
   onOpen: (id: string) => void,
   handlers: DrawHandlers = {},
 ): Drawing {
-  register();
-  if (!graphEnv.headless && container)
-    claimCytoscapeStyle(container.ownerDocument);
-  const cy = cytoscape({
-    container: graphEnv.headless ? undefined : container,
-    headless: graphEnv.headless,
-    // A headless graph computes no style unless asked; the tests read it.
-    styleEnabled: true,
+  const cy = createCytoscape(container, {
     elements: toElements(g, text),
     style: stylesheetFor(screenPalette(container?.ownerDocument), container ? screenIconTheme(container.ownerDocument) : "light"),
     layout: { name: "preset" },
@@ -695,6 +721,7 @@ export function draw(
         })
       : undefined;
   if (container) resizer?.observe(container);
+  const unwatch = watchTheme(doc, restyle);
   let pulse: ReturnType<typeof setInterval> | undefined;
   const stopFlow = () => {
     if (pulse !== undefined) clearInterval(pulse);
@@ -745,8 +772,7 @@ export function draw(
     destroy: () => {
       stopFlow();
       resizer?.disconnect();
-      observer?.disconnect();
-      media?.removeEventListener?.("change", restyle);
+      unwatch();
       cy.destroy();
     },
     raster: async (format) => {

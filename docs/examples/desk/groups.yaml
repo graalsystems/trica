@@ -1,0 +1,30 @@
+# Example definitions of a fictional company (ADR 0076). Copy, then replace everything.
+format: trica-desk
+version: 1
+revision: 1
+groups:
+  office-admin:
+    label: {en: Office administration, fr: Administration}
+    members: [admin.one@example.com, admin.two@example.com]
+  purchasing-under-500:
+    label: {en: Small purchases, fr: Petits achats}
+    members: [admin.one@example.com, buyer.one@example.com]
+  purchasing:
+    label: {en: Purchasing, fr: Achats}
+    members: [buyer.one@example.com, buyer.two@example.com]
+  licence-admins:
+    label: {en: Licence administrators, fr: Administrateurs des licences}
+    members: [ops.one@example.com, ops.two@example.com]
+  technical-direction:
+    label: {en: Technical direction, fr: Direction technique}
+    members: [tech.lead@example.com, ops.one@example.com]
+  direction:
+    label: {en: Management, fr: Direction}
+    members: [chief@example.com, deputy@example.com]
+providers:
+  it-provider:
+    label: {en: IT provider, fr: Prestataire informatique}
+    adapter: manual
+    new_ticket_url: https://helpdesk.provider.example/new
+    link_template: https://helpdesk.provider.example/ticket/{ref}
+    ref_pattern: "^[0-9]{1,9}$"

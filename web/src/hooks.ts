@@ -4,7 +4,7 @@ import { api } from "./api/endpoints";
 import type { AttributeDoc, Me, RelationDoc, SchemaDoc, TypeDoc } from "./api/types";
 import { useI18n } from "./i18n";
 
-export type Action = "read" | "propose" | "approve" | "admin";
+export type Action = "read" | "propose" | "approve" | "admin" | "desk.use" | "desk.admin";
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: ({ signal }) => api.me(signal), staleTime: 60_000 });
@@ -32,6 +32,9 @@ export interface SchemaLookup {
   attributeLabel: (type: string, key: string) => string;
   /** Name of a relation as seen from the object: the label when it leaves it, the inverse when it arrives. */
   relationLabel: (name: string, direction: string) => string;
+  /** The attributes the schema declares for a relation, in its order. */
+  relationAttributes: (name: string) => AttributeDoc[];
+  relationAttributeLabel: (name: string, key: string) => string;
 }
 
 export function makeLookup(doc: SchemaDoc | undefined, label: (l: { en: string; fr: string } | undefined, f: string) => string): SchemaLookup {
@@ -48,6 +51,8 @@ export function makeLookup(doc: SchemaDoc | undefined, label: (l: { en: string; 
       if (!r) return name;
       return label(direction === "in" ? r.inverse : r.label, name);
     },
+    relationAttributes: (name) => relations.get(name)?.attributes ?? [],
+    relationAttributeLabel: (name, key) => label(relations.get(name)?.attributes.find((a) => a.name === key)?.label, key),
   };
 }
 

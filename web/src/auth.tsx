@@ -3,10 +3,11 @@ import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { CALLBACK_PATH } from "./auth/oidc";
 import { useUiConfig } from "./auth/useUiConfig";
-import { getAuthState, subscribeAuth } from "./api/token";
+import { clearToken, getAuthState, subscribeAuth } from "./api/token";
 import { startRenewal } from "./auth/renew";
 import { ErrorBox, Loading } from "./components/Async";
 import { useMe } from "./hooks";
+import { useI18n } from "./i18n";
 import { LoginPage } from "./pages/LoginPage";
 import { OidcCallbackPage } from "./pages/OidcCallbackPage";
 
@@ -51,5 +52,23 @@ function Authenticated({ children }: { children: ReactNode }) {
         <ErrorBox error={me.error} onRetry={() => void me.refetch()} />
       </main>
     );
+  // GET /me answers any signed-in caller: one without the read action would
+  // only meet refusals in the console, so it is told once, here.
+  if (!me.data.actions.includes("read")) return <NoAccess />;
   return <>{children}</>;
+}
+
+function NoAccess() {
+  const { t } = useI18n();
+  return (
+    <main id="main">
+      <div role="alert" className="notice notice-error">
+        <h1>{t("noAccess.title")}</h1>
+        <p>{t("noAccess.body")}</p>
+        <button type="button" onClick={clearToken}>
+          {t("settings.signOut")}
+        </button>
+      </div>
+    </main>
+  );
 }

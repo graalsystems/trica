@@ -2,8 +2,11 @@ package store_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/graalsystems/trica/internal/store"
 	"github.com/graalsystems/trica/internal/testdb"
@@ -223,5 +226,149 @@ func TestThemeTablesGoWithTheirMigration(t *testing.T) {
 	}
 	if exists() != 2 {
 		t.Error("the theme tables did not come back")
+	}
+}
+
+// The desk's tables belong to migrations 00011 to 00014 (ADR 0074): down drops them, up brings
+// them back, the constraints the code relies on are in place, the history is
+// append-only, and every column that holds personal data can be blanked.
+func TestDeskTablesGoWithTheirMigration(t *testing.T) {
+	s := testdb.New(t)
+	ctx := context.Background()
+	relations := func() (n int) {
+		if err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM pg_class WHERE relname LIKE 'desk\_%' AND relkind IN ('r', 'S')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// Ten tables, the key sequence and the two identity sequences.
+	const want = 10 + 3
+	if n := relations(); n != want {
+		t.Fatalf("%d desk tables and sequences after the migrations, want %d", n, want)
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, err := s.Pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	refused := func(q string) {
+		t.Helper()
+		if _, err := s.Pool.Exec(ctx, q); err == nil {
+			t.Errorf("accepted: %s", q)
+		}
+	}
+	const ticket = `'11111111-1111-1111-1111-111111111111'`
+	exec(`INSERT INTO desk_definitions (revision, digest, content) VALUES (1, 'sha256:' || repeat('a', 64), '{}')`)
+	insert := func(id, key, kind, state, hold, title, email string) string {
+		return `INSERT INTO desk_tickets (id, key, kind, type_key, definition_revision, type_digest, state, hold_reason,
+			title, requester_email, filed_by_actor, filed_via) VALUES (` + id + `, ` + key + `, ` + kind + `, 't', 1, 'd', ` +
+			state + `, ` + hold + `, ` + title + `, ` + email + `, 'user:x', 'portal')`
+	}
+	exec(insert(ticket, `'REQ-000001'`, `'request'`, `'open'`, `NULL`, `'a title'`, `'a@example.com'`))
+	other := `gen_random_uuid()`
+	refused(insert(other, `'INC-000002'`, `'request'`, `'open'`, `NULL`, `'t'`, `'a@example.com'`))
+	refused(insert(other, `'REQ-2'`, `'request'`, `'open'`, `NULL`, `'t'`, `'a@example.com'`))
+	refused(insert(other, `'REQ-000002'`, `'request'`, `'done'`, `NULL`, `'t'`, `'a@example.com'`))
+	refused(insert(other, `'REQ-000002'`, `'request'`, `'on_hold'`, `NULL`, `'t'`, `'a@example.com'`))
+	refused(insert(other, `'REQ-000002'`, `'request'`, `'open'`, `'requester'`, `'t'`, `'a@example.com'`))
+	refused(insert(other, `'REQ-000002'`, `'request'`, `'open'`, `NULL`, `NULL`, `'a@example.com'`))
+	refused(insert(other, `'REQ-000002'`, `'request'`, `'open'`, `NULL`, `'t'`, `'A@example.com'`))
+	refused(insert(other, `'REQ-000002'`, `'request'`, `'open'`, `NULL`, `'t'`, `NULL`))
+
+	// One person decides at most one line, and a decision is dated and signed.
+	line := func(n, state, decided string) string {
+		return `INSERT INTO desk_approvals (ticket_id, stage, line, group_name, state, decided_at, decided_by_actor) VALUES (` +
+			ticket + `, 1, ` + n + `, 'g', '` + state + `', ` + decided + `)`
+	}
+	exec(line("1", "approved", "now(), 'user:b'"))
+	refused(line("2", "approved", "now(), 'user:b'"))
+	refused(line("2", "approved", "NULL, NULL"))
+	refused(line("2", "approved", "now(), NULL"))
+	refused(line("2", "requested", "now(), 'user:c'"))
+
+	exec(`INSERT INTO desk_tasks (ticket_id, seq, key, kind, state) VALUES (` + ticket + `, 1, 'k', 'internal', 'pending')`)
+	refused(`INSERT INTO desk_tasks (ticket_id, seq, key, kind, state) VALUES (` + ticket + `, 2, 'k', 'external', 'pending')`)
+	exec(`INSERT INTO desk_comments (ticket_id, visibility, author_actor, author_kind, body, idempotency_key)
+		VALUES (` + ticket + `, 'public', 'user:x', 'user', 'text', 'once')`)
+	refused(`INSERT INTO desk_comments (ticket_id, visibility, author_actor, author_kind, body, idempotency_key)
+		VALUES (` + ticket + `, 'public', 'user:x', 'user', 'text', 'once')`)
+	refused(`INSERT INTO desk_comments (ticket_id, visibility, author_actor, author_kind) VALUES (` + ticket + `, 'public', 'user:x', 'user')`)
+	exec(`INSERT INTO desk_outbox (channel, template, dedupe_key) VALUES ('email', 't', 'k')`)
+	refused(`INSERT INTO desk_outbox (channel, template, dedupe_key) VALUES ('email', 't', 'k')`)
+	exec(`INSERT INTO desk_outbox (channel, template, dedupe_key) VALUES ('provider', 'handoff', 'p')`)
+	refused(`INSERT INTO desk_outbox (channel, template, dedupe_key) VALUES ('other', 't', 'o')`)
+	refused(`INSERT INTO desk_group_members (group_name, kind, member) VALUES ('nobody', 'person', 'a@example.com')`)
+
+	exec(`INSERT INTO desk_events (ticket_id, actor, kind) VALUES (` + ticket + `, 'user:x', 'ticket.created')`)
+	refused(`UPDATE desk_events SET actor = 'user:y'`)
+	refused(`DELETE FROM desk_events`)
+	refused(`TRUNCATE desk_events CASCADE`)
+
+	// What anonymisation blanks: the list is the promise, and each column must take NULL.
+	var erasable []string
+	rows, err := s.Pool.Query(ctx, `
+		SELECT c.relname || '.' || a.attname || CASE WHEN a.attnotnull THEN ' (not nullable)' ELSE '' END
+		FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+		WHERE c.relname LIKE 'desk\_%' AND col_description(a.attrelid, a.attnum) = 'erasable'
+		ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	erasable, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantErasable := []string{
+		"desk_approvals.comment", "desk_approvals.decided_by_email", "desk_approvals.decided_by_name",
+		"desk_comments.author_email", "desk_comments.author_name", "desk_comments.body",
+		"desk_outbox.last_error", "desk_outbox.recipient",
+		"desk_tasks.handoff_text", "desk_tasks.result_note",
+		"desk_tickets.arrival_date", "desk_tickets.arrival_entity",
+		"desk_tickets.filed_by_email", "desk_tickets.form", "desk_tickets.form_digest", "desk_tickets.idempotency_digest",
+		"desk_tickets.requester_email", "desk_tickets.requester_name", "desk_tickets.requester_sub",
+		"desk_tickets.resolution", "desk_tickets.title",
+	}
+	if !slices.Equal(erasable, wantErasable) {
+		t.Errorf("erasable columns:\n got %v\nwant %v", erasable, wantErasable)
+	}
+	// What was filed is frozen (00011); anonymisation and a beneficiary who gets an address
+	// are the two ways it changes.
+	exec(`INSERT INTO desk_tickets (key, kind, type_key, definition_revision, type_digest, state, title, form,
+		requester_name, filed_by_actor, filed_by_email, filed_via)
+		VALUES ('REQ-000009', 'request', 't', 1, 'd', 'open', 't', '{"a":1}', 'New One', 'user:f', 'f@example.com', 'portal')`)
+	future := ` WHERE key = 'REQ-000009'`
+	for _, change := range []string{`form = '{"a":2}'`, `form_digest = 'sha256:' || repeat('b', 64)`, `type_key = 'u'`,
+		`amount_cents = 1`, `filed_by_email = 'g@example.com'`, `filed_by_actor = 'user:g'`, `requester_name = 'Other'`,
+		`requester_sub = 'user:g'`, `arrival_date = '2030-01-01'`} {
+		refused(`UPDATE desk_tickets SET ` + change + future)
+	}
+	exec(`UPDATE desk_tickets SET state = 'closed', title = 'u'` + future)
+	exec(`UPDATE desk_tickets SET requester_email = 'new.one@example.com'` + future)
+	refused(`UPDATE desk_tickets SET requester_email = 'else@example.com'` + future)
+
+	exec(`UPDATE desk_tickets SET anonymised_at = now(), title = NULL, form = NULL, requester_email = NULL`)
+	exec(`UPDATE desk_comments SET erased_at = now(), body = NULL`)
+
+	for {
+		v, err := s.SchemaVersion(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v < 11 {
+			break
+		}
+		if err := s.MigrateDownOne(ctx); err != nil {
+			t.Fatalf("down from %d: %v", v, err)
+		}
+	}
+	if n := relations(); n != 0 {
+		t.Errorf("%d desk tables or sequences survive their migration", n)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if n := relations(); n != want {
+		t.Errorf("%d desk tables and sequences came back, want %d", n, want)
 	}
 }

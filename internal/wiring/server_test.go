@@ -48,7 +48,9 @@ type rig struct {
 	srcToken   string // a write token bound to the source arista:sw-a1
 	// themeClient, when set, downloads the theme URL (a test server's TLS).
 	themeClient *http.Client
-	stop        func() error
+	// oidcClient, when set, fetches the issuer's documents (a test issuer's TLS).
+	oidcClient *http.Client
+	stop       func() error
 }
 
 func writeFile(t *testing.T, name, content string) string {
@@ -116,7 +118,7 @@ func (r *rig) start(extraYAML string) {
 	// A top-level key of extraYAML replaces the default one (YAML refuses a
 	// key given twice).
 	var defaults []string
-	for _, d := range []string{"sweep_interval: 1h", "deduce: {interval: 50ms}", "mcp: {disable_localhost_protection: true}"} {
+	for _, d := range []string{`http: {addr: "127.0.0.1:0"}`, "sweep_interval: 1h", "deduce: {interval: 50ms}", "mcp: {disable_localhost_protection: true}"} {
 		key, _, _ := strings.Cut(d, ":")
 		if !strings.HasPrefix(extraYAML, key+":") && !strings.Contains(extraYAML, "\n"+key+":") {
 			defaults = append(defaults, d)
@@ -124,7 +126,6 @@ func (r *rig) start(extraYAML string) {
 	}
 	cfgYAML := fmt.Sprintf(`
 database: {url_file: %s}
-http: {addr: "127.0.0.1:0"}
 %s
 %s
 `, writeFile(t, "url", r.url), strings.Join(defaults, "\n"), strings.ReplaceAll(extraYAML, "{CA}", r.caDir))
@@ -135,6 +136,9 @@ http: {addr: "127.0.0.1:0"}
 	r.w = wiring.New(cfg, "test")
 	if r.themeClient != nil {
 		r.w.SetThemeClient(r.themeClient)
+	}
+	if r.oidcClient != nil {
+		r.w.SetOIDCClient(r.oidcClient)
 	}
 	srv := server.New(cfg, slog.New(slog.NewJSONHandler(io.Discard, nil)), "test", r.w.Components()...)
 
