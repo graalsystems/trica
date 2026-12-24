@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -76,18 +77,34 @@ func findAlias(n *yaml.Node) *yaml.Node {
 }
 
 // ReadPath reads a definitions file, or a directory of them, into one bundle, and returns
-// the names of the files read. In a directory every *.yaml and *.yml file is read; hidden
-// entries (the ..data of a mounted ConfigMap) are not.
+// the names of the files read.
 func ReadPath(path string) (*Bundle, []string, error) {
-	st, err := os.Stat(path)
+	sources, err := ReadSources(path)
 	if err != nil {
 		return nil, nil, err
 	}
+	return FromSources(sources)
+}
+
+// ReadSources reads a definitions file, or the files of a directory, by name. In a
+// directory every *.yaml and *.yml file is read; hidden entries (the ..data of a mounted
+// ConfigMap) are not.
+func ReadSources(path string) (map[string][]byte, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
 	files := []string{path}
 	if st.IsDir() {
-		entries, err := os.ReadDir(path)
+		dir := path
+		// A mounted ConfigMap is updated by swapping the link ..data. Resolving it
+		// once reads all the files from the same version.
+		if target, err := filepath.EvalSymlinks(filepath.Join(path, "..data")); err == nil {
+			dir = target
+		}
+		entries, err := os.ReadDir(dir)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		files = nil
 		for _, e := range entries {
@@ -95,42 +112,49 @@ func ReadPath(path string) (*Bundle, []string, error) {
 			if ext := filepath.Ext(n); strings.HasPrefix(n, ".") || (ext != ".yaml" && ext != ".yml") {
 				continue
 			}
-			full := filepath.Join(path, n)
+			full := filepath.Join(dir, n)
 			// Stat follows the links a mounted ConfigMap is made of.
 			fi, err := os.Stat(full)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			if !fi.IsDir() {
 				files = append(files, full)
 			}
 		}
 		if len(files) == 0 {
-			return nil, nil, fmt.Errorf("%s: no *.yaml or *.yml file", path)
+			return nil, fmt.Errorf("%s: no *.yaml or *.yml file", path)
 		}
 	}
-	slices.Sort(files)
+	sources := map[string][]byte{}
+	total := 0
+	for _, f := range files {
+		raw, err := os.ReadFile(f) //nolint:gosec // the operator names the definitions directory
+		if err != nil {
+			return nil, err
+		}
+		if total += len(raw); total > MaxBytes {
+			return nil, fmt.Errorf("%s: the definitions are larger than %d bytes", path, MaxBytes)
+		}
+		sources[filepath.Base(f)] = raw
+	}
+	return sources, nil
+}
 
+// FromSources parses definitions files, by name, into one bundle, and returns the names
+// in the order they were read.
+func FromSources(sources map[string][]byte) (*Bundle, []string, error) {
 	var parsed []*File
 	var names []string
 	digests := map[string]string{}
 	var errs []error
-	total := 0
-	for _, f := range files {
-		name := filepath.Base(f)
-		raw, err := os.ReadFile(f) //nolint:gosec // the operator names the definitions directory
-		if err != nil {
-			return nil, nil, err
-		}
-		if total += len(raw); total > MaxBytes {
-			return nil, nil, fmt.Errorf("%s: the definitions are larger than %d bytes", path, MaxBytes)
-		}
-		p, err := Parse(raw)
+	for _, name := range slices.Sorted(maps.Keys(sources)) {
+		p, err := Parse(sources[name])
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 			continue
 		}
-		if err := digest(digests, raw); err != nil {
+		if err := digest(digests, sources[name]); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 			continue
 		}
