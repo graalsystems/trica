@@ -18,6 +18,7 @@ const (
 	TicketResolved       = "ticket_resolved"
 	TicketRejected       = "ticket_rejected"
 	DefinitionsActivated = "definitions_activated"
+	WebhookRefused       = "webhook_refused"
 )
 
 // Data is all a mail may say. It has no field for the text of a ticket, on purpose.
@@ -30,6 +31,9 @@ type Data struct {
 	// Revision and Groups are those of an activation: names from the definitions.
 	Revision int
 	Groups   []string
+	// Destination and Status are those of a webhook a receiver refuses.
+	Destination string
+	Status      int
 }
 
 //go:embed templates/*.tmpl

@@ -55,6 +55,9 @@ var mailed = map[string]bool{
 
 // announce queues, in the transaction of an event, what is to be told about it.
 func (t *Tx) announce(ctx context.Context, e Event, id int64) error {
+	if err := t.announcePhase(ctx, e, id); err != nil {
+		return err
+	}
 	if !mailed[e.Kind] {
 		return nil
 	}
@@ -105,9 +108,11 @@ func (e *Engine) Activated(ctx context.Context, t *Tx, a Activation) error {
 type Worker struct {
 	Engine *Engine
 	// Mail delivers the mails; nil sends none.
-	Mail    notify.Sender
-	Locales []string
-	Admins  []string
+	Mail notify.Sender
+	// Webhooks are the destinations told about the phases of tickets.
+	Webhooks []*notify.Poster
+	Locales  []string
+	Admins   []string
 	// PublicURL is the address of the portal, which links are built from.
 	PublicURL string
 	Log       *slog.Logger
@@ -139,6 +144,17 @@ type payload struct {
 	Group    string `json:"group,omitempty"`
 	Revision int    `json:"revision,omitempty"`
 	Previous int    `json:"previous,omitempty"`
+	// Of a webhook: the ticket as the event left it.
+	Phase   string `json:"phase,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Kind    string `json:"kind,omitempty"`
+	Type    string `json:"type,omitempty"`
+	State   string `json:"state,omitempty"`
+	Version int    `json:"version,omitempty"`
+	At      string `json:"at,omitempty"`
+	// Destination of a webhook; Status what one answered.
+	Destination string `json:"destination,omitempty"`
+	Status      int    `json:"status,omitempty"`
 }
 
 // claim takes the next due row, leaving it to this worker for a while.
@@ -149,7 +165,7 @@ func (w *Worker) claim(ctx context.Context) (*row, error) {
 		WHERE id = (SELECT id FROM desk_outbox WHERE state = 'pending' AND channel = ANY($1) AND next_attempt_at <= now()
 			ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
 		RETURNING id, coalesce(ticket_id::text, ''), channel, template, coalesce(recipient, ''), dedupe_key, payload, attempts`,
-		[]string{channelEmail}, claimed.Seconds()).
+		[]string{channelEmail, channelWebhook}, claimed.Seconds()).
 		Scan(&r.id, &r.ticket, &r.channel, &r.template, &r.to, &r.dedupe, &r.payload, &r.attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -180,7 +196,16 @@ func (w *Worker) deliver(ctx context.Context) error {
 			}
 			continue
 		}
-		if err := w.done(ctx, r, w.send(ctx, r)); err != nil {
+		var failure error
+		if r.channel == channelWebhook {
+			failure = w.post(ctx, r)
+			if err := w.refused(ctx, r, failure); err != nil {
+				errs = append(errs, err)
+			}
+		} else {
+			failure = w.send(ctx, r)
+		}
+		if err := w.done(ctx, r, failure); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -199,7 +224,7 @@ func (w *Worker) done(ctx context.Context, r *row, failure error) error {
 	case failure == nil:
 		_, err = pool.Exec(ctx, `UPDATE desk_outbox SET state = 'sent', sent_at = now(), recipient = NULL, last_error = NULL
 			WHERE id = $1`, r.id)
-	case r.attempts >= maxAttempts:
+	case r.attempts >= maxAttempts || errors.Is(failure, errNoDestination):
 		result = "dead"
 		_, err = pool.Exec(ctx, `UPDATE desk_outbox SET state = 'dead', recipient = NULL, last_error = $2 WHERE id = $1`,
 			r.id, failure.Error())
@@ -223,7 +248,8 @@ func (w *Worker) send(ctx context.Context, r *row) error {
 	if w.Mail == nil {
 		return errors.New("no mail server is configured")
 	}
-	data := notify.Data{Revision: r.payload.Revision, Link: strings.TrimRight(w.PublicURL, "/") + "/portal/"}
+	data := notify.Data{Revision: r.payload.Revision, Destination: r.payload.Destination, Status: r.payload.Status,
+		Link: strings.TrimRight(w.PublicURL, "/") + "/portal/"}
 	var types map[string]string
 	if r.ticket != "" {
 		ticket, err := w.Engine.Store.Ticket(ctx, r.ticket)
@@ -256,6 +282,9 @@ func (w *Worker) send(ctx context.Context, r *row) error {
 
 // expand turns an intent into one row for each person who is to know, as things stand now.
 func (w *Worker) expand(ctx context.Context, r *row) error {
+	if r.channel == channelWebhook {
+		return w.expandWebhook(ctx, r)
+	}
 	var template string
 	var people []string
 	if w.Mail != nil {
@@ -274,6 +303,23 @@ func (w *Worker) expand(ctx context.Context, r *row) error {
 			if _, err := t.tx.Exec(ctx, `INSERT INTO desk_outbox (ticket_id, channel, template, recipient, dedupe_key, payload)
 				VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (dedupe_key) DO NOTHING`,
 				nullable(r.ticket), r.channel, template, to, r.dedupe+":"+strconv.Itoa(i), r.payload); err != nil {
+				return err
+			}
+		}
+		_, err := t.tx.Exec(ctx, `UPDATE desk_outbox SET state = 'sent', sent_at = now() WHERE id = $1`, r.id)
+		return err
+	})
+}
+
+// expandWebhook turns an intent into one row for each destination that wants it.
+func (w *Worker) expandWebhook(ctx context.Context, r *row) error {
+	return w.Engine.Store.Write(ctx, func(t *Tx) error {
+		for _, name := range w.destinations(r.payload) {
+			p := r.payload
+			p.Destination = name
+			if _, err := t.tx.Exec(ctx, `INSERT INTO desk_outbox (ticket_id, channel, template, dedupe_key, payload)
+				VALUES ($1, $2, $3, $4, $5) ON CONFLICT (dedupe_key) DO NOTHING`,
+				nullable(r.ticket), r.channel, webhookMessage, r.dedupe+":"+name, p); err != nil {
 				return err
 			}
 		}
@@ -301,6 +347,8 @@ func (w *Worker) audience(ctx context.Context, r *row) (string, []string, error)
 		return "", nil, err
 	}
 	switch r.payload.Event {
+	case "webhook.refused":
+		return notify.WebhookRefused, slices.Clone(w.Admins), nil
 	case "approval.blocked":
 		return notify.ApprovalBlocked, slices.Clone(w.Admins), nil
 	case "approval.requested", "approval.moved", "approval.unblocked", "approval.reminded":
