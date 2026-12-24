@@ -50,6 +50,24 @@ type deskTicketArgs struct {
 	Ticket string `json:"ticket" jsonschema:"key (REQ-000123, INC-000045) or identifier of a ticket"`
 }
 
+type deskOpenArgs struct {
+	Type    string         `json:"type" jsonschema:"key of a request type"`
+	Answers map[string]any `json:"answers" jsonschema:"answers by field key, as desk_describe_request_type declares the fields"`
+	Confirm bool           `json:"confirm" jsonschema:"false: preview who will approve, nothing is written. true: file the ticket"`
+	// ActionKey is optional in the schema so that a preview needs none.
+	ActionKey   string `json:"action_key,omitempty" jsonschema:"idempotency key, required when confirm is true: a repeat with the same key and answers returns the first ticket"`
+	WorkItemKey string `json:"work_item_key,omitempty" jsonschema:"identifier of the work item this is done for, kept in the ticket's history"`
+}
+
+type deskCommentArgs struct {
+	Ticket          string `json:"ticket" jsonschema:"key or identifier of the ticket"`
+	Body            string `json:"body" jsonschema:"the note, plain text, at most 10000 characters; the requester never reads it"`
+	Purpose         string `json:"purpose,omitempty" jsonschema:"note (default), decision_brief, handoff_draft, public_reply_draft or agent_status"`
+	ExpectedVersion int    `json:"expected_version" jsonschema:"the version of the ticket as you read it; refused (stale-version) if it changed"`
+	ActionKey       string `json:"action_key" jsonschema:"idempotency key: a repeat with the same key and note returns the first one"`
+	WorkItemKey     string `json:"work_item_key,omitempty" jsonschema:"identifier of the work item this is done for, kept in the ticket's history"`
+}
+
 // Answers.
 
 type deskWhoami struct {
@@ -195,4 +213,35 @@ type deskTicket struct {
 	Comments        []deskComment   `json:"comments" jsonschema:"oldest first; internal notes are there for the people and agents who work the ticket"`
 	CommentsOmitted int             `json:"comments_omitted" jsonschema:"older comments left out to keep the answer small"`
 	Duplicates      []deskDuplicate `json:"duplicates" jsonschema:"other tickets asking the same item for the same person, told to who may approve"`
+}
+
+type deskPlanLine struct {
+	Stage     int      `json:"stage"`
+	Group     string   `json:"group"`
+	Holder    string   `json:"holder,omitempty"`
+	Blocked   bool     `json:"nobody_eligible"`
+	Approvers []string `json:"approvers" jsonschema:"the addresses of those who may decide the line"`
+}
+
+type deskPlan struct {
+	Type           string         `json:"type"`
+	Title          string         `json:"title"`
+	State          string         `json:"state" jsonschema:"the state the ticket would start in"`
+	AmountCents    *int64         `json:"amount_cents,omitempty"`
+	Currency       string         `json:"currency,omitempty"`
+	RequesterEmail string         `json:"requester_email"`
+	Approvals      []deskPlanLine `json:"approvals"`
+}
+
+type deskOpened struct {
+	Preview bool         `json:"preview" jsonschema:"true: nothing was written"`
+	Created bool         `json:"created" jsonschema:"false on a preview, and when action_key had already filed this ticket"`
+	Plan    *deskPlan    `json:"plan,omitempty"`
+	Ticket  *deskSummary `json:"ticket,omitempty"`
+}
+
+type deskNoted struct {
+	Created bool        `json:"created" jsonschema:"false when action_key had already written this note"`
+	Comment deskComment `json:"comment"`
+	Ticket  deskSummary `json:"ticket"`
 }
