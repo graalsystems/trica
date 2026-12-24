@@ -5948,6 +5948,67 @@
         ],
         "type": "object"
       },
+      "DeskIdentities": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeskIdentity"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "DeskIdentity": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "held_by": {
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "first_seen",
+          "held_by",
+          "last_seen",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "DeskIdentityConfirmation": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "subject"
+        ],
+        "type": "object"
+      },
       "DeskInbox": {
         "properties": {
           "items": {
@@ -5969,6 +6030,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "identity_conflict": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11276,6 +11340,108 @@
           }
         },
         "summary": "Activate the definitions of the directory. The act of a signed-in person.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.admin",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/admin/identities": {
+      "get": {
+        "description": "Requires the \"desk.admin\" action.",
+        "operationId": "listDeskIdentities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskIdentities"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Accounts presenting an address that another account holds.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.admin"
+      }
+    },
+    "/desk/admin/identities/confirm": {
+      "post": {
+        "description": "Requires the \"desk.admin\" action.",
+        "operationId": "confirmDeskIdentity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskIdentityConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskIdentities"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Give an address to an account in conflict for it; the account that held it loses it. The act of a signed-in administrator, for somebody else.",
         "tags": [
           "desk"
         ],

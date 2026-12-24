@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Identity is a caller as the desk knows them.
-type Identity struct {
+// CallerInfo is a caller as the desk knows them.
+type CallerInfo struct {
 	// Agent says a token of the desk scope; Source is then set and Email empty.
 	Agent  bool
 	Email  string
@@ -34,8 +34,8 @@ func (e *Engine) inForce(ctx context.Context, q querier) (*Definitions, error) {
 }
 
 // Identify says who by is to the desk.
-func (e *Engine) Identify(ctx context.Context, by Viewer) (*Identity, error) {
-	c, err := callerOf(by)
+func (e *Engine) Identify(ctx context.Context, by Viewer) (*CallerInfo, error) {
+	c, err := e.Store.callerOf(ctx, by)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func (e *Engine) Identify(ctx context.Context, by Viewer) (*Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Identity{Agent: c.kind == memberSource}
+	out := &CallerInfo{Agent: c.kind == memberSource}
 	if out.Agent {
 		out.Source = c.member
 	} else {
@@ -65,7 +65,7 @@ func (e *Engine) Identify(ctx context.Context, by Viewer) (*Identity, error) {
 // person those of Catalogue, for an agent those software agents may work, of which it may
 // file none.
 func (e *Engine) Types(ctx context.Context, by Viewer) (int, []Offered, error) {
-	c, err := callerOf(by)
+	c, err := e.Store.callerOf(ctx, by)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -100,7 +100,7 @@ type SearchFilter struct {
 // Search returns a page of the tickets a caller may see, newest first, with how many there
 // are in all.
 func (e *Engine) Search(ctx context.Context, by Viewer, f SearchFilter, limit, offset int) ([]Ticket, int, error) {
-	c, err := callerOf(by)
+	c, err := e.Store.callerOf(ctx, by)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -120,20 +120,20 @@ func (e *Engine) Search(ctx context.Context, by Viewer, f SearchFilter, limit, o
 	if f.Query != "" {
 		pattern = "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Query) + "%"
 	}
-	// $1 and $2 are the predicate's. An agent asks for nothing of its own, so $1 is only
+	// $1 to $3 are the predicate's. An agent asks for nothing of its own, so $1 is only
 	// read as an address when mine holds.
 	where := ` FROM desk_tickets t WHERE ` + sight + `
-		AND (NOT $3::boolean OR t.requester_email = $1::text OR t.filed_by_email = $1::text)
-		AND ($4 = '' OR t.state = $4)
-		AND ($5 = '' OR t.type_key = $5)
-		AND ($6 = '' OR t.key ILIKE $6 OR t.title ILIKE $6)`
+		AND (NOT $4::boolean OR t.requester_email = $1::text OR t.filed_by_email = $1::text)
+		AND ($5 = '' OR t.state = $5)
+		AND ($6 = '' OR t.type_key = $6)
+		AND ($7 = '' OR t.key ILIKE $7 OR t.title ILIKE $7)`
 	args = append(args, mine, f.State, f.Type, pattern)
 	var total int
 	if err := e.Store.DB.Pool.QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := e.Store.DB.Pool.Query(ctx, `SELECT `+ticketCols+where+`
-		ORDER BY t.created_at DESC, t.key DESC LIMIT $7 OFFSET $8`, append(args, limit, offset)...)
+		ORDER BY t.created_at DESC, t.key DESC LIMIT $8 OFFSET $9`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}

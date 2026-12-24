@@ -40,9 +40,12 @@ type NewNote struct {
 // first note when the action key was already used for the same one, and ErrStaleVersion
 // when the ticket is no longer in the version the author read.
 func (e *Engine) Note(ctx context.Context, ref string, n NewNote, by Viewer) (*Comment, bool, error) {
-	c, err := callerOf(by)
+	c, err := e.Store.callerOf(ctx, by)
 	if err != nil {
 		return nil, false, err
+	}
+	if c.member == "" {
+		return nil, false, ErrIdentityConflict
 	}
 	if n.Purpose == "" {
 		n.Purpose = PurposeNote

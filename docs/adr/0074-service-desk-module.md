@@ -184,6 +184,8 @@ ADRs.
 - **Reassigning a line decides nothing**: the line changes group, keeps its remaining fallbacks,
   and a member of the group decides it under the usual rules.
 
+The address is bound to the first account that presents it ([ADR 0081](0081-desk-identity-binding.md)).
+
 ## Software agents
 
 - **A token scope of its own, `desk`**: `desk.use` and nothing else, on the desk's MCP endpoint

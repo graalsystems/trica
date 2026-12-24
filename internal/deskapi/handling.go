@@ -245,3 +245,27 @@ func (a *deskAPI) Reload(ctx context.Context, by api.DeskCaller) (api.DeskReload
 	}
 	return out, nil
 }
+
+func (a *deskAPI) Identities(ctx context.Context, by api.DeskCaller) ([]api.DeskIdentity, error) {
+	if _, err := viewer(by); err != nil {
+		return nil, err
+	}
+	got, err := a.engine.Store.Conflicts(ctx)
+	if err != nil {
+		return nil, deskError(err)
+	}
+	out := []api.DeskIdentity{}
+	for _, i := range got {
+		out = append(out, api.DeskIdentity{Subject: i.Subject, Email: i.Email, Name: i.Name, FirstSeen: i.FirstSeen,
+			LastSeen: i.LastSeen, HeldBy: i.HeldBy})
+	}
+	return out, nil
+}
+
+func (a *deskAPI) ConfirmIdentity(ctx context.Context, by api.DeskCaller, in api.DeskIdentityConfirmation) error {
+	v, err := viewer(by)
+	if err != nil {
+		return err
+	}
+	return deskError(a.engine.ConfirmIdentity(ctx, in.Subject, in.Email, v))
+}

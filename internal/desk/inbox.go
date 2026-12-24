@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/graalsystems/trica/internal/auth"
 )
 
 // TicketFilter narrows a list of tickets.
@@ -24,7 +26,7 @@ var ticketStates = []string{StateAwaitingApproval, StateOpen, StateInProgress, S
 // ListTickets returns a page of the tickets somebody may see, newest first, with how many
 // there are in all.
 func (s *Store) ListTickets(ctx context.Context, by Viewer, f TicketFilter, limit, offset int) ([]Ticket, int, error) {
-	email, err := person(by.Principal)
+	email, subject, err := s.reader(ctx, by.Principal)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -32,14 +34,14 @@ func (s *Store) ListTickets(ctx context.Context, by Viewer, f TicketFilter, limi
 		return nil, 0, &InvalidForm{Errors: []FieldError{{Field: "state", Message: "is not a state of a ticket"}}}
 	}
 	where := ` FROM desk_tickets t WHERE ` + visibleTo + `
-		AND (NOT $3::boolean OR t.requester_email = $1 OR t.filed_by_email = $1)
-		AND ($4 = '' OR t.state = $4)`
+		AND (NOT $4::boolean OR t.requester_email = $1 OR t.filed_by_email = $1 OR t.filed_by_actor = $3)
+		AND ($5 = '' OR t.state = $5)`
 	var total int
-	if err := s.DB.Pool.QueryRow(ctx, `SELECT count(*)`+where, email, by.DeskAdmin, f.Mine, f.State).Scan(&total); err != nil {
+	if err := s.DB.Pool.QueryRow(ctx, `SELECT count(*)`+where, email, by.DeskAdmin, subject, f.Mine, f.State).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.DB.Pool.Query(ctx, `SELECT `+ticketCols+where+`
-		ORDER BY t.created_at DESC, t.key DESC LIMIT $5 OFFSET $6`, email, by.DeskAdmin, f.Mine, f.State, limit, offset)
+		ORDER BY t.created_at DESC, t.key DESC LIMIT $6 OFFSET $7`, email, by.DeskAdmin, subject, f.Mine, f.State, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -66,7 +68,7 @@ type Waiting struct {
 
 // Inbox returns the approval lines that by may decide now, oldest ticket first.
 func (e *Engine) Inbox(ctx context.Context, by Viewer) ([]Waiting, error) {
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
@@ -129,10 +131,15 @@ func (e *Engine) Inbox(ctx context.Context, by Viewer) ([]Waiting, error) {
 	return out, nil
 }
 
-// Membership returns the groups of the definitions in force somebody is in, sorted.
-func (s *Store) Membership(ctx context.Context, email string) ([]string, error) {
-	rows, err := s.DB.Pool.Query(ctx, `SELECT group_name FROM desk_group_members
-		WHERE kind = 'person' AND member = lower($1) ORDER BY group_name COLLATE "C"`, email)
+// Membership returns the groups of the definitions in force somebody is in, sorted, and
+// ErrIdentityConflict when their address is held by another account.
+func (e *Engine) Membership(ctx context.Context, p *auth.Principal) ([]string, error) {
+	email, err := e.Store.identify(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := e.Store.DB.Pool.Query(ctx, `SELECT group_name FROM desk_group_members
+		WHERE kind = 'person' AND member = $1 ORDER BY group_name COLLATE "C"`, email)
 	if err != nil {
 		return nil, err
 	}

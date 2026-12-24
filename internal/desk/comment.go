@@ -92,7 +92,7 @@ func (t *Tx) insider(ctx context.Context, ticket *Ticket, email string, admin bo
 // the people who work the ticket only. It returns false with the first comment when the
 // idempotency key was already used for the same one.
 func (e *Engine) AddComment(ctx context.Context, ticketID string, n NewComment, by Viewer) (*Comment, bool, error) {
-	email, err := person(by.Principal)
+	email, err := e.Store.identify(ctx, by.Principal)
 	if err != nil {
 		return nil, false, err
 	}

@@ -125,6 +125,8 @@ func (e *env) calls(t testing.TB, proposalID, discrepancyID int64) map[string]ca
 		"getDeskDefinitions":      {"GET", "/api/v1/desk/admin/definitions", ""},
 		"reloadDeskDefinitions":   {"POST", "/api/v1/desk/admin/definitions/reload", ""},
 		"reassignDeskApproval":    {"POST", "/api/v1/desk/admin/tickets/REQ-000001/approvals/00000000-0000-4000-8000-000000000001/reassign", `{"group":"x","reason":"y"}`},
+		"listDeskIdentities":      {"GET", "/api/v1/desk/admin/identities", ""},
+		"confirmDeskIdentity":     {"POST", "/api/v1/desk/admin/identities/confirm", `{"subject":"x","email":"x@example.com"}`},
 	}
 }
 

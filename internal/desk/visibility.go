@@ -20,7 +20,8 @@ type Viewer struct {
 }
 
 // visibleTo is the visibility predicate, over desk_tickets as t, the verified address as $1
-// and desk.admin as $2. Somebody sees a ticket when they are its requester or its filer,
+// desk.admin as $2 and the subject as $3. Somebody sees a ticket when they are its requester
+// or its filer, by address or by subject,
 // when they decided one of its lines, when they are a desk administrator, or when they are
 // a member of: the group that holds a line being asked for, the group of one of its tasks,
 // the group that handles the ticket, or a group that watches its type. Memberships and
@@ -28,6 +29,7 @@ type Viewer struct {
 const visibleTo = `($2::boolean
 	OR t.requester_email = $1
 	OR t.filed_by_email = $1
+	OR t.filed_by_actor = $3
 	OR EXISTS (SELECT 1 FROM desk_approvals a WHERE a.ticket_id = t.id AND a.decided_by_email = $1)
 	OR EXISTS (SELECT 1 FROM desk_group_members m WHERE m.kind = 'person' AND m.member = $1 AND m.group_name IN (
 		SELECT a.holder FROM desk_approvals a WHERE a.ticket_id = t.id
@@ -35,29 +37,29 @@ const visibleTo = `($2::boolean
 		UNION ALL SELECT t.group_name
 		UNION ALL SELECT w.group_name FROM desk_type_watchers w WHERE w.type_key = t.type_key)))`
 
-const seenTicket = `SELECT ` + ticketCols + ` FROM desk_tickets t WHERE t.id = $3 AND ` + visibleTo
+const seenTicket = `SELECT ` + ticketCols + ` FROM desk_tickets t WHERE t.id = $4 AND ` + visibleTo
 
 // TicketFor returns a ticket somebody may see, store.ErrNotFound for any other, whether it
 // exists or not.
 func (s *Store) TicketFor(ctx context.Context, id string, by Viewer) (*Ticket, error) {
-	email, err := person(by.Principal)
+	email, subject, err := s.reader(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
 	if !uuidPattern.MatchString(id) {
 		return nil, store.ErrNotFound
 	}
-	return scanTicket(s.DB.Pool.QueryRow(ctx, seenTicket, email, by.DeskAdmin, id))
+	return scanTicket(s.DB.Pool.QueryRow(ctx, seenTicket, email, by.DeskAdmin, subject, id))
 }
 
 // TicketsFor returns the tickets somebody may see, newest first, at most limit of them.
 func (s *Store) TicketsFor(ctx context.Context, by Viewer, limit int) ([]Ticket, error) {
-	email, err := person(by.Principal)
+	email, subject, err := s.reader(ctx, by.Principal)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.Pool.Query(ctx, `SELECT `+ticketCols+` FROM desk_tickets t WHERE `+visibleTo+`
-		ORDER BY t.created_at DESC, t.key DESC LIMIT $3`, email, by.DeskAdmin, limit)
+		ORDER BY t.created_at DESC, t.key DESC LIMIT $4`, email, by.DeskAdmin, subject, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +72,11 @@ func (s *Store) TicketsFor(ctx context.Context, by Viewer, limit int) ([]Ticket,
 	})
 }
 
-// seen is TicketFor inside a write.
+// seen is TicketFor inside a write, for somebody whose address is theirs.
 func (t *Tx) seen(ctx context.Context, id, email string, admin bool) (*Ticket, error) {
-	return scanTicket(t.tx.QueryRow(ctx, seenTicket, email, admin, id))
+	return t.seenBy(ctx, id, email, "", admin)
+}
+
+func (t *Tx) seenBy(ctx context.Context, id, email, subject string, admin bool) (*Ticket, error) {
+	return scanTicket(t.tx.QueryRow(ctx, seenTicket, email, admin, subject, id))
 }

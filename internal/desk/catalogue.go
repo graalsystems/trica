@@ -56,7 +56,7 @@ func (b *Bundle) offeredChoices(f *Field) []Choice {
 // Catalogue returns the types of the definitions in force that p may file, in the order
 // they are declared, with the revision in force: 0 and nothing while none ever was.
 func (e *Engine) Catalogue(ctx context.Context, p *auth.Principal) (int, []Offered, error) {
-	email, err := person(p)
+	email, err := e.Store.identify(ctx, p)
 	if err != nil {
 		return 0, nil, err
 	}

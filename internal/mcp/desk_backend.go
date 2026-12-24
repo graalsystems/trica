@@ -22,7 +22,7 @@ import (
 // Desk is the service desk as its MCP endpoint uses it; *desk.Engine implements it. File
 // is a person's and Note writes an internal note: the engine refuses both to anybody else.
 type Desk interface {
-	Identify(ctx context.Context, by desk.Viewer) (*desk.Identity, error)
+	Identify(ctx context.Context, by desk.Viewer) (*desk.CallerInfo, error)
 	Types(ctx context.Context, by desk.Viewer) (int, []desk.Offered, error)
 	Search(ctx context.Context, by desk.Viewer, f desk.SearchFilter, limit, offset int) ([]desk.Ticket, int, error)
 	View(ctx context.Context, ref string, by desk.Viewer) (*desk.Details, error)

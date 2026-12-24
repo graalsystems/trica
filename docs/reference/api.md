@@ -98,6 +98,8 @@ Administration needs `desk.admin` and is served on the main listener only:
 | `GET /desk/admin/definitions` | The definitions in force, and what the directory of this server holds: `in_force`, `pending`, `refused` (with why) or `unset` |
 | `POST /desk/admin/definitions/reload` | Activate the directory. A signed-in person only; 422 `definitions-refused`, 409 `no-definitions-directory` |
 | `POST /desk/admin/tickets/{id}/approvals/{approval}/reassign` | Move a requested approval line to another `group`, with a `reason` kept as an internal note. A signed-in administrator who is neither requester nor filer |
+| `GET /desk/admin/identities` | Accounts presenting an address another account holds ([ADR 0081](../adr/0081-desk-identity-binding.md)) |
+| `POST /desk/admin/identities/confirm` | Give an `email` to a `subject` in conflict for it. A signed-in administrator, for somebody else |
 
 ## Writes go through the engine
 
@@ -168,7 +170,7 @@ Every failure, including an unknown path and a wrong method, is an RFC 9457 prob
 | 500 | `internal` | The cause is logged, never returned |
 | 503 | `auth-unavailable` | The credential could not be checked (token store or identity provider down); with `Retry-After` |
 
-The service desk adds: 403 `identity-incomplete`, `not-allowed`, `not-eligible`; 409
+The service desk adds: 403 `identity-incomplete`, `identity-conflict`, `not-allowed`, `not-eligible`; 409
 `already-decided`, `not-requested`, `invalid-transition`, `stale-version`, `idempotency-reuse`,
 `handoff-changed`, `no-definitions`, `reopen-window-closed`, `tasks-pending`,
 `no-definitions-directory`; 422 `invalid-form` (with `errors`, one `{field, message}`

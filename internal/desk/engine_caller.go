@@ -21,20 +21,25 @@ const (
 // caller is a principal as the desk's groups name it.
 type caller struct {
 	kind   string // memberPerson or memberSource
-	member string // the address, or the source
+	// member is the address, or the source. A person whose address is held by another account
+	// has none here: they read what they filed under their subject, and no more.
+	member  string
+	subject string
 	// admin says a desk administrator, who sees every ticket. An agent is never one.
 	admin bool
 }
 
-func callerOf(by Viewer) (caller, error) {
+// callerOf binds the address of a person to their account (ADR 0081), whichever door they
+// come through.
+func (s *Store) callerOf(ctx context.Context, by Viewer) (caller, error) {
 	if by.Principal.DeskAgent() && by.Principal.Source != "" {
-		return caller{kind: memberSource, member: by.Principal.Source}, nil
+		return caller{kind: memberSource, member: by.Principal.Source, subject: by.Principal.Subject}, nil
 	}
-	email, err := person(by.Principal)
+	email, subject, err := s.reader(ctx, by.Principal)
 	if err != nil {
 		return caller{}, err
 	}
-	return caller{kind: memberPerson, member: email, admin: by.DeskAdmin}, nil
+	return caller{kind: memberPerson, member: email, subject: subject, admin: by.DeskAdmin}, nil
 }
 
 // agentTypes are the types whose tickets software agents may see.
@@ -48,18 +53,19 @@ func (b *Bundle) agentTypes() []string {
 	return out
 }
 
-// sight is the visibility predicate of a caller over desk_tickets as t, with its two first
+// sight is the visibility predicate of a caller over desk_tickets as t, with its three first
 // parameters. An agent sees a ticket when the definitions in force let agents work its type
 // and its source is in the group that handles it, a group of one of its tasks or a group
 // that watches its type.
 func (c caller) sight(d *Definitions) (string, []any) {
 	if c.kind == memberSource {
-		return visibleToAgent, []any{c.member, d.Bundle.agentTypes()}
+		return visibleToAgent, []any{c.member, d.Bundle.agentTypes(), c.subject}
 	}
-	return visibleTo, []any{c.member, c.admin}
+	return visibleTo, []any{c.member, c.admin, c.subject}
 }
 
-const visibleToAgent = `(t.type_key = ANY($2::text[])
+// $3 is the subject, which gives an agent nothing.
+const visibleToAgent = `($3::text IS NOT NULL AND t.type_key = ANY($2::text[])
 	AND EXISTS (SELECT 1 FROM desk_group_members m WHERE m.kind = 'source' AND m.member = $1 AND m.group_name IN (
 		SELECT k.group_name FROM desk_tasks k WHERE k.ticket_id = t.id
 		UNION ALL SELECT t.group_name
@@ -68,7 +74,7 @@ const visibleToAgent = `(t.type_key = ANY($2::text[])
 // Visible returns a ticket, by identifier or key, that the caller may see, a person or an
 // agent; store.ErrNotFound for any other, whether it exists or not.
 func (e *Engine) Visible(ctx context.Context, ref string, by Viewer) (*Ticket, error) {
-	c, err := callerOf(by)
+	c, err := e.Store.callerOf(ctx, by)
 	if err != nil {
 		return nil, err
 	}
@@ -87,6 +93,6 @@ func visible(ctx context.Context, q querier, d *Definitions, c caller, ref strin
 		return nil, store.ErrNotFound
 	}
 	sight, args := c.sight(d)
-	return scanTicket(q.QueryRow(ctx, `SELECT `+ticketCols+` FROM desk_tickets t WHERE `+column+` = $3 AND `+sight,
+	return scanTicket(q.QueryRow(ctx, `SELECT `+ticketCols+` FROM desk_tickets t WHERE `+column+` = $4 AND `+sight,
 		append(args, ref)...))
 }

@@ -233,9 +233,19 @@ func TestWhoMayDecide(t *testing.T) {
 		tk = file(t, e, sub, signedIn(admin1))
 		moved := signedIn(buyer1)
 		moved.Subject = "user:" + admin1
+		// As once an administrator gave this account the address.
+		unbind(t, s)
 		if _, err := decide(t, e, tk.ID, "purchasing-under-500", desk.Approve, "", moved); !errors.Is(err, desk.ErrNotEligible) {
 			t.Error("the filing account:", err)
 		}
+	}
+}
+
+// unbind forgets which account presented which address.
+func unbind(t *testing.T, s *store.Store) {
+	t.Helper()
+	if _, err := s.Pool.Exec(context.Background(), `DELETE FROM desk_identities`); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -255,10 +265,13 @@ func TestOnePersonDecidesOneLine(t *testing.T) {
 		{Subject: "user:" + buyer1, Kind: auth.KindUser, Email: techLead, Interactive: true},
 		{Subject: "user:second", Kind: auth.KindUser, Email: buyer1, Interactive: true},
 	} {
+		// The rule of the decision, whoever the address is bound to (identity.go).
+		unbind(t, s)
 		if _, err := decide(t, e, tk.ID, "technical-direction", desk.Approve, "", other); !errors.Is(err, desk.ErrNotEligible) {
 			t.Errorf("%s / %s: %v", other.Subject, other.Email, err)
 		}
 	}
+	unbind(t, s)
 	approve(t, e, tk.ID, "technical-direction", techLead)
 }
 
