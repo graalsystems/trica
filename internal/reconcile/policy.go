@@ -40,6 +40,9 @@ type Policy struct {
 	// third of AbsentAfter, so that an object is still refreshed at least
 	// twice before the absence sweep could mark it absent.
 	ConfirmEvery time.Duration `yaml:"confirm_every" json:"confirm_every"`
+	// SourceSilentAfter bounds how long a source that has stopped succeeding
+	// keeps the objects it claims from being marked absent. Zero means 7 days.
+	SourceSilentAfter time.Duration `yaml:"source_silent_after" json:"source_silent_after"`
 	// MaxObservedAge bounds how old a batch's observed_at may be, per source
 	// kind (the part of the source before the first ':'; "*" is the fallback
 	// for kinds other than user and token). An older batch is rejected with
@@ -83,6 +86,16 @@ func (p Policy) absentAfter() time.Duration {
 		return DefaultAbsentAfter
 	}
 	return p.AbsentAfter
+}
+
+// DefaultSourceSilentAfter applies when Policy.SourceSilentAfter is zero.
+const DefaultSourceSilentAfter = 7 * 24 * time.Hour
+
+func (p Policy) sourceSilentAfter() time.Duration {
+	if p.SourceSilentAfter <= 0 {
+		return DefaultSourceSilentAfter
+	}
+	return p.SourceSilentAfter
 }
 
 // confirmEvery is the minimum age of a last_seen before an unchanged value

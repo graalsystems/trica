@@ -1,3 +1,13 @@
+{{- if not .Values.server.enabled }}
+{{- if not .Values.remoteCollector.enabled }}
+{{- fail "nothing to install: server.enabled and remoteCollector.enabled are both false" }}
+{{- end }}
+{{- range $key, $on := dict "collect" .Values.collect.enabled "transport" .Values.transport.enabled "live" .Values.live.enabled "ingress" .Values.ingress.enabled "backup" .Values.backup.enabled "serviceMonitor" .Values.serviceMonitor.enabled "podDisruptionBudget" .Values.podDisruptionBudget.enabled }}
+{{- if $on }}
+{{- fail (printf "%s.enabled needs server.enabled" $key) }}
+{{- end }}
+{{- end }}
+{{- else }}
 {{- if not .Values.database.existingSecret }}
 {{- fail "database.existingSecret is required: the name of a Secret holding the PostgreSQL URL" }}
 {{- end }}
@@ -52,6 +62,10 @@ metadata:
     {{- include "trica.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  {{- with .Values.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "trica.selectorLabels" . | nindent 6 }}
@@ -73,6 +87,10 @@ spec:
       automountServiceAccountToken: {{ and .Values.collect.enabled .Values.collect.kubernetes.rbac.enabled }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.hostAliases }}
+      hostAliases:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
@@ -266,3 +284,4 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- end }}

@@ -1,0 +1,172 @@
+{{- $rc := .Values.remoteCollector }}
+{{- if $rc.enabled }}
+{{- if not (hasPrefix "https://" $rc.serverUrl) }}
+{{- fail "remoteCollector.serverUrl is required: the https URL of the server's transport port" }}
+{{- end }}
+{{- if not $rc.ca.existingConfigMap }}
+{{- fail "remoteCollector.ca.existingConfigMap is required: a ConfigMap holding the server's ca.pem (trica enrol ca)" }}
+{{- end }}
+{{- if and (not $rc.targets) (not $rc.targetsConfigMap) }}
+{{- fail "remoteCollector.targets or remoteCollector.targetsConfigMap is required: what to collect from" }}
+{{- end }}
+{{- if and $rc.targets $rc.targetsConfigMap }}
+{{- fail "remoteCollector.targets and remoteCollector.targetsConfigMap are exclusive" }}
+{{- end }}
+{{- if and $rc.enrolment.files (not $rc.enrolment.existingSecret) }}
+{{- fail "remoteCollector.enrolment.files needs remoteCollector.enrolment.existingSecret" }}
+{{- end }}
+{{- if and $rc.enrolment.existingSecret $rc.targetsConfigMap (not $rc.enrolment.files) }}
+{{- fail "remoteCollector.enrolment.files is required with targetsConfigMap: the chart cannot read the targets" }}
+{{- end }}
+{{- if and $rc.kubernetes.rbac.argocd (not $rc.kubernetes.rbac.enabled) }}
+{{- fail "remoteCollector.kubernetes.rbac.argocd needs remoteCollector.kubernetes.rbac.enabled" }}
+{{- end }}
+{{- if and $rc.kubernetes.rbac.enabled (not $rc.serviceAccount.create) (not $rc.serviceAccount.name) }}
+{{- fail "remoteCollector.serviceAccount.name is required with rbac.enabled and create false: the role is never bound to the default account" }}
+{{- end }}
+{{- if and .Values.server.enabled (eq (include "trica.remoteCollector.serviceAccountName" .) (include "trica.serviceAccountName" .)) }}
+{{- fail "remoteCollector.serviceAccount must not be the server's service account" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "trica.remoteCollector.fullname" . }}
+  labels:
+    {{- include "trica.remoteCollector.labels" . | nindent 4 }}
+spec:
+  # One collector per state volume: two would share identities and spool.
+  replicas: 1
+  {{- with $rc.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "trica.remoteCollector.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "trica.remoteCollector.selectorLabels" . | nindent 8 }}
+        {{- with $rc.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/remote-collector-configmap.yaml") . | sha256sum }}
+        {{- with $rc.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "trica.remoteCollector.serviceAccountName" . }}
+      # Only an in-cluster kubernetes target needs the API token.
+      automountServiceAccountToken: {{ or $rc.kubernetes.rbac.enabled $rc.kubernetes.serviceAccountToken }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      containers:
+        - name: collector
+          image: {{ include "trica.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["collector", "--config", "/etc/trica/collector.yaml"]
+          {{- if $rc.metrics.port }}
+          ports:
+            - name: metrics
+              containerPort: {{ $rc.metrics.port }}
+              protocol: TCP
+          readinessProbe:
+            httpGet: {path: /metrics, port: metrics}
+            periodSeconds: 10
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml $rc.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/trica/collector.yaml
+              subPath: collector.yaml
+              readOnly: true
+            - name: collect-targets
+              mountPath: /etc/trica/collect/targets.yaml
+              subPath: {{ default "targets.yaml" $rc.targetsKey }}
+              readOnly: true
+            - name: ca
+              mountPath: /etc/trica/ca
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/trica-collector
+            {{- if $rc.enrolment.existingSecret }}
+            - name: enrolment
+              mountPath: /var/run/secrets/enrol
+              readOnly: true
+            {{- end }}
+            {{- range $rc.secrets }}
+            - name: collect-secret-{{ .name }}
+              mountPath: /var/run/secrets/collect/{{ .name }}
+              readOnly: true
+            {{- end }}
+            {{- range $rc.configMaps }}
+            - name: collect-configmap-{{ .name }}
+              mountPath: /etc/trica/collect/configmaps/{{ .name }}
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "trica.remoteCollector.fullname" . }}
+        - name: collect-targets
+          configMap:
+            name: {{ default (include "trica.remoteCollector.fullname" .) $rc.targetsConfigMap }}
+            {{- if not $rc.targetsConfigMap }}
+            items:
+              - {key: targets.yaml, path: targets.yaml}
+            {{- end }}
+        - name: ca
+          configMap:
+            name: {{ $rc.ca.existingConfigMap }}
+            items:
+              - key: {{ $rc.ca.key }}
+                path: {{ $rc.ca.key }}
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-state" (include "trica.remoteCollector.fullname" .)) $rc.state.existingClaim }}
+        {{- if $rc.enrolment.existingSecret }}
+        # Optional: a token is needed once, the Secret may be removed after.
+        - name: enrolment
+          secret:
+            secretName: {{ $rc.enrolment.existingSecret }}
+            defaultMode: 0440
+            optional: true
+        {{- end }}
+        {{- range $rc.secrets }}
+        - name: collect-secret-{{ .name }}
+          secret:
+            secretName: {{ .name }}
+            defaultMode: 0440
+        {{- end }}
+        {{- range $rc.configMaps }}
+        - name: collect-configmap-{{ .name }}
+          configMap:
+            name: {{ .name }}
+            defaultMode: 0444
+        {{- end }}
+        - name: tmp
+          emptyDir: {}
+      {{- with $rc.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $rc.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $rc.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

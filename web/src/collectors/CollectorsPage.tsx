@@ -7,7 +7,7 @@ import { Empty, Time } from "../components/Time";
 import { Pill, Table } from "../components/ui";
 import { useI18n } from "../i18n";
 import { usePageTitle } from "../usePageTitle";
-import { STATUS_ORDER, STATUS_TONE, useWord } from "./status";
+import { healthStatus, STATUS_ORDER, STATUS_TONE, useWord } from "./status";
 
 /** The instances of a module by status: "2 OK", "1 Failing"; or that none is configured. */
 export function Counts({ module }: { module: CollectorModule }) {
@@ -103,8 +103,8 @@ export function CollectorsPage() {
                           {h.source}
                         </th>
                         <td data-label={t("health.state")}>
-                          <Pill tone={h.ok ? "ok" : "danger"} value={h.ok ? "ok" : "failing"}>
-                            {h.ok ? t("health.ok") : t("health.failing")}
+                          <Pill tone={STATUS_TONE[healthStatus(h)]} value={healthStatus(h)}>
+                            {word("status", healthStatus(h))}
                           </Pill>
                         </td>
                         <td data-label={t("health.collector")}>
