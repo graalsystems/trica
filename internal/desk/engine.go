@@ -90,14 +90,14 @@ type Preview struct {
 type Engine struct {
 	Store *Store
 	// Opened, when set, runs in the transaction that brings a ticket to "open", at filing
-	// or at its last approval. Its error cancels the whole change.
+	// or at its last approval, once its tasks exist. Its error cancels the whole change.
 	Opened func(ctx context.Context, tx *Tx, t *Ticket) error
 	// Blocked, when set, runs in the transaction that finds nobody to decide a requested
 	// line, for the administrators to be told. Its error cancels the whole change.
 	Blocked func(ctx context.Context, tx *Tx, t *Ticket, line ApprovalLine) error
 
 	mu     sync.Mutex
-	parsed *Definitions // the last set read, by digest
+	parsed map[int]*Definitions // by revision
 }
 
 // querier is the pool or a transaction.
@@ -105,33 +105,46 @@ type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// definitions returns the set in force as q sees it, parsing it once.
+// definitions returns the set in force as q sees it.
 func (e *Engine) definitions(ctx context.Context, q querier) (*Definitions, error) {
 	var revision int
-	var digest string
-	err := q.QueryRow(ctx, `SELECT revision, digest FROM desk_definitions ORDER BY revision DESC LIMIT 1`).
-		Scan(&revision, &digest)
+	err := q.QueryRow(ctx, `SELECT revision FROM desk_definitions ORDER BY revision DESC LIMIT 1`).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoDefinitions
 	}
 	if err != nil {
 		return nil, err
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.parsed != nil && e.parsed.Digest == digest && e.parsed.Revision == revision {
-		return e.parsed, nil
+	return e.definitionsAt(ctx, q, revision)
+}
+
+// definitionsAt returns the set of a revision, parsing it once. A ticket is served by the
+// revision it was filed under. The digest is read every time: an activation that did not
+// commit may have been read in its own transaction, and another content then take its
+// revision. The lock is not held while the database is read, which would let a full pool
+// deadlock.
+func (e *Engine) definitionsAt(ctx context.Context, q querier, revision int) (*Definitions, error) {
+	var digest string
+	if err := q.QueryRow(ctx, `SELECT digest FROM desk_definitions WHERE revision = $1`, revision).Scan(&digest); err != nil {
+		return nil, fmt.Errorf("desk: definitions of revision %d: %w", revision, err)
 	}
-	var content storedContent
-	if err := q.QueryRow(ctx, `SELECT content FROM desk_definitions WHERE revision = $1`, revision).Scan(&content); err != nil {
+	e.mu.Lock()
+	d := e.parsed[revision]
+	e.mu.Unlock()
+	if d != nil && d.Digest == digest {
+		return d, nil
+	}
+	d, err := readDefinitions(ctx, q, revision)
+	if err != nil {
 		return nil, err
 	}
-	b, err := content.bundle()
-	if err != nil {
-		return nil, fmt.Errorf("desk: definitions of revision %d, in force: %w", revision, err)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.parsed == nil {
+		e.parsed = map[int]*Definitions{}
 	}
-	e.parsed = &Definitions{Revision: revision, Digest: digest, Bundle: b}
-	return e.parsed, nil
+	e.parsed[revision] = d
+	return d, nil
 }
 
 // person returns the address of a caller who is a person. An API token is a program
@@ -383,8 +396,8 @@ func (e *Engine) File(ctx context.Context, s Submission, p *auth.Principal) (*Ti
 		}
 		if got.State == StateAwaitingApproval {
 			err = e.settle(ctx, t, d.Bundle, got, p.Subject)
-		} else if e.Opened != nil {
-			err = e.Opened(ctx, t, got)
+		} else {
+			err = e.open(ctx, t, got, p.Subject)
 		}
 		if err != nil {
 			return err

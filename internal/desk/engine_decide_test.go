@@ -108,7 +108,7 @@ func TestStagesRunInOrder(t *testing.T) {
 	if line(t, e, tk.ID, "technical-direction").FormDigest != tk.FormDigest {
 		t.Error("the second decision does not name what it was taken on")
 	}
-	want := []string{"ticket.created", "approval.requested", "approval.approved", "approval.requested", "approval.approved", "ticket.open"}
+	want := []string{"ticket.created", "approval.requested", "approval.approved", "approval.requested", "approval.approved", "ticket.open", "task.open"}
 	if ev := events(t, s, tk.ID); !slices.Equal(ev, want) {
 		t.Error(ev)
 	}

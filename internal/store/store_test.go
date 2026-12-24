@@ -229,7 +229,7 @@ func TestThemeTablesGoWithTheirMigration(t *testing.T) {
 	}
 }
 
-// The desk's tables belong to migrations 00011 and 00012 (ADR 0074): down drops them, up brings
+// The desk's tables belong to migrations 00011 to 00013 (ADR 0074): down drops them, up brings
 // them back, the constraints the code relies on are in place, the history is
 // append-only, and every column that holds personal data can be blanked.
 func TestDeskTablesGoWithTheirMigration(t *testing.T) {
@@ -241,8 +241,8 @@ func TestDeskTablesGoWithTheirMigration(t *testing.T) {
 		}
 		return n
 	}
-	// Nine tables, the key sequence and the two identity sequences.
-	const want = 9 + 3
+	// Ten tables, the key sequence and the two identity sequences.
+	const want = 10 + 3
 	if n := relations(); n != want {
 		t.Fatalf("%d desk tables and sequences after the migrations, want %d", n, want)
 	}
