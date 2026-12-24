@@ -61,10 +61,14 @@ func TestLoadConfigRejects(t *testing.T) {
 	t.Setenv("TRICA_HTTP_ADDR", "")
 	t.Setenv("TRICA_LOG_LEVEL", "")
 	for name, body := range map[string]string{
-		"unknown field":       "htp: {addr: x}\n",
-		"bad level":           "log_level: loud\n",
-		"bad duration":        "sweep_interval: often\n",
-		"unknown collect key": "collect: {targets: x}\n",
+		"unknown field":            "htp: {addr: x}\n",
+		"bad level":                "log_level: loud\n",
+		"bad duration":             "sweep_interval: often\n",
+		"unknown collect key":      "collect: {targets: x}\n",
+		"empty interactive client": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [\"\"]}}\n",
+		"ID token bearer with interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: id_token}}\n",
+		"human only without interactive clients":   "auth: {human_only_decisions: true, oidc: {issuer: \"https://id.example.org\", audience: [a]}}\n",
+		"human only without oidc":                  "auth: {human_only_decisions: true}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := LoadConfig(writeFile(t, "c.yaml", body)); err == nil {
@@ -220,6 +224,73 @@ func TestWebThemeConfig(t *testing.T) {
 			_, err := LoadConfig(writeFile(t, "c.yaml", c.yaml))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("error %v, want it to mention %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestInteractiveClients(t *testing.T) {
+	t.Setenv("TRICA_HTTP_ADDR", "")
+	t.Setenv("TRICA_LOG_LEVEL", "")
+	c, err := LoadConfig(writeFile(t, "c.yaml", "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: access_token}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Auth.OIDC.InteractiveClients; len(got) != 1 || got[0] != "web" {
+		t.Fatalf("interactive_clients = %v", got)
+	}
+}
+
+func TestHumanOnlyDecisions(t *testing.T) {
+	t.Setenv("TRICA_HTTP_ADDR", "")
+	t.Setenv("TRICA_LOG_LEVEL", "")
+	oidc := "oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}"
+	for body, want := range map[string]bool{"auth: {" + oidc + "}\n": false, "auth: {human_only_decisions: true, " + oidc + "}\n": true} {
+		c, err := LoadConfig(writeFile(t, "c.yaml", body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Auth.HumanOnlyDecisions != want {
+			t.Errorf("%q: human_only_decisions = %v", body, c.Auth.HumanOnlyDecisions)
+		}
+	}
+}
+
+func TestDeskBlock(t *testing.T) {
+	t.Setenv("TRICA_HTTP_ADDR", "")
+	t.Setenv("TRICA_LOG_LEVEL", "")
+	t.Setenv("TRICA_OIDC_ISSUER", "")
+	const oidc = "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\n"
+	load := func(body string) (*Config, error) { return LoadConfig(writeFile(t, "c.yaml", body)) }
+
+	c, err := load(oidc)
+	if err != nil || c.Desk != nil {
+		t.Fatalf("without a desk block: desk=%+v err=%v", c.Desk, err)
+	}
+	c, err = load(oidc + `desk:
+  definitions_dir: /etc/trica/desk
+  public_url: https://support.example.org
+  console_url: https://trica.example.org
+  webhooks: [{name: agents, url: "https://agents.example.org/hook", auth: bearer}]
+  secrets: [{name: provider, file: /run/secrets/provider}]
+  notify: {smtp: {host: mail.example.org}}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := c.Desk; d == nil || d.DefinitionsDir != "/etc/trica/desk" || d.PublicURL != "https://support.example.org" ||
+		d.ConsoleURL != "https://trica.example.org" || len(d.Webhooks) != 1 || d.Secrets == nil || d.Notify == nil {
+		t.Fatalf("desk = %+v", c.Desk)
+	}
+	for name, body := range map[string]string{
+		"unknown key":               oidc + "desk: {definitions: /x}\n",
+		"no OIDC":                   "desk: {}\n",
+		"no interactive clients":    "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a]}}\ndesk: {}\n",
+		"empty interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: []}}\ndesk: {}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := load(body); err == nil {
+				t.Fatal("accepted")
 			}
 		})
 	}

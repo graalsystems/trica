@@ -79,7 +79,7 @@ var t0 = time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
 
 // newEnv builds the engine, the server and a small anonymised inventory,
 // loaded through the engine like any other write.
-func newEnv(t *testing.T, policy reconcile.Policy) *env {
+func newEnv(t *testing.T, policy reconcile.Policy, opts ...func(*api.Config)) *env {
 	t.Helper()
 	// Database creation is slow on a busy machine: let tests overlap.
 	t.Parallel()
@@ -102,8 +102,12 @@ func newEnv(t *testing.T, policy reconcile.Policy) *env {
 		tokRackOnly:  {Principal: api.Principal{Subject: "jade", Kind: api.KindUser}, Actions: []string{api.ActionRead}, Types: []string{"rack"}},
 		tokRackView:  {Principal: api.Principal{Subject: "iris", Kind: api.KindUser}, Actions: []string{api.ActionRead}, Types: []string{"rack", "device", "device_type"}},
 	}}
-	srv, err := api.New(api.Config{Engine: e.eng, Authorizer: e.auth, Auditor: e.aud, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", Now: e.clk.now,
-		Images: testImages, Library: testLibrary, Collectors: testCollectors, Themes: e.themes})
+	cfg := api.Config{Engine: e.eng, Authorizer: e.auth, Auditor: e.aud, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", Now: e.clk.now,
+		Images: testImages, Library: testLibrary, Collectors: testCollectors, Themes: e.themes}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	srv, err := api.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

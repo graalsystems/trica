@@ -1,0 +1,89 @@
+suite: service desk
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+set:
+  database.existingSecret: trica-db
+tests:
+  - it: mounts nothing for the desk by default
+    template: templates/deployment.yaml
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.volumes[*].name
+          pattern: "^desk-"
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].volumeMounts[*].name
+          pattern: "^desk-"
+  - it: no desk block in the server configuration by default
+    template: templates/configmap.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["trica.yaml"]
+          pattern: "desk"
+
+  - it: mounts the definitions read-only as a directory, with no subPath
+    template: templates/deployment.yaml
+    set:
+      desk.existingConfigMap: trica-desk
+      config.desk.definitions_dir: /etc/trica/desk
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: desk-definitions
+            configMap:
+              name: trica-desk
+              defaultMode: 0444
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: desk-definitions
+            mountPath: /etc/trica/desk
+            readOnly: true
+  - it: mounts each desk secret read-only in its own directory
+    template: templates/deployment.yaml
+    set:
+      desk.secrets: [{name: desk-provider}, {name: desk-mail}]
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: desk-secret-desk-provider
+            secret:
+              secretName: desk-provider
+              defaultMode: 0440
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: desk-secret-desk-provider
+            mountPath: /var/run/secrets/desk/desk-provider
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: desk-secret-desk-mail
+            mountPath: /var/run/secrets/desk/desk-mail
+            readOnly: true
+
+  - it: fails when the server would read the definitions elsewhere
+    template: templates/deployment.yaml
+    set:
+      desk.existingConfigMap: trica-desk
+      config.desk.definitions_dir: /etc/trica/other
+    asserts:
+      - failedTemplate:
+          errorPattern: "set config.desk.definitions_dir to that path"
+  - it: fails when there is no desk block to read the definitions
+    template: templates/deployment.yaml
+    set:
+      desk.existingConfigMap: trica-desk
+    asserts:
+      - failedTemplate:
+          errorPattern: "set config.desk.definitions_dir to that path"
+  - it: refuses a desk secret without a name
+    template: templates/deployment.yaml
+    set:
+      desk.secrets: [{}]
+    asserts:
+      - failedTemplate:
+          errorPattern: "name"
