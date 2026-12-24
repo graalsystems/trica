@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { Async } from "../components/Async";
 import { EmptyState } from "../components/ui/EmptyState";
 import { useI18n } from "../i18n";
@@ -23,7 +24,11 @@ export function CataloguePage() {
             <ul className="portal-types">
               {types.map((type) => (
                 <li key={type.key} className="card">
-                  <h2 id={`type-${type.key}`}>{text(type.title, type.key)}</h2>
+                  <h2 id={`type-${type.key}`}>
+                    <Link to={`/portal/new/${encodeURIComponent(type.key)}`} className="portal-type-link">
+                      {text(type.title, type.key)}
+                    </Link>
+                  </h2>
                   {text(type.description) ? <p>{text(type.description)}</p> : null}
                   {type.may_file ? null : <p className="hint">{t("desk.catalogue.othersOnly")}</p>}
                 </li>

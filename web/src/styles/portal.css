@@ -55,10 +55,6 @@ main.portal-main {
 .portal-types {
   grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
 }
-.portal-types .card,
-.portal-tickets .card {
-  margin: 0;
-}
 .portal-types h2 {
   margin: 0;
 }
@@ -71,4 +67,80 @@ main.portal-main {
 .portal-ticket-title {
   font-weight: 500;
   overflow-wrap: anywhere;
+}
+
+.portal-type-link::after {
+  /* The whole card opens the form. */
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.portal-types .card {
+  position: relative;
+}
+.portal-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.portal-field > label,
+.portal-field > legend {
+  font-weight: 500;
+  padding: 0;
+}
+.portal-field input:not([type="checkbox"], [type="radio"]),
+.portal-field select,
+.portal-field textarea {
+  width: 100%;
+  max-width: 32rem;
+}
+.portal-field-inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.portal-choices,
+.portal-plan ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.portal-choices {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  max-width: 32rem;
+}
+.portal-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.75rem;
+  background: var(--trica-raised);
+  border: 1px solid var(--trica-line-strong);
+  border-radius: var(--trica-radius-surface);
+  cursor: pointer;
+}
+.portal-choice:has(input:checked) {
+  background: var(--trica-accent-soft);
+  border-color: var(--trica-accent);
+}
+.portal-price {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.portal-main section.card {
+  margin: 1rem 0;
+}
+.portal-types .card,
+.portal-tickets .card {
+  margin: 0;
 }

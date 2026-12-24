@@ -13,12 +13,21 @@ const userCookie = "e2e_user"
 // the unnamed one, which has no right on the service desk, so that their pages do not change.
 type persona struct {
 	subject string
+	name    string
 	actions []string
+	groups  []string
 }
 
+func (p persona) email() string { return p.subject + "@example.test" }
+
 var personas = map[string]persona{
-	"":       {subject: "e2e-user", actions: []string{"read", "propose", "approve"}},
-	"alice":  {subject: "alice", actions: []string{"desk.use"}},
+	"": {subject: "e2e-user", actions: []string{"read", "propose", "approve"}},
+	// alice asks, bob approves (both thresholds), carol handles what was approved.
+	"alice": {subject: "alice", name: "Alice Martin", actions: []string{"desk.use"}},
+	"bob":   {subject: "bob", name: "Bob Durand", actions: []string{"desk.use"}, groups: []string{"purchasing-under-500", "purchasing"}},
+	// dora never files: that list stays empty whatever the other tests do.
+	"dora":   {subject: "dora", name: "Dora Leroy", actions: []string{"desk.use"}},
+	"carol":  {subject: "carol", name: "Carol Petit", actions: []string{"desk.use"}, groups: []string{"office-admin"}},
 	"nobody": {subject: "nobody", actions: []string{}},
 }
 

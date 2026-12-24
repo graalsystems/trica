@@ -408,6 +408,13 @@ block, and always on the portal listener (`portal_only: true`); without it there
 - A caller without `desk.use` is told once, at `/portal`, that they have no access.
 - The portal is single sign-on only: its sign-in page has no field for a token.
 
+**Filing** (`/portal/new/<type>`) draws the form of the type from `GET /desk/types/{type}`. The
+grammar of the definitions has no condition on a question, so every question is asked. Amounts are
+typed in units and sent in cents. **Check who will approve** asks `POST /desk/tickets/preview`,
+which writes nothing; a changed answer forgets that preview. **Send the request** files with one
+idempotency key per form, so a repeated click files once. Refusals of the server are shown on their
+questions, with a summary that takes the focus.
+
 ## The API client
 
 `web/openapi.json` is a snapshot of `GET /api/v1/openapi.json`; `src/api/schema.gen.ts` is

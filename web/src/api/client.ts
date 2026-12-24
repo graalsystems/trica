@@ -11,6 +11,8 @@ export class ApiError extends Error {
   readonly type: string;
   readonly title: string;
   readonly detail: string;
+  /** What is wrong with each answer of a refused form (problem "invalid-form"). */
+  readonly fields: { field: string; message: string }[];
 
   constructor(status: number, problem: Partial<Problem>) {
     super(problem.detail || problem.title || `HTTP ${status}`);
@@ -19,6 +21,7 @@ export class ApiError extends Error {
     this.type = problem.type ?? "";
     this.title = problem.title ?? "";
     this.detail = problem.detail ?? "";
+    this.fields = problem.errors ?? [];
   }
 }
 
