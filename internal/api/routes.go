@@ -117,6 +117,11 @@ func ok(body any) []response { return []response{{Status: http.StatusOK, Desc: "
 
 // routeTable is the whole API.
 func (s *Server) routeTable() []route {
+	return append(s.inventoryRoutes(), s.deskRoutes()...)
+}
+
+// inventoryRoutes is everything but the service desk, whose routes are in desk_routes.go.
+func (s *Server) inventoryRoutes() []route {
 	const (
 		tSchema = "schema"
 		tInv    = "inventory"

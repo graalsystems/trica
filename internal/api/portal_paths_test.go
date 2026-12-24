@@ -64,7 +64,7 @@ func TestPortalRoutesMatchTheDeclaredPaths(t *testing.T) {
 }
 
 // The portal listener serves the marked routes and answers 404 to the rest, never 405.
-// The desk has no route yet: stand-ins are added to the table.
+// Stand-ins are added to the table, beside the routes of the desk.
 func TestPortalGate(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	person := Grant{Principal: Principal{Subject: "abc", Kind: KindUser}, Actions: []string{ActionDeskUse, ActionRead}}

@@ -20,6 +20,7 @@ import (
 	"github.com/graalsystems/trica/internal/auth"
 	"github.com/graalsystems/trica/internal/collect"
 	"github.com/graalsystems/trica/internal/collect/runner"
+	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/devicetypes"
 	"github.com/graalsystems/trica/internal/graph"
 	"github.com/graalsystems/trica/internal/mcp"
@@ -43,6 +44,8 @@ type Wiring struct {
 
 	transportAddr atomic.Value // string, the bound address of the transport
 	portalAddr    atomic.Value // string, the bound address of the portal
+	deskOnce      sync.Once
+	desk          *desk.Engine
 
 	libOnce sync.Once
 	lib     *devicetypes.Index // nil when the library did not load
@@ -273,6 +276,7 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 		return err
 	}
 	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: c.authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
+		Desk:   w.deskService(d, desk.ViaAPI),
 		Images: lib, Library: lib, Live: ls, Collectors: api.RegistryCollectors{InServer: targets},
 		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts},
 		HumanOnlyDecisions: w.cfg.Auth.HumanOnlyDecisions})

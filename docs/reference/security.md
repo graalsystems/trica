@@ -172,8 +172,8 @@ interactive client that a program can obtain tokens for.
 | `propose` | submit a batch; the reconciliation policy applies it or queues it as a proposal |
 | `approve` | approve or reject a pending proposal |
 | `admin` | administer tokens, schema overlay, policy |
-| `desk.use` | use the service desk ([ADR 0074](../adr/0074-service-desk-module.md)); no desk route is served yet |
-| `desk.admin` | administer the service desk; no desk route is served yet |
+| `desk.use` | use the service desk ([ADR 0074](../adr/0074-service-desk-module.md)): the [desk routes](api.md#service-desk) |
+| `desk.admin` | administer the service desk: see every ticket |
 
 The only token scope that grants a desk action is `desk`, and it grants `desk.use` alone. A role that holds a desk action cannot be limited to types or sites.
 
@@ -219,7 +219,7 @@ It authenticates through OIDC only: an API token is answered 401, whatever its r
 that publishes the portal routes these paths, and only these, to the portal port: the list and
 the port are two separate barriers, and a test of the deployment can compare its routes with
 the list. The listener is plain HTTP, like the main one: terminate TLS in front of it. The
-desk has no route yet, so today the API of the portal is `GET /api/v1/me`.
+API of the portal is `GET /api/v1/me` and the [desk routes](api.md#service-desk).
 
 ### The portal role
 

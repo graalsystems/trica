@@ -12,6 +12,9 @@ type Me struct {
 	// every endpoint). A grant limited to some types or sites can still be
 	// refused on a particular object.
 	Actions []string `json:"actions"`
+	// Desk is what the service desk knows of the caller: absent without a desk, without
+	// desk.use, and for a caller who is no person to it.
+	Desk *DeskMembership `json:"desk,omitempty"`
 }
 
 func (s *Server) hMe(c *call) error {
@@ -23,6 +26,15 @@ func (s *Server) hMe(c *call) error {
 		if s.auth.Allow(c.p, a, "", "") {
 			out.Actions = append(out.Actions, a)
 		}
+	}
+	if s.desk != nil && s.auth.Allow(c.p, ActionDeskUse, "", "") {
+		by := DeskCaller{Principal: c.p, Admin: s.auth.Allow(c.p, ActionDeskAdmin, "", "")}
+		// /me answers whatever the desk does: a console must start without it.
+		m, err := s.desk.Membership(c.ctx(), by)
+		if err != nil {
+			s.log.Error("api: desk membership", "error", err.Error())
+		}
+		out.Desk = m
 	}
 	return c.json(200, out)
 }

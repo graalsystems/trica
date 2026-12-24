@@ -64,6 +64,26 @@ collector it stands for, and gets a warning instead ([ADR 0005](../adr/0005-sing
 | `DELETE /ui/themes/{sha256}` | admin | Delete a kept archive. 204; 409 `theme-active` for the one in force, 404 when unknown. Audited |
 | `GET/POST /saved-queries`, `GET/DELETE /saved-queries/{name}` | read / propose | Saved queries; delete by the owner, or by an `admin` |
 
+### Service desk
+
+The routes of the desk ([ADR 0074](../adr/0074-service-desk-module.md)) need `desk.use` and are also
+served on the portal listener. A server without a `desk` block answers them 404. The desk knows
+people by the verified e-mail of their token: an API token is refused (403 `human-only`), and so
+is a token exchanged for a person. `{id}` is a ticket identifier or its key (`REQ-000123`), and a
+ticket the caller may not see is a 404.
+
+| Method and path | What it does |
+|---|---|
+| `GET /desk/types`, `GET /desk/types/{type}` | The request types the caller may file, for themself or for somebody else; one type with its form and choices |
+| `POST /desk/tickets/preview` | What filing would do: title, amount, approval plan with who would hold each line. Writes nothing |
+| `POST /desk/tickets` | File a ticket (201; 200 when the `idempotency_key` already filed the same request) |
+| `GET /desk/tickets` | `scope=mine` (default: asked for or filed by the caller) or `visible`; `state` filters |
+| `GET /desk/tickets/{id}` | The ticket: answers, approvals, tasks, comments, `duplicates` (told to who may approve), and `allowed` / `blocked` (action and reason code) |
+| `POST /desk/tickets/{id}/comments` | A `public` comment, or an `internal` note by who works the ticket |
+| `POST /desk/tickets/{id}/cancel` | Withdraw: the requester only |
+| `GET /desk/approvals` | The approval lines the caller may decide now |
+| `POST /desk/tickets/{id}/approvals/{approval}/decision` | `verdict` `approve` or `reject` (with a `reason`). Only a signed-in person: anything else is 403 `human-only` |
+
 ## Writes go through the engine
 
 The API never writes the inventory itself: `POST /batches` hands an `sdk.Batch` to the
@@ -132,6 +152,11 @@ Every failure, including an unknown path and a wrong method, is an RFC 9457 prob
 | 422 | `rejected` | A well-formed batch the engine refuses: `observed_at` too old, or a value or relation type the schema refuses from a `user:` or `token:` source (ADR 0005); nothing applied |
 | 500 | `internal` | The cause is logged, never returned |
 | 503 | `auth-unavailable` | The credential could not be checked (token store or identity provider down); with `Retry-After` |
+
+The service desk adds: 403 `identity-incomplete`, `not-allowed`, `not-eligible`; 409
+`already-decided`, `not-requested`, `invalid-transition`, `stale-version`, `idempotency-reuse`,
+`handoff-changed`, `no-definitions`; 422 `invalid-form` (with `errors`, one `{field, message}`
+per answer), `no-approval-route`, `unknown-type`.
 
 A panic in a handler is a 500 problem; the process keeps serving.
 
