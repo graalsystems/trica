@@ -292,7 +292,7 @@ func TestTokenListAndRevoke(t *testing.T) {
 
 func TestAdminCommandUsage(t *testing.T) {
 	e := newAdminEnv(t)
-	for _, args := range [][]string{{"token"}, {"token", "frobnicate"}, {"token", "list", "extra"}, {"enrol"}, {"enrol", "list"}, {"token", "create", "--no-such-flag"},
+	for _, args := range [][]string{{"token"}, {"token", "frobnicate"}, {"token", "list", "extra"}, {"enrol"}, {"enrol", "list", "extra"}, {"token", "create", "--no-such-flag"},
 		{"enrol", "revoke"}, {"enrol", "revoke", "--id", "zz"}, {"enrol", "revoke", "--id", "0123456789abcdef"}, {"enrol", "revoke", "--id", "ab", "extra"}} {
 		if _, _, err := e.run(args...); err == nil {
 			t.Errorf("%v accepted", args)

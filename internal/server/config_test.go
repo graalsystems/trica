@@ -255,3 +255,43 @@ func TestHumanOnlyDecisions(t *testing.T) {
 		}
 	}
 }
+
+func TestDeskBlock(t *testing.T) {
+	t.Setenv("TRICA_HTTP_ADDR", "")
+	t.Setenv("TRICA_LOG_LEVEL", "")
+	t.Setenv("TRICA_OIDC_ISSUER", "")
+	const oidc = "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\n"
+	load := func(body string) (*Config, error) { return LoadConfig(writeFile(t, "c.yaml", body)) }
+
+	c, err := load(oidc)
+	if err != nil || c.Desk != nil {
+		t.Fatalf("without a desk block: desk=%+v err=%v", c.Desk, err)
+	}
+	c, err = load(oidc + `desk:
+  definitions_dir: /etc/trica/desk
+  public_url: https://support.example.org
+  console_url: https://trica.example.org
+  webhooks: [{name: agents, url: "https://agents.example.org/hook", auth: bearer}]
+  secrets: [{name: provider, file: /run/secrets/provider}]
+  notify: {smtp: {host: mail.example.org}}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := c.Desk; d == nil || d.DefinitionsDir != "/etc/trica/desk" || d.PublicURL != "https://support.example.org" ||
+		d.ConsoleURL != "https://trica.example.org" || len(d.Webhooks) != 1 || d.Secrets == nil || d.Notify == nil {
+		t.Fatalf("desk = %+v", c.Desk)
+	}
+	for name, body := range map[string]string{
+		"unknown key":               oidc + "desk: {definitions: /x}\n",
+		"no OIDC":                   "desk: {}\n",
+		"no interactive clients":    "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a]}}\ndesk: {}\n",
+		"empty interactive clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: []}}\ndesk: {}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := load(body); err == nil {
+				t.Fatal("accepted")
+			}
+		})
+	}
+}

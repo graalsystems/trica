@@ -126,6 +126,14 @@ func TestOpenAPIAndRouteTableAgree(t *testing.T) {
 			if sec, ok := op["security"].([]any); !ok || len(sec) != 0 {
 				t.Errorf("%s: a public operation must say security: []", key)
 			}
+		case "any":
+			// Authentication and no right: nothing to refuse with a 403.
+			if _, ok := responses["401"]; !ok {
+				t.Errorf("%s: 401 not documented for a protected operation", key)
+			}
+			if _, ok := responses["403"]; ok {
+				t.Errorf("%s: 403 documented, but no action is required", key)
+			}
 		case "read", "propose", "approve", "admin":
 			for _, st := range []string{"401", "403"} {
 				if _, ok := responses[st]; !ok {

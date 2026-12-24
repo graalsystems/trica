@@ -237,7 +237,7 @@ func (s *Server) wrap(rt route) http.Handler {
 				return
 			}
 			c.p = p
-			if !s.auth.Allow(p, rt.Action, "", "") {
+			if rt.Action != ActionAny && !s.auth.Allow(p, rt.Action, "", "") {
 				if rt.Mutating {
 					s.recordAudit(c, rt, OutcomeDenied, http.StatusForbidden)
 				}

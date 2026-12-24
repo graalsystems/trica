@@ -67,7 +67,29 @@ trica enrol create --prefix agent --ttl 24h            # a class token for a fle
 trica enrol revoke --id 0123456789abcdef                # the id is printed on stderr at creation
 ```
 
-Run it next to the server, with the server's configuration ([getting started](../getting-started.md#first-credentials)).
+`trica enrol ca` prints the CA certificate alone on stdout, in PEM, from `transport.ca_dir`: what a
+client is given as `ca_file`. It needs no database, never creates a CA (the server does, at its
+first start) and re-encodes the certificate it parsed, so nothing else reaches the output. The
+server image is distroless, so this is how the file is read out of a running pod:
+`kubectl exec deploy/trica -- trica enrol ca --config /etc/trica/trica.yaml`.
+
+## Operator: list and revoke certificates
+
+```bash
+trica enrol list                                        # TARGET SERIAL ISSUED EXPIRES REVOKED REASON
+trica enrol list --binding arista:sw-a1 --all           # one identity, expired certificates included
+trica enrol revoke --binding arista:sw-a1 --reason lost # every unexpired certificate of the identity
+trica enrol revoke --serial 6998d43336cf382e            # one certificate
+```
+
+Like `create`, they need the server's configuration and database. A revocation takes effect at
+the next request, renewals included; a renewal running at the same time cannot slip a new
+certificate past it (both take the lock of the identity). Revoke by `--binding` to shut a machine
+out: renewing leaves the earlier certificates valid until they expire, so `--serial` leaves the
+others (the command says how many). Revocation does not touch enrolment tokens: revoke with
+`--id` any unused or class token the machine may hold.
+
+Run `enrol create` next to the server, with the server's configuration ([getting started](../getting-started.md#first-credentials)).
 The binding is validated with `pki.ValidBinding`; `--ttl` defaults to one hour. On stderr it says
 where the CA certificate is for the client (`<transport.ca_dir>/ca.pem` on the server, public) and
 what the client dials. From Go, with a `Registry` on the server's pool:
@@ -94,7 +116,7 @@ racing for one name get one certificate. Revoking the certificates of a binding 
 [ADR 0035](../adr/0035-class-enrolment-tokens.md) for what a leaked class token allows.
 
 Revocation: `reg.Revoke(ctx, serial, reason)`, or `reg.RevokeBinding(ctx, binding, reason)` for
-every certificate issued to a binding (`reg.IssuedTo` lists them). A revoked certificate is
+every certificate issued to a binding (`reg.Certificates` lists them). A revoked certificate is
 refused at the next request, including on renew; the binding can be enrolled again with a new
 token.
 
@@ -115,6 +137,17 @@ err = c.Emit(ctx, batch)      // uplink.Client implements sdk.Emitter
   Without one, the client enrols with the token on first use (no network in `NewClient`).
 - Renewal: when less than a third of the validity remains, with a new key each time. A failed
   renewal is tolerated while the current certificate is valid, and is an error once it expired.
+  The connection is closed after a renewal (it keeps the certificate of its handshake), and after
+  a request that got no answer (it may be lost without either end knowing).
+- A cut longer than the certificate's life: the expired certificate cannot renew, so batches stay
+  in the spool. With `ClientConfig.ReenrolExpired` (set by the remote collector, not by the
+  agent), the client then enrols again as soon as the token it is given is one the server accepts:
+  a new one, written in the same token file, is enough. A token already used is refused by the
+  server, presented once and not again until it changes (or the client restarts). Without the
+  option, remove `identity.pem` (not the spool directory) and provide a fresh token. Either way
+  the spool is delivered after the enrolment; batches older than the server's `max_observed_age`
+  (7 days) are then refused. A certificate still valid, revoked or not, is never replaced this
+  way ([ADR 0026](../adr/0026-collector-runner.md)).
 - Emit order: invalid batch (checked locally) returns an error, nothing sent or spooled.
   Otherwise the spool is flushed first (order preserved), then the batch is posted.
 

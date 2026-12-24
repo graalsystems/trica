@@ -67,6 +67,16 @@ func TestEveryOperationEnforcesItsAction(t *testing.T) {
 			}
 			continue
 		}
+		if op.action == api.ActionAny {
+			// One route only: a second one is a decision to take here.
+			if id != "getMe" {
+				t.Errorf("%s: only getMe is open to any authenticated caller", id)
+			}
+			wantProblem(t, e.do(call.method, call.path, "", nilIfEmpty(call.body)), 401, "unauthenticated")
+			wantProblem(t, e.do(call.method, call.path, "not-a-token", nilIfEmpty(call.body)), 401, "unauthenticated")
+			wantStatus(t, e.do(call.method, call.path, e.grantAllBut(op.action), nilIfEmpty(call.body)), 200)
+			continue
+		}
 		if !slices.Contains([]string{api.ActionRead, api.ActionPropose, api.ActionApprove, api.ActionAdmin}, op.action) {
 			t.Errorf("%s: unknown action %q", id, op.action)
 			continue

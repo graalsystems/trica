@@ -112,6 +112,13 @@ party (`azp`, else the only audience), `act`, the token's scopes, and an `Intera
   what keeps an exchanged token out; `act` is a second barrier.
 - No setting turns the verified-e-mail condition off.
 
+### A route that needs no action (amendment)
+
+`GET /me` answers any authenticated caller: its route mode is `any`, the authentication of every
+protected route without the action check. Without it, an account no role covers gets a 403 on
+the only question that could tell it so. `any` is not an action: no role grants it, the policy
+is not asked, and a test keeps `GET /me` the only route that uses it.
+
 ## Consequences
 
 - One new direct dependency, `github.com/go-jose/go-jose/v4`.

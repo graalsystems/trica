@@ -15,6 +15,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/graalsystems/trica/internal/auth"
+	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/live"
 	"github.com/graalsystems/trica/internal/reconcile"
 	"github.com/graalsystems/trica/internal/theme"
@@ -63,6 +65,10 @@ type Config struct {
 	// endpoint, on the topology (ADR 0041). Nil (no live block) disables it:
 	// GET /api/v1/topology/live then answers enabled: false.
 	Live *live.Config `yaml:"live"`
+	// Desk turns the service desk on (ADR 0074). Nil (no desk block): the module
+	// is off. It needs auth.oidc.interactive_clients: what only a person may
+	// decide cannot be decided without knowing who is one.
+	Desk *desk.Config `yaml:"desk"`
 	// DeviceTypes configures the device-type library (ADR 0020, 0042).
 	DeviceTypes DeviceTypesConfig `yaml:"devicetypes"`
 }
@@ -239,6 +245,10 @@ type DatabaseConfig struct {
 type HTTPConfig struct {
 	Addr            string        `yaml:"addr"`
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout"`
+	// TrustedProxies lists the CIDR ranges of the reverse proxies in front of
+	// the server. Only a request from one of them has its X-Forwarded-For
+	// believed, for the rate limiter and the audit log. Empty: none.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 }
 
 // EnvDatabaseURL is the environment variable holding the database URL.
@@ -332,6 +342,9 @@ func (c *Config) validate() error {
 	default:
 		return fmt.Errorf("config: log_level %q: want debug, info, warn or error", c.LogLevel)
 	}
+	if _, err := auth.ParseTrustedProxies(c.HTTP.TrustedProxies); err != nil {
+		return fmt.Errorf("config: http.trusted_proxies: %w", err)
+	}
 	if o := c.Auth.OIDC; o != nil && (o.Issuer == "" || len(o.Audience) == 0) {
 		return errors.New("config: auth.oidc needs an issuer and at least one audience")
 	}
@@ -345,6 +358,9 @@ func (c *Config) validate() error {
 	}
 	if c.Auth.HumanOnlyDecisions && (c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0) {
 		return errors.New("config: auth.human_only_decisions needs auth.oidc.interactive_clients: without one, nobody could decide")
+	}
+	if c.Desk != nil && (c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0) {
+		return errors.New("config: desk needs auth.oidc.interactive_clients: the clients people sign in to (ADR 0074)")
 	}
 	if t := c.Transport; t.Addr != "" && (t.CADir == "" || len(t.Hosts) == 0) {
 		return errors.New("config: transport.addr needs transport.ca_dir and transport.hosts")
