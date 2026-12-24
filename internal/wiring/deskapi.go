@@ -1,0 +1,377 @@
+package wiring
+
+// The adapter that serves internal/desk to the REST API (api.Desk, ADR 0025): the types
+// of one become those of the other, and each refusal of the desk its problem.
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/graalsystems/trica/internal/api"
+	"github.com/graalsystems/trica/internal/auth"
+	"github.com/graalsystems/trica/internal/desk"
+)
+
+type deskAPI struct {
+	engine *desk.Engine
+	// via is how the tickets filed here reach the desk: desk.ViaPortal on the portal
+	// listener, desk.ViaAPI on the main one.
+	via string
+}
+
+var _ api.Desk = (*deskAPI)(nil)
+
+// NewDeskAPI serves e to the REST API; via is desk.ViaAPI or desk.ViaPortal.
+func NewDeskAPI(e *desk.Engine, via string) api.Desk { return &deskAPI{engine: e, via: via} }
+
+// viewer is the caller as the desk knows them. A token exchanged for a person has that
+// person's rights on the desk's assistant endpoint, not here.
+func viewer(by api.DeskCaller) (desk.Viewer, error) {
+	p, ok := by.Principal.Credential.(*auth.Principal)
+	if !ok || p == nil || p.Delegated {
+		return desk.Viewer{}, deskError(desk.ErrHumanOnly)
+	}
+	return desk.Viewer{Principal: p, DeskAdmin: by.Admin}, nil
+}
+
+// deskRefusals are the errors of the desk that are a caller's, in the order they are
+// matched: the slug of each problem is the text of its error.
+var deskRefusals = []struct {
+	err    error
+	status int
+}{
+	{desk.ErrHumanOnly, http.StatusForbidden},
+	{desk.ErrIdentityIncomplete, http.StatusForbidden},
+	{desk.ErrNotAllowed, http.StatusForbidden},
+	{desk.ErrNotEligible, http.StatusForbidden},
+	{desk.ErrAlreadyDecided, http.StatusConflict},
+	{desk.ErrNotRequested, http.StatusConflict},
+	{desk.ErrStaleVersion, http.StatusConflict},
+	{desk.ErrTransition, http.StatusConflict},
+	{desk.ErrHandoffChanged, http.StatusConflict},
+	{desk.ErrNoDefinitions, http.StatusConflict},
+	{desk.ErrNoApprovalRoute, http.StatusUnprocessableEntity},
+	{desk.ErrUnknownType, http.StatusUnprocessableEntity},
+}
+
+var deskDetails = map[error]string{
+	desk.ErrHumanOnly:          "only a signed-in person may do this",
+	desk.ErrIdentityIncomplete: "your token carries no verified e-mail address, which is how the desk knows you",
+	desk.ErrNotEligible:        "you are not who may decide this line",
+	desk.ErrAlreadyDecided:     "the line is already decided or cancelled",
+	desk.ErrNotRequested:       "the stage of this line is not reached yet",
+	desk.ErrStaleVersion:       "the ticket changed; read it again",
+	desk.ErrHandoffChanged:     "the text is not the one you read; read it again",
+	desk.ErrNoDefinitions:      "no definitions are in force: nothing can be filed",
+	desk.ErrNoApprovalRoute:    "no approval line applies to these answers",
+	desk.ErrUnknownType:        "there is no such request type",
+}
+
+// deskError words an error of the desk for the API. Others are passed on: the API knows
+// "not found", and answers the rest as its own failure without their text.
+func deskError(err error) error {
+	var bad *desk.InvalidForm
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &bad):
+		out := &api.DeskError{Status: http.StatusUnprocessableEntity, Slug: "invalid-form", Detail: "the submission is not accepted"}
+		for _, f := range bad.Errors {
+			out.Fields = append(out.Fields, api.ProblemField{Field: f.Field, Message: f.Message})
+		}
+		return out
+	case errors.Is(err, desk.ErrIdempotencyReuse):
+		return &api.DeskError{Status: http.StatusConflict, Slug: "idempotency-reuse", Detail: desk.ErrIdempotencyReuse.Error()}
+	}
+	for _, r := range deskRefusals {
+		if !errors.Is(err, r.err) {
+			continue
+		}
+		detail := deskDetails[r.err]
+		// What the engine adds after the name of its error is worded for the caller.
+		if _, more, ok := strings.Cut(err.Error(), r.err.Error()+": "); ok {
+			detail = more
+		}
+		if detail == "" {
+			detail = "the desk refuses this"
+		}
+		return &api.DeskError{Status: r.status, Slug: r.err.Error(), Detail: detail}
+	}
+	return err
+}
+
+func (a *deskAPI) Membership(ctx context.Context, by api.DeskCaller) (*api.DeskMembership, error) {
+	v, err := viewer(by)
+	if err != nil || v.Principal.Kind != auth.KindUser || v.Principal.Email == "" {
+		return nil, nil
+	}
+	groups, err := a.engine.Store.Membership(ctx, v.Principal.Email)
+	if err != nil {
+		return nil, err
+	}
+	return &api.DeskMembership{Groups: append([]string{}, groups...)}, nil
+}
+
+func (a *deskAPI) Types(ctx context.Context, by api.DeskCaller) (api.DeskCatalogue, error) {
+	out := api.DeskCatalogue{Types: []api.DeskTypeRef{}}
+	v, err := viewer(by)
+	if err != nil {
+		return out, err
+	}
+	revision, offered, err := a.engine.Catalogue(ctx, v.Principal)
+	if err != nil {
+		return out, deskError(err)
+	}
+	out.Revision = revision
+	for _, o := range offered {
+		out.Types = append(out.Types, typeRef(o))
+	}
+	return out, nil
+}
+
+func (a *deskAPI) Type(ctx context.Context, by api.DeskCaller, key string) (api.DeskType, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskType{}, err
+	}
+	revision, o, err := a.engine.Describe(ctx, key, v.Principal)
+	if err != nil {
+		return api.DeskType{}, deskError(err)
+	}
+	out := api.DeskType{DeskTypeRef: typeRef(*o), Revision: revision, AmountFrom: o.Type.AmountFrom, Fields: []api.DeskField{}}
+	for _, f := range o.Type.Fields {
+		out.Fields = append(out.Fields, api.DeskField{
+			Key: f.Key, Kind: f.Kind, Label: deskText(f.Label), Help: deskText(f.Help), Required: f.Required,
+			Choices: deskChoices(o.Choices[f.Key]), ShareWithProvider: f.ShareWithProvider, MaxLength: f.MaxLength,
+			Currency: f.Currency,
+		})
+	}
+	return out, nil
+}
+
+func typeRef(o desk.Offered) api.DeskTypeRef {
+	return api.DeskTypeRef{Key: o.Type.Key, Kind: o.Type.Kind, Title: deskText(o.Type.Title),
+		Description: deskText(o.Type.Description), MayFile: o.MayFile, MayFileForOthers: o.MayFileForOthers}
+}
+
+func deskText(t desk.Text) api.DeskText {
+	out := api.DeskText{}
+	for k, v := range t {
+		out[k] = v
+	}
+	return out
+}
+
+func deskChoices(cs []desk.Choice) []api.DeskChoice {
+	out := []api.DeskChoice{}
+	for _, c := range cs {
+		out = append(out, api.DeskChoice{Key: c.Key, Label: deskText(c.Label), PriceCents: c.PriceCents, Currency: c.Currency})
+	}
+	return out
+}
+
+func (a *deskAPI) submission(in api.DeskFiling) desk.Submission {
+	s := desk.Submission{Type: in.Type, Answers: in.Answers, Via: a.via, IdempotencyKey: in.IdempotencyKey}
+	if f := in.For; f != nil {
+		s.For = &desk.Beneficiary{Email: f.Email, Name: f.Name, ArrivalDate: f.ArrivalDate, Entity: f.Entity}
+	}
+	return s
+}
+
+func (a *deskAPI) Preview(ctx context.Context, by api.DeskCaller, in api.DeskFiling) (api.DeskPreview, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskPreview{}, err
+	}
+	got, err := a.engine.Preview(ctx, a.submission(in), v.Principal)
+	if err != nil {
+		return api.DeskPreview{}, deskError(err)
+	}
+	out := api.DeskPreview{Type: got.Type, Title: got.Title, Revision: got.DefinitionRevision, State: got.State,
+		AmountCents: got.AmountCents, Currency: got.Currency, Approvals: []api.DeskPlanLine{}}
+	for _, l := range got.Approvals {
+		out.Approvals = append(out.Approvals, api.DeskPlanLine{Stage: l.Stage, Group: l.Group, Holder: l.Holder, Blocked: l.Blocked})
+	}
+	return out, nil
+}
+
+func (a *deskAPI) File(ctx context.Context, by api.DeskCaller, in api.DeskFiling) (api.DeskTicket, bool, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskTicket{}, false, err
+	}
+	got, created, err := a.engine.File(ctx, a.submission(in), v.Principal)
+	if err != nil {
+		return api.DeskTicket{}, false, deskError(err)
+	}
+	out, err := a.view(ctx, v, got.ID)
+	return out, created, err
+}
+
+func (a *deskAPI) view(ctx context.Context, v desk.Viewer, ref string) (api.DeskTicket, error) {
+	d, err := a.engine.View(ctx, ref, v)
+	if err != nil {
+		return api.DeskTicket{}, deskError(err)
+	}
+	return deskTicket(d), nil
+}
+
+func (a *deskAPI) Tickets(ctx context.Context, by api.DeskCaller, q api.DeskTicketQuery) ([]api.DeskTicketSummary, int, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return nil, 0, err
+	}
+	got, total, err := a.engine.Store.ListTickets(ctx, v, desk.TicketFilter{Mine: q.Mine, State: q.State}, q.Limit, q.Offset)
+	if err != nil {
+		return nil, 0, deskError(err)
+	}
+	out := []api.DeskTicketSummary{}
+	for i := range got {
+		out = append(out, ticketSummary(&got[i]))
+	}
+	return out, total, nil
+}
+
+func (a *deskAPI) Ticket(ctx context.Context, by api.DeskCaller, ref string) (api.DeskTicket, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskTicket{}, err
+	}
+	return a.view(ctx, v, ref)
+}
+
+func (a *deskAPI) Comment(ctx context.Context, by api.DeskCaller, ref string, in api.DeskCommentInput) (api.DeskComment, bool, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskComment{}, false, err
+	}
+	id, err := a.engine.Store.TicketID(ctx, ref)
+	if err != nil {
+		return api.DeskComment{}, false, deskError(err)
+	}
+	c, created, err := a.engine.AddComment(ctx, id, desk.NewComment{Body: in.Body, Visibility: in.Visibility,
+		IdempotencyKey: in.IdempotencyKey}, v)
+	if err != nil {
+		return api.DeskComment{}, false, deskError(err)
+	}
+	return deskComment(*c), created, nil
+}
+
+func (a *deskAPI) Approvals(ctx context.Context, by api.DeskCaller) ([]api.DeskWaiting, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return nil, err
+	}
+	got, err := a.engine.Inbox(ctx, v)
+	if err != nil {
+		return nil, deskError(err)
+	}
+	out := []api.DeskWaiting{}
+	for _, w := range got {
+		out = append(out, api.DeskWaiting{Ticket: ticketSummary(w.Ticket),
+			Approval:   deskApproval(desk.LineView{ApprovalLine: w.Line, MayDecide: true}),
+			Duplicates: deskDuplicates(w.Duplicates)})
+	}
+	return out, nil
+}
+
+func (a *deskAPI) Decide(ctx context.Context, by api.DeskCaller, ref, approval string, in api.DeskDecision) (api.DeskTicket, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskTicket{}, err
+	}
+	// Refused before anything is read: a program learns nothing of a ticket.
+	if !v.Principal.Interactive {
+		return api.DeskTicket{}, deskError(desk.ErrHumanOnly)
+	}
+	id, err := a.engine.Store.TicketID(ctx, ref)
+	if err != nil {
+		return api.DeskTicket{}, deskError(err)
+	}
+	// The engine does not ask who sees the ticket.
+	if _, err := a.engine.Store.TicketFor(ctx, id, v); err != nil {
+		return api.DeskTicket{}, deskError(err)
+	}
+	if _, err := a.engine.Decide(ctx, id, approval, desk.Verdict(in.Verdict), in.Reason, v.Principal); err != nil {
+		return api.DeskTicket{}, deskError(err)
+	}
+	return a.view(ctx, v, id)
+}
+
+func (a *deskAPI) Cancel(ctx context.Context, by api.DeskCaller, ref string) (api.DeskTicket, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskTicket{}, err
+	}
+	id, err := a.engine.Store.TicketID(ctx, ref)
+	if err != nil {
+		return api.DeskTicket{}, deskError(err)
+	}
+	if _, err := a.engine.Cancel(ctx, id, v); err != nil {
+		return api.DeskTicket{}, deskError(err)
+	}
+	return a.view(ctx, v, id)
+}
+
+func ticketSummary(t *desk.Ticket) api.DeskTicketSummary {
+	return api.DeskTicketSummary{ID: t.ID, Key: t.Key, Kind: t.Kind, Type: t.TypeKey, Title: t.Title, State: t.State,
+		RequesterEmail: t.RequesterEmail, RequesterName: t.RequesterName, AmountCents: t.AmountCents, Currency: t.Currency,
+		Version: t.Version, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
+}
+
+func deskTicket(d *desk.Details) api.DeskTicket {
+	t := d.Ticket
+	out := api.DeskTicket{
+		DeskTicketSummary: ticketSummary(t), FiledByEmail: t.FiledByEmail, FiledVia: t.FiledVia,
+		Answers: []api.DeskAnswer{}, Approvals: []api.DeskApproval{}, Tasks: []api.DeskTask{}, Comments: []api.DeskComment{},
+		Duplicates: deskDuplicates(d.Duplicates), Allowed: d.Allowed, Blocked: []api.DeskBlocked{},
+	}
+	if t.ArrivalDate != "" || t.ArrivalEntity != "" {
+		out.Arrival = &api.DeskArrival{Date: t.ArrivalDate, Entity: t.ArrivalEntity}
+	}
+	for _, a := range d.Answers {
+		out.Answers = append(out.Answers, api.DeskAnswer{Field: a.Key, Kind: a.Kind, Label: deskText(a.Label), Value: a.Value,
+			Choices: deskChoices(a.Choices), Currency: a.Currency})
+	}
+	for _, l := range d.Lines {
+		out.Approvals = append(out.Approvals, deskApproval(l))
+	}
+	for _, k := range d.Tasks {
+		label := api.DeskText{}
+		// A task keeps the position its type gave it.
+		if d.Type != nil && k.Seq <= len(d.Type.Tasks) {
+			label = deskText(d.Type.Tasks[k.Seq-1].Label)
+		}
+		out.Tasks = append(out.Tasks, api.DeskTask{ID: k.ID, Key: k.Key, Label: label, Kind: k.Kind, Group: k.Group,
+			Provider: k.Provider, State: k.State, ExternalRef: k.ExternalRef, ExternalURL: k.ExternalURL,
+			HandoffText: k.HandoffText, ResultNote: k.ResultNote, OpenedAt: k.OpenedAt, HandedAt: k.HandedAt, DoneAt: k.DoneAt})
+	}
+	for _, c := range d.Comments {
+		out.Comments = append(out.Comments, deskComment(c))
+	}
+	for _, b := range d.Blocked {
+		out.Blocked = append(out.Blocked, api.DeskBlocked{Action: b.Action, Reason: b.Reason})
+	}
+	return out
+}
+
+func deskApproval(l desk.LineView) api.DeskApproval {
+	return api.DeskApproval{ID: l.ID, Stage: l.Stage, Group: l.Group, State: l.State, Holder: l.Holder, Blocked: l.Blocked,
+		RequestedAt: l.RequestedAt, DueAt: l.DueAt, DecidedAt: l.DecidedAt, DecidedByEmail: l.DecidedByEmail,
+		DecidedByName: l.DecidedByName, Comment: l.Comment, MayDecide: l.MayDecide}
+}
+
+func deskComment(c desk.Comment) api.DeskComment {
+	return api.DeskComment{ID: c.ID, Visibility: c.Visibility, Purpose: c.Purpose, AuthorKind: c.AuthorKind,
+		AuthorEmail: c.AuthorEmail, AuthorName: c.AuthorName, Body: c.Body, CreatedAt: c.CreatedAt}
+}
+
+func deskDuplicates(ds []desk.Duplicate) []api.DeskDuplicate {
+	out := []api.DeskDuplicate{}
+	for _, d := range ds {
+		out = append(out, api.DeskDuplicate{Key: d.Key, State: d.State, CreatedAt: d.CreatedAt})
+	}
+	return out
+}

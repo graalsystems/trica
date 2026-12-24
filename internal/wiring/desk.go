@@ -7,6 +7,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/server"
 	"github.com/graalsystems/trica/internal/store"
@@ -42,6 +43,21 @@ func newDeskMetrics(reg prometheus.Registerer) *deskMetrics {
 	return m
 }
 
+// deskEngine is the engine of the desk of this server, built once.
+func (w *Wiring) deskEngine(d server.Deps) *desk.Engine {
+	w.deskOnce.Do(func() { w.desk = &desk.Engine{Store: &desk.Store{DB: d.Store}} })
+	return w.desk
+}
+
+// deskService is what the REST API serves the desk from: nil without a desk block, and
+// its routes then answer 404.
+func (w *Wiring) deskService(d server.Deps, via string) api.Desk {
+	if w.cfg.Desk == nil {
+		return nil
+	}
+	return NewDeskAPI(w.deskEngine(d), via)
+}
+
 // runDesk activates the definitions of desk.definitions_dir once, at start (ADR 0074).
 // There is no periodic reload. Refused definitions change nothing and do not stop the
 // server; a failure to reach the database is tried again until there is an answer.
@@ -51,14 +67,14 @@ func (w *Wiring) runDesk(ctx context.Context, d server.Deps) error {
 		return err
 	}
 	m := newDeskMetrics(d.Metrics)
-	s := &desk.Store{DB: d.Store}
+	s := w.deskEngine(d).Store
 	if w.cfg.Desk.DefinitionsDir == "" {
 		d.Log.Warn("desk.definitions_dir is not set: the desk has no definitions of its own to activate")
 		return nil
 	}
 	l := &desk.Loader{Store: s, Dir: w.cfg.Desk.DefinitionsDir, Audit: c.auditor.Log, Log: d.Log}
 	// Who holds the lines awaiting approval follows the groups, in the same transaction.
-	l.OnActivate = (&desk.Engine{Store: s}).Reassess
+	l.OnActivate = w.deskEngine(d).Reassess
 	for {
 		_, err := l.Load(ctx, deskActor)
 		var refused *desk.Refusal

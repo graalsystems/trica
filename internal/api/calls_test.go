@@ -105,6 +105,16 @@ func (e *env) calls(t testing.TB, proposalID, discrepancyID int64) map[string]ca
 		"createSavedQuery":        {"POST", "/api/v1/saved-queries", `{"name":"sw","query":"role:switch"}`},
 		"getSavedQuery":           {"GET", "/api/v1/saved-queries/sw", ""},
 		"deleteSavedQuery":        {"DELETE", "/api/v1/saved-queries/sw", ""},
+		"listDeskTypes":           {"GET", "/api/v1/desk/types", ""},
+		"getDeskType":             {"GET", "/api/v1/desk/types/x", ""},
+		"previewDeskTicket":       {"POST", "/api/v1/desk/tickets/preview", `{"type":"x","answers":{}}`},
+		"createDeskTicket":        {"POST", "/api/v1/desk/tickets", `{"type":"x","answers":{}}`},
+		"listDeskTickets":         {"GET", "/api/v1/desk/tickets", ""},
+		"getDeskTicket":           {"GET", "/api/v1/desk/tickets/REQ-000001", ""},
+		"addDeskComment":          {"POST", "/api/v1/desk/tickets/REQ-000001/comments", `{"body":"x"}`},
+		"cancelDeskTicket":        {"POST", "/api/v1/desk/tickets/REQ-000001/cancel", ""},
+		"listDeskApprovals":       {"GET", "/api/v1/desk/approvals", ""},
+		"decideDeskApproval":      {"POST", "/api/v1/desk/tickets/REQ-000001/approvals/00000000-0000-4000-8000-000000000001/decision", `{"verdict":"approve"}`},
 	}
 }
 

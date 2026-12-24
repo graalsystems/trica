@@ -71,6 +71,8 @@ type Config struct {
 	// Themes administers the console's theme (ADR 0054). Nil: the endpoints
 	// answer 404.
 	Themes ThemeAdmin
+	// Desk serves the service desk (ADR 0074). Nil: the desk routes answer 404.
+	Desk Desk
 	// HumanOnlyDecisions reserves the approval and rejection of proposals to an
 	// interactive principal (auth.human_only_decisions, ADR 0009).
 	HumanOnlyDecisions bool
@@ -99,6 +101,7 @@ type Server struct {
 	graph      *graph.Cache
 	mapStale   time.Duration
 	themes     ThemeAdmin
+	desk       Desk
 	humanOnly  bool
 }
 
@@ -117,7 +120,8 @@ func New(cfg Config) (*Server, error) {
 		eng: cfg.Engine, st: cfg.Engine.Store, searcher: &search.Searcher{Store: cfg.Engine.Store},
 		auth: cfg.Authorizer, audit: cfg.Auditor, log: cfg.Logger, version: cfg.Version, now: cfg.Now,
 		images: cfg.Images, lib: cfg.Library,
-		live: cfg.Live, collectors: cfg.Collectors, graph: cfg.Graph, mapStale: cmp.Or(cfg.MapMaxStale, mapMaxStale), themes: cfg.Themes, humanOnly: cfg.HumanOnlyDecisions,
+		live: cfg.Live, collectors: cfg.Collectors, graph: cfg.Graph, mapStale: cmp.Or(cfg.MapMaxStale, mapMaxStale), themes: cfg.Themes,
+		desk: cfg.Desk, humanOnly: cfg.HumanOnlyDecisions,
 	}
 	if s.log == nil {
 		s.log = slog.Default()

@@ -134,7 +134,7 @@ func TestOpenAPIAndRouteTableAgree(t *testing.T) {
 			if _, ok := responses["403"]; ok {
 				t.Errorf("%s: 403 documented, but no action is required", key)
 			}
-		case "read", "propose", "approve", "admin":
+		case "read", "propose", "approve", "admin", "desk.use", "desk.admin":
 			for _, st := range []string{"401", "403"} {
 				if _, ok := responses[st]; !ok {
 					t.Errorf("%s: %s not documented for a protected operation", key, st)
@@ -145,7 +145,7 @@ func TestOpenAPIAndRouteTableAgree(t *testing.T) {
 		}
 		isWrite := strings.HasPrefix(key, "POST ") || strings.HasPrefix(key, "DELETE ") || strings.HasPrefix(key, "PUT ")
 		audited, _ := op["x-trica-audited"].(bool)
-		preview := key == "POST /batches/preview"
+		preview := key == "POST /batches/preview" || key == "POST /desk/tickets/preview"
 		if isWrite && !audited && !preview {
 			t.Errorf("%s: a mutating operation that is not marked audited", key)
 		}
