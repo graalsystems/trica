@@ -67,6 +67,8 @@ type Details struct {
 	Comments []Comment
 	// Duplicates is told to who may approve the ticket and to desk administrators.
 	Duplicates []Duplicate
+	// TaskActions is what the reader may do now on each task, by its identifier.
+	TaskActions map[string][]string
 	// Insider says the reader works the ticket. What a provider was told and its link,
 	// and the notes of the work, are blanked for anybody else.
 	Insider bool
@@ -131,7 +133,8 @@ func (e *Engine) View(ctx context.Context, ref string, by Viewer) (*Details, err
 
 func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, email string) (*Details, error) {
 	d := &Details{Ticket: ticket, Answers: []Answer{}, Lines: []LineView{}, Duplicates: []Duplicate{},
-		Allowed: []string{}, Blocked: []Blocked{}}
+		Allowed: []string{}, Blocked: []Blocked{},
+		TaskActions: map[string][]string{}}
 	filed, err := e.definitionsAt(ctx, t.tx, ticket.DefinitionRevision)
 	if err != nil {
 		return nil, err
@@ -176,6 +179,9 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 		}
 	}
 	d.Tasks = append([]TicketTask{}, tasks...)
+	for _, k := range tasks {
+		d.TaskActions[k.ID] = taskActions(current.Bundle, d.Type, ticket, k, email, by.Principal.Interactive)
+	}
 	if d.Comments, err = t.comments(ctx, ticket.ID, d.Insider); err != nil {
 		return nil, err
 	}
@@ -207,6 +213,25 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 		}
 	} else if err == nil {
 		d.block(ActCancel, ErrNotAllowed.Error())
+	}
+	works := worksOn(current.Bundle, ticket, tasks, email)
+	if ticket.State == StateResolved && (works || actsAsRequester(ticket, email)) {
+		in, err := t.reopenable(ctx, ticket.ID)
+		if err != nil {
+			return nil, err
+		}
+		if in {
+			d.allow(ActReopen)
+		} else {
+			d.block(ActReopen, ErrReopenClosed.Error())
+		}
+	}
+	if works && working(ticket.State) {
+		if slices.ContainsFunc(tasks, func(k TicketTask) bool { return !finished(k) }) {
+			d.block(ActResolve, ErrTasksPending.Error())
+		} else {
+			d.allow(ActResolve)
+		}
 	}
 	return d, nil
 }

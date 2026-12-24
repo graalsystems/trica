@@ -100,18 +100,7 @@ type Loader struct {
 // the directory holds what is already in force, and a *Refusal when the directory changes
 // nothing because it is wrong or old. Another error is a failure to be tried again.
 func (l *Loader) Load(ctx context.Context, actor string) (*Activation, error) {
-	sources, err := ReadSources(l.Dir)
-	if err != nil {
-		return nil, &Refusal{RefusedInvalid, err}
-	}
-	b, _, err := FromSources(sources)
-	if err != nil {
-		return nil, &Refusal{RefusedInvalid, err}
-	}
-	if err := b.Validate(); err != nil {
-		return nil, &Refusal{RefusedInvalid, err}
-	}
-	digest, err := b.Fingerprint()
+	sources, b, digest, err := read(l.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -135,12 +124,9 @@ func (l *Loader) Load(ctx context.Context, actor string) (*Activation, error) {
 		case errors.Is(err, pgx.ErrNoRows):
 		case err != nil:
 			return err
-		case b.Revision < current:
-			return &Refusal{RefusedStale, fmt.Errorf("revision %d is lower than revision %d in force", b.Revision, current)}
-		case b.Revision == current && digest != currentDigest:
-			return &Refusal{RefusedConflict, fmt.Errorf("the content changed without raising the revision above %d", current)}
-		case b.Revision == current:
-			return nil
+		case b.Revision <= current:
+			// The same as in force changes nothing.
+			return Supersedes(b.Revision, digest, current, currentDigest)
 		}
 
 		before, err := t.groups(ctx)
@@ -188,6 +174,45 @@ func (l *Loader) Load(ctx context.Context, actor string) (*Activation, error) {
 			"digest", done.Digest, "groups_changed", len(done.Groups))
 	}
 	return done, nil
+}
+
+// read parses and validates the directory.
+func read(dir string) (map[string][]byte, *Bundle, string, error) {
+	sources, err := ReadSources(dir)
+	if err != nil {
+		return nil, nil, "", &Refusal{RefusedInvalid, err}
+	}
+	b, _, err := FromSources(sources)
+	if err != nil {
+		return nil, nil, "", &Refusal{RefusedInvalid, err}
+	}
+	if err := b.Validate(); err != nil {
+		return nil, nil, "", &Refusal{RefusedInvalid, err}
+	}
+	digest, err := b.Fingerprint()
+	return sources, b, digest, err
+}
+
+// Inspect reads a definitions directory and returns its revision and fingerprint, or why
+// it cannot be activated. It changes nothing.
+func Inspect(dir string) (revision int, digest string, err error) {
+	_, b, digest, err := read(dir)
+	if err != nil {
+		return 0, "", err
+	}
+	return b.Revision, digest, nil
+}
+
+// Supersedes returns a *Refusal when a set of definitions may not replace the one in
+// force: a lower revision, or another content under the same one.
+func Supersedes(revision int, digest string, current int, currentDigest string) error {
+	switch {
+	case revision < current:
+		return &Refusal{RefusedStale, fmt.Errorf("revision %d is lower than revision %d in force", revision, current)}
+	case revision == current && digest != currentDigest:
+		return &Refusal{RefusedConflict, fmt.Errorf("the content changed without raising the revision above %d", current)}
+	}
+	return nil
 }
 
 type storedContent struct {

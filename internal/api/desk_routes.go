@@ -15,6 +15,7 @@ const maxDeskBody = 128 << 10
 // with 404.
 func (s *Server) deskRoutes() []route {
 	ticket := param{Name: "id", In: "path", Desc: "Ticket identifier or key (REQ-000123).", Required: true, Schema: map[string]any{"type": "string"}}
+	task := pathUUID("task", "Identifier of the task.")
 	// read and write say what a desk route can answer beyond the usual.
 	read := []int{http.StatusBadRequest, http.StatusNotFound}
 	write := []int{http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity}
@@ -64,5 +65,51 @@ func (s *Server) deskRoutes() []route {
 			Summary: "Approve or reject an approval line. The act of a signed-in person: an API token, a client-credentials token and a token exchanged for a person are refused (human-only).",
 			Params:  []param{ticket, pathUUID("approval", "Identifier of the approval line.")}, Body: DeskDecision{}, MaxBody: maxDeskBody,
 			Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskDecide},
+
+		{Method: "GET", Path: "/desk/tasks", ID: "listDeskTasks", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Summary:   "The work queue: the unfinished tasks of the caller's groups.",
+			Responses: ok(DeskQueue{}), Errors: read, H: s.hDeskQueue},
+		{Method: "GET", Path: "/desk/tickets/{id}/tasks/{task}/handoff", ID: "getDeskHandoff", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Summary:   "The exact text that sending an external task would hand to its provider. Writes nothing.",
+			Params:    []param{ticket, task},
+			Responses: ok(DeskHandoff{}), Errors: write, H: s.hDeskHandoff},
+		{Method: "POST", Path: "/desk/tickets/{id}/tasks/{task}/send", ID: "sendDeskTask", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Mutating: true, Audit: "desk.task.send",
+			Summary: "Hand an external task to its provider, once. The act of a signed-in person who read the text: its digest is refused when the text changed.",
+			Params:  []param{ticket, task}, Body: DeskSend{}, MaxBody: maxDeskBody,
+			Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskSend},
+		{Method: "PUT", Path: "/desk/tickets/{id}/tasks/{task}/reference", ID: "setDeskTaskReference", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Mutating: true, Audit: "desk.task.reference",
+			Summary: "Record or correct the reference the provider gave for a task it holds.",
+			Params:  []param{ticket, task}, Body: DeskReference{}, MaxBody: maxDeskBody,
+			Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskReference},
+		{Method: "POST", Path: "/desk/tickets/{id}/tasks/{task}/complete", ID: "completeDeskTask", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Mutating: true, Audit: "desk.task.complete",
+			Summary: "Record a task as done, by a member of its group. The last one resolves the ticket.",
+			Params:  []param{ticket, task}, Body: DeskCompletion{}, MaxBody: maxDeskBody,
+			Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskComplete},
+		{Method: "POST", Path: "/desk/tickets/{id}/reopen", ID: "reopenDeskTicket", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Mutating: true, Audit: "desk.ticket.reopen",
+			Summary: "Put a resolved ticket back in progress, within 7 days of its resolution.",
+			Params:  []param{ticket}, Body: DeskTurn{}, MaxBody: maxDeskBody,
+			Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskReopen},
+		{Method: "POST", Path: "/desk/tickets/{id}/resolve", ID: "resolveDeskTicket", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Mutating: true, Audit: "desk.ticket.resolve",
+			Summary: "Resolve a ticket whose tasks are all finished, such as a reopened one.",
+			Params:  []param{ticket}, Body: DeskTurn{}, MaxBody: maxDeskBody,
+			Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskResolve},
+
+		{Method: "GET", Path: "/desk/admin/definitions", ID: "getDeskDefinitions", Tag: tDesk, Action: ActionDeskAdmin,
+			Summary:   "The definitions in force, and what the definitions directory holds now.",
+			Responses: ok(DeskDefinitions{}), Errors: read, H: s.hDeskDefinitions},
+		{Method: "POST", Path: "/desk/admin/definitions/reload", ID: "reloadDeskDefinitions", Tag: tDesk, Action: ActionDeskAdmin,
+			Mutating: true, Audit: "desk.definitions.reload",
+			Summary:   "Activate the definitions of the directory. The act of a signed-in person.",
+			Responses: ok(DeskReload{}), Errors: write, H: s.hDeskReload},
+		{Method: "POST", Path: "/desk/admin/tickets/{id}/approvals/{approval}/reassign", ID: "reassignDeskApproval", Tag: tDesk,
+			Action: ActionDeskAdmin, Mutating: true, Audit: "desk.approval.reassign",
+			Summary: "Move a requested approval line to another group, with a reason. The act of a signed-in administrator who is neither the requester nor the filer.",
+			Params:  []param{ticket, pathUUID("approval", "Identifier of the approval line.")}, Body: DeskReassignment{}, MaxBody: maxDeskBody,
+			Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskReassign},
 	}
 }

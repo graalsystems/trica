@@ -156,7 +156,7 @@ interactive client that a program can obtain tokens for.
 | `approve` | approve or reject a pending proposal |
 | `admin` | administer tokens, schema overlay, policy |
 | `desk.use` | use the service desk ([ADR 0074](../adr/0074-service-desk-module.md)): the [desk routes](api.md#service-desk) |
-| `desk.admin` | administer the service desk: see every ticket |
+| `desk.admin` | administer the service desk: see every ticket, reload the definitions, reassign an approval line |
 
 No token scope grants a desk action, and a role that holds one cannot be limited to types or sites.
 
