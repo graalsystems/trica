@@ -1,7 +1,10 @@
 // English catalogue: the reference. fr.ts must have exactly the same keys and
 // the same {placeholders} (checked by a test). Plural forms end in .one / .other
 // and are read with tp().
+import { deskEn } from "./desk.en";
+
 export const en = {
+  ...deskEn,
   "app.name": "trica",
   "app.skip": "Skip to content",
   "app.loading": "Loading…",

@@ -36,7 +36,7 @@ func (w *Wiring) portalHandler(d server.Deps) (http.Handler, error) {
 	}
 	var ui http.Handler
 	if !w.cfg.Web.Disabled {
-		if ui, err = w.webHandler(d); err != nil {
+		if ui, err = w.webHandler(d, true); err != nil {
 			return nil, err
 		}
 	}

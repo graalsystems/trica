@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router";
-import { clearToken } from "../api/token";
+import { useDeskUi } from "../auth/useUiConfig";
 import { useCan } from "../hooks";
-import { LOCALES, useI18n, type Locale, type MessageKey } from "../i18n";
-import { THEMES, useTheme, type ThemePreference } from "../theme";
+import { useI18n, type MessageKey } from "../i18n";
 import { CrumbsContext } from "./crumbs";
 import { SearchBar } from "./SearchBar";
+import { Settings } from "./Settings";
 import { Breadcrumbs, type Crumb } from "./ui/Breadcrumbs";
 import { Icon, type IconName } from "./ui/icons";
 
@@ -40,6 +40,12 @@ export const NAV: { title: MessageKey; items: Item[] }[] = [
   },
 ];
 
+/** The way to the portal of the service desk, when the server has one and the caller may use it. */
+const DESK_NAV: { title: MessageKey; items: Item[] } = {
+  title: "desk.nav.group",
+  items: [{ to: "/portal", label: "desk.name", icon: "inbox" }],
+};
+
 /** Only administrators have it: what shapes the console itself (ADR 0054). */
 const ADMIN_NAV: { title: MessageKey; items: Item[] } = {
   title: "nav.group.admin",
@@ -70,8 +76,7 @@ function defaultTrail(pathname: string, t: (k: MessageKey) => string): Crumb[] {
 }
 
 export function Layout() {
-  const { t, locale, setLocale } = useI18n();
-  const { theme, setTheme } = useTheme();
+  const { t } = useI18n();
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
@@ -109,7 +114,10 @@ export function Layout() {
   }, []);
   const trail = crumbs?.path === location.pathname ? crumbs.trail : defaultTrail(location.pathname, t);
   const rail = sidebar === "rail";
-  const groups = useCan("admin") ? [...NAV, ADMIN_NAV] : NAV;
+  const desk = useDeskUi();
+  const deskUser = useCan("desk.use");
+  const admin = useCan("admin");
+  const groups = [...NAV, ...(desk && deskUser ? [DESK_NAV] : []), ...(admin ? [ADMIN_NAV] : [])];
 
   return (
     <CrumbsContext.Provider value={setTrail}>
@@ -165,32 +173,7 @@ export function Layout() {
           <header className="topbar">
             <Breadcrumbs trail={trail} />
             <SearchBar />
-            <div className="settings">
-              <label>
-                <span className="sr-only">{t("settings.language")}</span>
-                <select value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>
-                  {LOCALES.map((l) => (
-                    <option key={l} value={l} lang={l}>
-                      {l.toUpperCase()}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="sr-only">{t("settings.theme")}</span>
-                <select value={theme} onChange={(e) => setTheme(e.target.value as ThemePreference)}>
-                  {THEMES.map((th) => (
-                    <option key={th} value={th}>
-                      {t(`theme.${th}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" className="ghost" onClick={clearToken}>
-                <Icon name="signOut" />
-                {t("settings.signOut")}
-              </button>
-            </div>
+            <Settings />
           </header>
           <main id="main" ref={mainRef} tabIndex={-1}>
             <Outlet />

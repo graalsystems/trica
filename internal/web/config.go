@@ -25,6 +25,18 @@ type Config struct {
 	// Theme is the look in force (ADR 0054). Nil serves the application as
 	// built: no link, no /theme. Never sent to the page.
 	Theme ThemeProvider `json:"-"`
+	// Desk tells the page of the service desk. Nil: the server has none, and the
+	// key is absent.
+	Desk *Desk `json:"desk,omitempty"`
+}
+
+// Desk is what the page needs to know of the service desk (ADR 0074).
+type Desk struct {
+	// PortalOnly is set on the portal listener (ADR 0079): there is no console behind
+	// this address, so every page leads to the portal.
+	PortalOnly bool `json:"portal_only"`
+	// ConsoleURL is where the console is, for the portal to link to; may be empty.
+	ConsoleURL string `json:"console_url"`
 }
 
 // OIDC describes the public client the page signs in with.
@@ -46,6 +58,13 @@ type OIDC struct {
 
 // normalised validates the configuration and fills the defaults.
 func (c Config) normalised() (Config, error) {
+	// The page makes a link of it: nothing but a web address.
+	if c.Desk != nil && c.Desk.ConsoleURL != "" {
+		u, err := url.Parse(c.Desk.ConsoleURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+			return c, fmt.Errorf("web: desk console_url %q must be an http or https URL without credentials", c.Desk.ConsoleURL)
+		}
+	}
 	if c.OIDC == nil {
 		return c, nil
 	}
