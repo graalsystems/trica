@@ -48,6 +48,9 @@ const (
 	// Dev131 is the 3-node K3s v1.31 cluster Argo CD deploys the development
 	// applications to: labelled workloads, one ingress, no Argo CD.
 	Dev131 = "dev-1.31"
+	// Links131 is a small synthesised cluster whose egress rules cross
+	// namespaces.
+	Links131 = "links-1.31"
 )
 
 // kubevirtGroup and argocdGroup are the API groups served by the dynamic fake;
@@ -55,13 +58,15 @@ const (
 const (
 	kubevirtGroup = "kubevirt.io"
 	argocdGroup   = "argoproj.io"
+	nginxGroup    = "k8s.nginx.org"
+	ciliumGroup   = "cilium.io"
 )
 
 // custom reports whether an object is a custom resource, which the dynamic
 // fake serves.
 func custom(u *unstructured.Unstructured) bool {
 	g := u.GroupVersionKind().Group
-	return g == kubevirtGroup || g == argocdGroup
+	return g == kubevirtGroup || g == argocdGroup || g == nginxGroup || g == ciliumGroup
 }
 
 // Fake is a simulated Kubernetes API server: the typed and the dynamic fake
@@ -97,7 +102,10 @@ func FakeKubernetesVersion(fixture string, objects ...runtime.Object) *Fake {
 	f := &Fake{
 		kube: kubefake.NewClientset(typed...),
 		dyn: dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
-			map[schema.GroupVersionResource]string{vmiResource: "VirtualMachineInstanceList", applicationResource: "ApplicationList"}, virt...),
+			map[schema.GroupVersionResource]string{
+				vmiResource: "VirtualMachineInstanceList", applicationResource: "ApplicationList",
+				virtualServerResource: "VirtualServerList", ciliumResource: "CiliumNetworkPolicyList",
+			}, virt...),
 	}
 	f.kube.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = ver
 	return f
@@ -273,6 +281,24 @@ func (f *Fake) WithoutKubeVirt() *Fake {
 	return f
 }
 
+// WithoutNginx makes the cluster answer "not found" for VirtualServers, as a
+// cluster without the NGINX Ingress Controller's CRDs does.
+func (f *Fake) WithoutNginx() *Fake {
+	f.dyn.PrependReactor("list", "virtualservers", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewNotFound(virtualServerResource.GroupResource(), "")
+	})
+	return f
+}
+
+// WithoutCilium makes the cluster answer "not found" for
+// CiliumNetworkPolicies, as a cluster without Cilium does.
+func (f *Fake) WithoutCilium() *Fake {
+	f.dyn.PrependReactor("list", "ciliumnetworkpolicies", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewNotFound(ciliumResource.GroupResource(), "")
+	})
+	return f
+}
+
 // AddMalformedVMI adds a KubeVirt instance whose status is of the wrong type,
 // which a defensive reader must report and skip.
 func (f *Fake) AddMalformedVMI() *Fake {
@@ -317,15 +343,16 @@ func (f *Fake) Requests() []Request {
 }
 
 // ReadOnly checks the collector's contract on what the fake recorded: only
-// get, list and watch, and never on Secrets. It returns what it found.
+// get, list and watch, and never on Secrets nor ConfigMaps. It returns what it
+// found.
 func (f *Fake) ReadOnly() error {
 	var bad []string
 	for _, r := range f.Requests() {
 		switch {
 		case r.Verb != "get" && r.Verb != "list" && r.Verb != "watch":
 			bad = append(bad, fmt.Sprintf("%s %s", r.Verb, r.Resource))
-		case r.Resource == "secrets":
-			bad = append(bad, fmt.Sprintf("%s secrets", r.Verb))
+		case r.Resource == "secrets" || r.Resource == "configmaps":
+			bad = append(bad, fmt.Sprintf("%s %s", r.Verb, r.Resource))
 		}
 	}
 	if len(bad) > 0 {

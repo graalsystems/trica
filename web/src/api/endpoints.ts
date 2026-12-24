@@ -7,6 +7,8 @@
 // proposal (ADR 0039).
 import { request } from "./client";
 import type {
+  ApplicationMap,
+  ImpactView,
   Batch,
   DeviceAirflow,
   BatchOutcome,
@@ -65,6 +67,11 @@ export const api = {
   /** One level of the topology map: places as nodes, aggregated links as edges, live rates (ADR 0051). */
   topologyMap: (q: QueryOf<"/topology/map">, signal?: AbortSignal) =>
     request<TopologyMap>("/topology/map", { query: q, signal }),
+  /** The applications and the links between them, declared and evidence (ADR 0077). */
+  applicationMap: (q: QueryOf<"/applications/map">, signal?: AbortSignal) =>
+    request<ApplicationMap>("/applications/map", { query: q, signal }),
+  /** What goes down or degrades if objects fail, as far as the caller reads (ADR 0011). */
+  impact: (q: QueryOf<"/impact">, signal?: AbortSignal) => request<ImpactView>("/impact", { query: q, signal }),
   /** The faces of a device's model with its parts in place (ADR 0047). */
   objectFaces: (id: string, signal?: AbortSignal) =>
     request<DeviceFaces>(`/objects/${encodeURIComponent(id)}/faces`, { signal }),

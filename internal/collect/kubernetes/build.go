@@ -71,6 +71,11 @@ type builder struct {
 	instances map[string]bool
 	// links records the endpoint links already made.
 	links map[string]bool
+	// reliances are the evidence links found, one per pair.
+	reliances map[linkPair]*reliance
+	// egress are the findings of the egress rules, by subject and
+	// application, before the cap.
+	egress map[string]map[string]*finding
 }
 
 // buildBatch maps snap into b. Everything is sorted, so that two runs on an
@@ -80,7 +85,7 @@ func buildBatch(b *sdk.Batch, cfg *config, snap *snapshot) {
 	x := &builder{
 		b: b, snap: snap, cfg: cfg,
 		nsEnv: map[string]string{}, argo: map[string]argoEntry{}, workloadInstance: map[string]string{},
-		svcInstances: map[string][]string{}, instances: map[string]bool{}, links: map[string]bool{},
+		svcInstances: map[string][]string{}, reliances: map[linkPair]*reliance{}, egress: map[string]map[string]*finding{}, instances: map[string]bool{}, links: map[string]bool{},
 		nodes: map[string]string{}, namespaces: map[string]string{}, services: map[string]string{},
 		workloads: map[types.UID]string{}, replicaSetOwner: map[types.UID]types.UID{}, jobOwner: map[types.UID]types.UID{}, podWorkload: map[string]string{},
 	}
@@ -96,8 +101,13 @@ func buildBatch(b *sdk.Batch, cfg *config, snap *snapshot) {
 	x.workloadObjects()
 	x.pods()
 	x.servicesAndIngresses()
+	x.virtualServers()
 	x.virtualMachines()
 	x.argoInstances()
+	x.argoLinks()
+	x.storageLinks()
+	x.egressLinks()
+	x.relations()
 }
 
 func (x *builder) nodesAndNamespaces() {
@@ -204,6 +214,11 @@ func mergeLabels(own, fallback map[string]string) map[string]string {
 	return out
 }
 
+// workloadRef is the ref of a workload in the batch.
+func workloadRef(kind, namespace, name string) string {
+	return "workload/" + namespace + "/" + kind + "/" + name
+}
+
 func (x *builder) workloadObjects() {
 	var all []workloadInfo
 	for _, d := range x.snap.deployments {
@@ -250,7 +265,7 @@ func (x *builder) workloadObjects() {
 		return a.name < b.name
 	})
 	for _, w := range all {
-		ref := "workload/" + w.namespace + "/" + w.kind + "/" + w.name
+		ref := workloadRef(w.kind, w.namespace, w.name)
 		x.workloads[w.uid] = ref
 		o := x.b.Object(ref, "workload").In(x.namespace(w.namespace).Ref).
 			Identify("name", w.name).
@@ -368,7 +383,7 @@ func (x *builder) servicesAndIngresses() {
 				x.b.Relate("exposed_by", svcRef, ref)
 			}
 		}
-		x.endpoints(ing.Namespace, rules)
+		x.endpoints(ing.Namespace, rules, "Ingress "+ing.Namespace+"/"+ing.Name)
 	}
 }
 
