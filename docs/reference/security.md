@@ -92,8 +92,8 @@ trica token revoke --id 7                                   # marks revoked_at, 
   authenticate anyone: it reads the database URL (`TRICA_DATABASE_URL` or `database.url_file`),
   and whoever holds that URL, or can `kubectl exec` into the pod, can already read and change
   every table, tokens included. Protect that access (cluster RBAC, the Secret holding the URL) as
-  you would the database itself. The audit log does not record these commands; the token row
-  records its owner and creation time.
+  you would the database itself. The audit log does not record the `token` and `enrol` commands; the
+  token row records its owner and creation time. `trica source retire` is recorded (actor `cli`).
 - **The owner is a name you give.** `--owner` is a subject (stored as `user:<owner>`, the same
   form an OIDC user has), `--roles` its roles. The roles must exist in the policy the server
   loads (`auth.policy_file` and `auth.group_roles`, the same code path): an unknown role is
@@ -179,9 +179,20 @@ are load errors.
 
 ## Rate limiting
 
-A token bucket per principal (per peer address for an unauthenticated request): `burst`
+A token bucket per principal (per client address for an unauthenticated request): `burst`
 requests at once, refilled at `rate` per second. An empty bucket gets `429` with `Retry-After`
-in whole seconds. `X-Forwarded-For` is not trusted.
+in whole seconds. On the API the 429 is a problem (`urn:trica:problem:rate-limited`).
+
+### Client address behind a proxy
+
+The client address is the peer's, and `X-Forwarded-For` is ignored, unless the peer is in
+`http.trusted_proxies`. Then the header is read from its end, skipping addresses that are
+themselves trusted proxies: the first other one is the client. What stands before it was
+written by the client and is never read. `X-Real-IP` and `Forwarded` are not read.
+
+Behind a reverse proxy with no trusted range, every unauthenticated caller shares the proxy's
+bucket. List only the proxies' own addresses: any host inside a trusted range can name itself
+whatever it likes.
 
 ## Themes
 
@@ -200,12 +211,20 @@ fetched once with a timeout and a size limit, and never followed to a non-`https
 
 ## Audit log
 
-Every mutating request (not GET, HEAD, OPTIONS) and every denied request (401, 403, 429) is
-recorded once the response is decided; with `RefusalsOnly` (what the server mounts), the
+Every mutating request (not GET, HEAD, OPTIONS) and every denied request (401, 403, 429) of a
+principal is recorded once the response is decided (the sampling below is the exception); with `RefusalsOnly` (what the server mounts), the
 denied ones only, the handlers recording their calls. A request whose handler appended an
-entry with the request's context gets no second one. A 429 is recorded once per caller and
+entry with the request's context gets no second one. A principal's 429 is recorded once per
 `audit.rate_limited_every` (one minute); the next entry of that caller counts the others in
 `details.suppressed`, and a count no entry will carry is logged when the caller is forgotten.
+
+The log is chained and never purged, so requests that did not authenticate (no credential, a bad
+one) cannot each add a row: their refusals (401, 403, 429) are recorded once per status, client
+address (an IPv6 /64 counts as one) and period, and no more than 20 per period and replica, all
+addresses together. The next entry counts the repeats in `details.suppressed` and what the cap
+left out in `details.suppressed_over_cap`; `trica_audit_anonymous_refusals_total{status}` counts
+every one of them. Under a flood the log therefore holds a sample, not every address: alert on
+the counter, and read the addresses in the ingress logs.
 
 | Field | Content |
 |---|---|

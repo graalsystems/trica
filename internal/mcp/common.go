@@ -94,6 +94,9 @@ func (t *tc) runQuery(q *tql.Query, label string, pa PageArgs, fields []string) 
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := t.g.HideParents(res.Items); err != nil {
+		return nil, nil, err
+	}
 	sum := struct {
 		Query string `json:"query"`
 		Summary

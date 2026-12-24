@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/applications/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The applications and the links between them (ADR 0077): one link per ordered pair, rolled up from the depends_on, calls and relies_on relations of the applications, their components, instances, workloads and endpoints. declared says a depends_on or calls relation is among them, the ones that move impact; relies_on is evidence and moves none. With id, that application, what it is linked to and the relations behind each link. Computed from the shared inventory graph, at most 10 seconds behind the last commit; everything listed or counted is only what the caller may read.
+         * @description Requires the "read" action.
+         */
+        get: operations["getApplicationMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/batches": {
         parameters: {
             query?: never;
@@ -233,6 +253,26 @@ export interface paths {
         };
         /** Liveness probe (public). */
         get: operations["getHealthz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What goes down or degrades if objects fail (ADR 0011), from the shared inventory graph, at most 10 seconds behind the last commit: the counts per type, then the affected objects, down first. Only declared dependencies and physical or hosting relations propagate; relies_on is evidence and propagates nothing. Affected objects are listed and counted only if the caller may read them. A failed or anchor object the caller may not read is answered as one that does not exist.
+         * @description Requires the "read" action.
+         */
+        get: operations["getImpact"];
         put?: never;
         post?: never;
         delete?: never;
@@ -925,6 +965,15 @@ export interface components {
             id: number;
             status: string;
         };
+        Affected: {
+            cause?: string;
+            depth: number;
+            display: string;
+            id: string;
+            rule: string;
+            state: string;
+            type: string;
+        };
         AirflowCheck: {
             airflow?: string;
             airflow_from?: string;
@@ -945,6 +994,21 @@ export interface components {
             model?: string;
             model_declared?: boolean;
             parts?: components["schemas"]["AirflowPart"][];
+        };
+        App: {
+            criticality?: string;
+            display: string;
+            domain?: string;
+            health?: string;
+            hosting?: string;
+            id: string;
+            instances: {
+                [key: string]: number;
+            } | null;
+            links_in: number;
+            links_out: number;
+            name: string;
+            owner?: string;
         };
         ApplyResult: {
             changes?: components["schemas"]["PlannedChange"][];
@@ -3198,9 +3262,11 @@ export interface components {
             collector: string;
             duration: number;
             error?: string;
+            interval?: number;
             items: number;
             ok: boolean;
             target: string;
+            timeout?: number;
             version?: string;
             warnings?: string[];
         };
@@ -3427,9 +3493,41 @@ export interface components {
             strong: string[];
             weak: string[];
         };
+        ImpactView: {
+            affected: number;
+            degraded: number;
+            degraded_by_type: {
+                [key: string]: number;
+            };
+            down: number;
+            down_by_type: {
+                [key: string]: number;
+            };
+            failed: components["schemas"]["ObjectRef"][];
+            items: components["schemas"]["Affected"][];
+            limit: number;
+            offset: number;
+            total: number;
+        };
         Label: {
             en: string;
             fr: string;
+        };
+        Link: {
+            confidence: string;
+            declared: boolean;
+            evidence: {
+                [key: string]: number;
+            } | null;
+            from: string;
+            impact?: string;
+            kinds: {
+                [key: string]: number;
+            } | null;
+            level?: string;
+            members?: components["schemas"]["Member"][];
+            members_total?: number;
+            to: string;
         };
         LiveLink: {
             aggregated?: boolean;
@@ -3460,6 +3558,11 @@ export interface components {
             refresh_seconds: number;
             sources: components["schemas"]["LiveSourceStatus"][];
             stale: boolean;
+        };
+        Map: {
+            applications: components["schemas"]["App"][] | null;
+            links: components["schemas"]["Link"][] | null;
+            notes: components["schemas"]["Notes"];
         };
         MapCounts: {
             devices: number;
@@ -3593,6 +3696,19 @@ export interface components {
             kind: string;
             source?: string;
             subject: string;
+        };
+        Member: {
+            attributes?: {
+                [key: string]: unknown;
+            };
+            confidence: string;
+            from: components["schemas"]["Ref"];
+            source: string;
+            to: components["schemas"]["Ref"];
+            type: string;
+        };
+        Notes: {
+            unresolved: number;
         };
         /** @description An object of any type of the registry; `type` selects the schema of `attributes`. */
         Object: components["schemas"]["Object.aisle"] | components["schemas"]["Object.application"] | components["schemas"]["Object.building"] | components["schemas"]["Object.cable"] | components["schemas"]["Object.circuit"] | components["schemas"]["Object.component"] | components["schemas"]["Object.component_instance"] | components["schemas"]["Object.contract"] | components["schemas"]["Object.cpu"] | components["schemas"]["Object.device"] | components["schemas"]["Object.device_type"] | components["schemas"]["Object.disk"] | components["schemas"]["Object.endpoint"] | components["schemas"]["Object.environment"] | components["schemas"]["Object.fan"] | components["schemas"]["Object.firewall_rule"] | components["schemas"]["Object.front_port"] | components["schemas"]["Object.gateway"] | components["schemas"]["Object.ingress"] | components["schemas"]["Object.interface"] | components["schemas"]["Object.internet_access"] | components["schemas"]["Object.ip_address"] | components["schemas"]["Object.k8s_cluster"] | components["schemas"]["Object.k8s_node"] | components["schemas"]["Object.k8s_service"] | components["schemas"]["Object.listener"] | components["schemas"]["Object.memory"] | components["schemas"]["Object.module"] | components["schemas"]["Object.namespace"] | components["schemas"]["Object.person"] | components["schemas"]["Object.pod"] | components["schemas"]["Object.power_outlet"] | components["schemas"]["Object.power_port"] | components["schemas"]["Object.prefix"] | components["schemas"]["Object.psu"] | components["schemas"]["Object.rack"] | components["schemas"]["Object.rear_port"] | components["schemas"]["Object.room"] | components["schemas"]["Object.row"] | components["schemas"]["Object.sensor"] | components["schemas"]["Object.service"] | components["schemas"]["Object.site"] | components["schemas"]["Object.software"] | components["schemas"]["Object.team"] | components["schemas"]["Object.ticket"] | components["schemas"]["Object.transceiver"] | components["schemas"]["Object.tunnel"] | components["schemas"]["Object.vendor"] | components["schemas"]["Object.version_policy"] | components["schemas"]["Object.vlan"] | components["schemas"]["Object.vm"] | components["schemas"]["Object.vrf"] | components["schemas"]["Object.workload"];
@@ -4384,6 +4500,11 @@ export interface components {
             variant_uncertain?: boolean;
             variants?: number;
         };
+        Ref: {
+            display: string;
+            id: string;
+            type: string;
+        };
         RelationDoc: {
             attributes: components["schemas"]["AttributeDoc"][];
             custom: boolean;
@@ -4522,6 +4643,7 @@ export interface components {
             collector: string;
             duration_ms: number;
             failures: number;
+            interval_seconds?: number;
             items: number;
             /** Format: date-time */
             last_attempt: string;
@@ -4531,6 +4653,8 @@ export interface components {
             module?: string;
             ok: boolean;
             source: string;
+            stale?: boolean;
+            stale_after_seconds?: number;
             target: string;
             version?: string;
             warnings: string[];
@@ -4705,6 +4829,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Too many requests */
+        Problem429: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Internal error */
         Problem500: {
             headers: {
@@ -4731,6 +4864,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getApplicationMap: {
+        parameters: {
+            query?: {
+                /** @description One application: the map around it, with the relations behind each link. */
+                id?: string;
+                /** @description false leaves the evidence links (relies_on) out (default true). */
+                evidence?: boolean;
+                /** @description undeclared: the links with evidence and no declaration; unevidenced: the declared links nothing gives evidence of. */
+                filter?: "undeclared" | "unevidenced";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Map"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
     submitBatch: {
         parameters: {
             query?: {
@@ -4770,6 +4936,7 @@ export interface operations {
             403: components["responses"]["Problem403"];
             413: components["responses"]["Problem413"];
             422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -4800,6 +4967,7 @@ export interface operations {
             403: components["responses"]["Problem403"];
             413: components["responses"]["Problem413"];
             422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -4835,6 +5003,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -4858,6 +5027,7 @@ export interface operations {
             };
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -4885,6 +5055,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -4920,6 +5091,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -4949,6 +5121,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -4988,6 +5161,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5023,6 +5197,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5055,6 +5230,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5084,6 +5260,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5105,6 +5282,44 @@ export interface operations {
                     "application/json": components["schemas"]["Status"];
                 };
             };
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    getImpact: {
+        parameters: {
+            query: {
+                /** @description The objects that fail: ids, comma separated (1 to 50). */
+                objects: string;
+                /** @description Objects connectivity is measured from, ids, comma separated (at most 50; default: Internet accesses, firewalls and routers). */
+                anchors?: string;
+                /** @description Only list affected objects of these types, comma separated; the counts stay whole. */
+                types?: string;
+                /** @description Page size, 1 to 1000 (default 50). */
+                limit?: number;
+                /** @description Items to skip (default 0). */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactView"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5128,6 +5343,7 @@ export interface operations {
             };
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5165,6 +5381,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5196,6 +5413,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5224,6 +5442,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5252,6 +5471,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5285,6 +5505,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5320,6 +5541,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5353,6 +5575,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5381,6 +5604,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5416,6 +5640,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5453,6 +5678,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5486,6 +5712,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5523,6 +5750,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5548,6 +5776,7 @@ export interface operations {
             };
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5579,6 +5808,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5607,6 +5837,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5636,6 +5867,7 @@ export interface operations {
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
             409: components["responses"]["Problem409"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5665,6 +5897,7 @@ export interface operations {
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
             409: components["responses"]["Problem409"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5698,6 +5931,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5733,6 +5967,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5754,6 +5989,7 @@ export interface operations {
                     "application/json": components["schemas"]["Status"];
                 };
             };
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
             503: components["responses"]["Problem503"];
         };
@@ -5786,6 +6022,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5815,6 +6052,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5844,6 +6082,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             409: components["responses"]["Problem409"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5871,6 +6110,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5896,6 +6136,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5919,6 +6160,7 @@ export interface operations {
             };
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5946,6 +6188,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -5977,6 +6220,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -6000,6 +6244,7 @@ export interface operations {
             };
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -6030,6 +6275,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -6054,6 +6300,7 @@ export interface operations {
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -6094,6 +6341,7 @@ export interface operations {
             404: components["responses"]["Problem404"];
             413: components["responses"]["Problem413"];
             422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -6124,6 +6372,7 @@ export interface operations {
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
             409: components["responses"]["Problem409"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -6147,6 +6396,7 @@ export interface operations {
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
             409: components["responses"]["Problem409"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -6174,6 +6424,7 @@ export interface operations {
             403: components["responses"]["Problem403"];
             404: components["responses"]["Problem404"];
             409: components["responses"]["Problem409"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };
@@ -6209,6 +6460,7 @@ export interface operations {
             400: components["responses"]["Problem400"];
             401: components["responses"]["Problem401"];
             403: components["responses"]["Problem403"];
+            429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };
     };

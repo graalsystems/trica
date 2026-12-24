@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -164,7 +165,7 @@ func TestMiddlewareSkipsSuccessfulReads(t *testing.T) {
 }
 
 func TestMiddlewareRecordsDeniedRequests(t *testing.T) {
-	r := newRig(t, nil)
+	r := newRigWith(t, nil, Options{RateLimitedEvery: time.Nanosecond}) // every refusal
 	viewer := r.token("viewer", auth.ScopeRead)
 
 	// 403: a viewer proposes.
@@ -372,12 +373,12 @@ func TestRateLimitedRequestsAreSampled(t *testing.T) {
 func TestSamplerSweepLogsWhatItDrops(t *testing.T) {
 	var buf strings.Builder
 	now := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
-	s := &sampler{every: time.Minute, now: func() time.Time { return now }, logger: slog.New(slog.NewTextHandler(&buf, nil)), seen: map[string]*sample{}}
+	s := &sampler{every: time.Minute, now: func() time.Time { return now }, logger: slog.New(slog.NewTextHandler(&buf, nil)), what: "rate-limited requests", seen: map[string]*sample{}}
 	for _, key := range []string{"token:1", "token:1", "token:1", "ip:192.0.2.9"} {
 		s.admit(key)
 	}
 	now = now.Add(2 * time.Minute)
-	if ok, n := s.admit("token:2"); !ok || n != 0 {
+	if ok, n, _ := s.admit("token:2"); !ok || n != 0 {
 		t.Fatalf("admit = %v, %d", ok, n)
 	}
 	if len(s.seen) != 1 {
@@ -385,5 +386,104 @@ func TestSamplerSweepLogsWhatItDrops(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "caller=token:1 count=2") || strings.Contains(buf.String(), "192.0.2.9") {
 		t.Errorf("log = %q", buf.String())
+	}
+}
+
+// A request that did not authenticate leaves one entry per status, address and period; an
+// authenticated caller's refusals are all recorded.
+func TestAnonymousRefusalsAreSampled(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	refused := map[int]int{}
+	r := newRigWith(t, nil, Options{RateLimitedEvery: time.Minute, Now: clock,
+		OnAnonymousRefusal: func(status int) { refused[status]++ }})
+	viewer := r.token("viewer", auth.ScopeRead)
+	for range 50 {
+		r.do(http.MethodGet, "/v1/objects", "")
+		r.do(http.MethodPost, "/v1/proposals", "trica_1_"+strings.Repeat("Z", 43))
+	}
+	for range 3 {
+		if rec := r.do(http.MethodPost, "/v1/proposals", viewer); rec.Code != http.StatusForbidden {
+			t.Fatalf("status %d", rec.Code)
+		}
+	}
+	es := r.entries()
+	if len(es) != 4 || es[0].Actor != "anonymous" || es[1].Actor != "token:1" || es[3].Actor != "token:1" {
+		t.Fatalf("want one anonymous entry and the three 403s: %d entries %+v", len(es), es)
+	}
+	if refused[http.StatusUnauthorized] != 100 || refused[http.StatusForbidden] != 0 {
+		t.Errorf("anonymous refusals counted: %v", refused)
+	}
+	mu.Lock()
+	now = now.Add(61 * time.Second)
+	mu.Unlock()
+	r.do(http.MethodGet, "/v1/objects", "")
+	es = r.entries()
+	if len(es) != 5 || es[4].Actor != "anonymous" || es[4].Details["suppressed"] != 99.0 {
+		t.Fatalf("after the period: %+v", es)
+	}
+}
+
+// Many addresses do not make many rows: the anonymous entries of a period are capped, all
+// addresses together, and the next one says how many were left out. An IPv6 /64 is one
+// address.
+func TestAnonymousRefusalsAreCappedAcrossAddresses(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	r := newRigWith(t, nil, Options{RateLimitedEvery: time.Minute, AnonymousPerPeriod: 3, Now: clock})
+	from := func(addr string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/v1/objects", nil)
+		req.RemoteAddr = addr
+		rec := httptest.NewRecorder()
+		r.h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status %d", rec.Code)
+		}
+	}
+	for i := range 10 {
+		from(fmt.Sprintf("[2001:db8::%x]:4000", i+1))
+	}
+	if es := r.entries(); len(es) != 1 || es[0].Details["remote"] != "2001:db8::1" {
+		t.Fatalf("one /64 is one caller: %+v", es)
+	}
+	for i := range 10 {
+		from(fmt.Sprintf("198.51.100.%d:4000", i+1))
+	}
+	if es := r.entries(); len(es) != 3 {
+		t.Fatalf("%d entries, want the cap of 3", len(es))
+	}
+	mu.Lock()
+	now = now.Add(61 * time.Second)
+	mu.Unlock()
+	from("198.51.100.200:4000")
+	es := r.entries()
+	if len(es) != 4 || es[3].Details["suppressed_over_cap"] != 8.0 {
+		t.Fatalf("after the period: %+v", es)
+	}
+}
+
+// Anonymous 429s share the cap; a principal's are sampled per principal, outside it.
+func TestAnonymousRateLimitSharesTheCap(t *testing.T) {
+	lim := auth.NewRateLimiter(0.000001, 1)
+	l := newLog(t)
+	h := NewMiddleware(l, Options{AnonymousPerPeriod: 2})(lim.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})))
+	for i := range 5 {
+		for range 3 {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.RemoteAddr = fmt.Sprintf("198.51.100.%d:4000", i+1)
+			h.ServeHTTP(httptest.NewRecorder(), req)
+		}
+	}
+	es, err := l.List(context.Background(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 2 {
+		t.Fatalf("%d entries for five limited addresses, want the cap of 2", len(es))
 	}
 }

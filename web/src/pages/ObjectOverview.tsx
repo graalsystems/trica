@@ -10,7 +10,7 @@ import type { AttributeDoc, ObjectView } from "../api/types";
 import { Async } from "../components/Async";
 import { ObjectLink } from "../components/ObjectLink";
 import { Quantity } from "../components/Quantity";
-import { Card, EmptyState, HealthPill, KindIcon, Table, useKindLabel } from "../components/ui";
+import { Card, EmptyState, HealthPill, KindIcon, ObjectHealthPill, Table, useKindLabel } from "../components/ui";
 import { Time } from "../components/Time";
 import { useSchema, type SchemaLookup } from "../hooks";
 import { useI18n, type MessageKey } from "../i18n";
@@ -207,7 +207,7 @@ export function ComponentsSection({ obj, lookup }: { obj: ObjectView; lookup: Sc
                             </th>
                             {withHealth ? (
                               <td data-label={t("health.label")}>
-                                <HealthPill value={healthOf(o)} />
+                                <ObjectHealthPill object={o} />
                               </td>
                             ) : null}
                             {cols.map((c) => (
