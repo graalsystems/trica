@@ -152,12 +152,14 @@ type DeskBeneficiary struct {
 
 // DeskPreview is what filing would do.
 type DeskPreview struct {
-	Type        string `json:"type"`
-	Title       string `json:"title"`
-	Revision    int    `json:"revision"`
-	State       string `json:"state"`
-	AmountCents *int64 `json:"amount_cents,omitempty"`
-	Currency    string `json:"currency,omitempty"`
+	Type  string `json:"type"`
+	Title string `json:"title"`
+	// TitleText is title in each language of the definitions.
+	TitleText   DeskText `json:"title_text,omitempty"`
+	Revision    int      `json:"revision"`
+	State       string   `json:"state"`
+	AmountCents *int64   `json:"amount_cents,omitempty"`
+	Currency    string   `json:"currency,omitempty"`
 	// Approvals are the lines the answers open, by stage.
 	Approvals []DeskPlanLine `json:"approvals"`
 }
@@ -167,9 +169,12 @@ type DeskPreview struct {
 type DeskPlanLine struct {
 	Stage int    `json:"stage"`
 	Group string `json:"group"`
+	// GroupLabel names the group for a reader, absent when the definitions do not.
+	GroupLabel DeskText `json:"group_label,omitempty"`
 	// Holder is the group that would decide; empty when nobody may, which blocked says.
-	Holder  string `json:"holder,omitempty"`
-	Blocked bool   `json:"blocked"`
+	Holder      string   `json:"holder,omitempty"`
+	HolderLabel DeskText `json:"holder_label,omitempty"`
+	Blocked     bool     `json:"blocked"`
 }
 
 // DeskTicketQuery narrows a list of tickets.
@@ -182,11 +187,14 @@ type DeskTicketQuery struct {
 
 // DeskTicketSummary is a ticket in a list.
 type DeskTicketSummary struct {
-	ID             string    `json:"id"`
-	Key            string    `json:"key"`
-	Kind           string    `json:"kind"`
-	Type           string    `json:"type"`
-	Title          string    `json:"title"`
+	ID    string `json:"id"`
+	Key   string `json:"key"`
+	Kind  string `json:"kind"`
+	Type  string `json:"type"`
+	Title string `json:"title"`
+	// TitleText is title in each language of the revision the ticket was filed under,
+	// absent when the ticket has no title left.
+	TitleText      DeskText  `json:"title_text,omitempty"`
 	State          string    `json:"state"`
 	RequesterEmail string    `json:"requester_email,omitempty"`
 	RequesterName  string    `json:"requester_name,omitempty"`
@@ -237,11 +245,14 @@ type DeskAnswer struct {
 
 // DeskApproval is one approval line of a ticket.
 type DeskApproval struct {
-	ID     string `json:"id"`
-	Stage  int    `json:"stage"`
-	Group  string `json:"group"`
-	State  string `json:"state"`
-	Holder string `json:"holder,omitempty"`
+	ID    string `json:"id"`
+	Stage int    `json:"stage"`
+	Group string `json:"group"`
+	// GroupLabel names the group for a reader, absent when the definitions do not.
+	GroupLabel  DeskText `json:"group_label,omitempty"`
+	State       string   `json:"state"`
+	Holder      string   `json:"holder,omitempty"`
+	HolderLabel DeskText `json:"holder_label,omitempty"`
 	// Blocked says nobody is left to decide the line.
 	Blocked        bool       `json:"blocked"`
 	RequestedAt    *time.Time `json:"requested_at,omitempty"`
@@ -256,11 +267,13 @@ type DeskApproval struct {
 
 // DeskTask is one piece of work of a ticket.
 type DeskTask struct {
-	ID          string     `json:"id"`
-	Key         string     `json:"key"`
-	Label       DeskText   `json:"label"`
-	Kind        string     `json:"kind"`
-	Group       string     `json:"group"`
+	ID    string   `json:"id"`
+	Key   string   `json:"key"`
+	Label DeskText `json:"label"`
+	Kind  string   `json:"kind"`
+	Group string   `json:"group"`
+	// GroupLabel names the group for a reader, absent when the definitions do not.
+	GroupLabel  DeskText   `json:"group_label,omitempty"`
 	Provider    string     `json:"provider,omitempty"`
 	State       string     `json:"state"`
 	ExternalRef string     `json:"external_ref,omitempty"`

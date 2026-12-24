@@ -3832,7 +3832,13 @@ export interface components {
             /** Format: date-time */
             due_at?: string;
             group: string;
+            group_label?: {
+                [key: string]: string;
+            };
             holder?: string;
+            holder_label?: {
+                [key: string]: string;
+            };
             id: string;
             may_decide: boolean;
             /** Format: date-time */
@@ -3969,7 +3975,13 @@ export interface components {
         DeskPlanLine: {
             blocked: boolean;
             group: string;
+            group_label?: {
+                [key: string]: string;
+            };
             holder?: string;
+            holder_label?: {
+                [key: string]: string;
+            };
             stage: number;
         };
         DeskPreview: {
@@ -3979,6 +3991,9 @@ export interface components {
             revision: number;
             state: string;
             title: string;
+            title_text?: {
+                [key: string]: string;
+            };
             type: string;
         };
         DeskQueue: {
@@ -4008,6 +4023,9 @@ export interface components {
             external_ref?: string;
             external_url?: string;
             group: string;
+            group_label?: {
+                [key: string]: string;
+            };
             /** Format: date-time */
             handed_at?: string;
             handoff_text?: string;
@@ -4045,6 +4063,9 @@ export interface components {
             state: string;
             tasks: components["schemas"]["DeskTask"][];
             title: string;
+            title_text?: {
+                [key: string]: string;
+            };
             type: string;
             /** Format: date-time */
             updated_at: string;
@@ -4062,6 +4083,9 @@ export interface components {
             requester_name?: string;
             state: string;
             title: string;
+            title_text?: {
+                [key: string]: string;
+            };
             type: string;
             /** Format: date-time */
             updated_at: string;

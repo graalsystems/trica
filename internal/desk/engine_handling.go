@@ -266,6 +266,7 @@ type Work struct {
 	Type    *RequestType // in the revision the ticket was filed under
 	Task    TicketTask
 	Actions []string
+	Labels  Labels
 }
 
 // maxQueue bounds a work queue: whoever has more waiting sees the oldest.
@@ -316,7 +317,8 @@ func (e *Engine) Queue(ctx context.Context, by Viewer) ([]Work, error) {
 			if err != nil {
 				return err
 			}
-			w := Work{Ticket: ticket, Type: filed.Bundle.requestType(ticket.TypeKey), Task: tasks[i]}
+			w := Work{Ticket: ticket, Type: filed.Bundle.requestType(ticket.TypeKey), Task: tasks[i],
+				Labels: ticketLabels(ticket, filed, current)}
 			w.Actions = taskActions(current.Bundle, w.Type, ticket, w.Task, email, by.Principal.Interactive)
 			out = append(out, w)
 		}

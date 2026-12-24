@@ -5573,8 +5573,20 @@
           "group": {
             "type": "string"
           },
+          "group_label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "holder": {
             "type": "string"
+          },
+          "holder_label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           },
           "id": {
             "type": "string"
@@ -6048,8 +6060,20 @@
           "group": {
             "type": "string"
           },
+          "group_label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "holder": {
             "type": "string"
+          },
+          "holder_label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           },
           "stage": {
             "type": "integer"
@@ -6084,6 +6108,12 @@
           },
           "title": {
             "type": "string"
+          },
+          "title_text": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           },
           "type": {
             "type": "string"
@@ -6198,6 +6228,12 @@
           },
           "group": {
             "type": "string"
+          },
+          "group_label": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           },
           "handed_at": {
             "format": "date-time",
@@ -6330,6 +6366,12 @@
           "title": {
             "type": "string"
           },
+          "title_text": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "type": {
             "type": "string"
           },
@@ -6394,6 +6436,12 @@
           },
           "title": {
             "type": "string"
+          },
+          "title_text": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           },
           "type": {
             "type": "string"

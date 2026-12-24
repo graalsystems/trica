@@ -78,7 +78,7 @@ ticket the caller may not see is a 404.
 | `POST /desk/tickets/preview` | What filing would do: title, amount, approval plan with who would hold each line. Writes nothing |
 | `POST /desk/tickets` | File a ticket (201; 200 when the `idempotency_key` already filed the same request) |
 | `GET /desk/tickets` | `scope=mine` (default: asked for or filed by the caller) or `visible`; `state` filters |
-| `GET /desk/tickets/{id}` | The ticket: answers, approvals, tasks, comments, `duplicates` (told to who may approve), and `allowed` / `blocked` (action and reason code) |
+| `GET /desk/tickets/{id}` | The ticket: answers, approvals, tasks, comments, `duplicates` (told to who may approve), and `allowed` / `blocked` (action and reason code). Wherever a ticket or its preview is served, `title_text`, `group_label` and `holder_label` give the title and the group names in each language of the definitions; `title` (English, as filed), `group` and `holder` are the keys and stored text |
 | `POST /desk/tickets/{id}/comments` | A `public` comment, or an `internal` note by who works the ticket |
 | `POST /desk/tickets/{id}/cancel` | Withdraw: the requester only |
 | `GET /desk/approvals` | The approval lines the caller may decide now |

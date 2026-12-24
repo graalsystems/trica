@@ -1,11 +1,13 @@
 import { useI18n } from "../i18n";
 import type { Preview } from "./api";
-import { useMoney } from "./text";
+import { useGroup, useMoney, useText } from "./text";
 
 /** What filing would do: the amount and who will decide, step by step. Nothing is written yet. */
 export function ApprovalPlan({ preview }: { preview: Preview }) {
   const { t, number } = useI18n();
   const money = useMoney();
+  const text = useText();
+  const group = useGroup();
   const stages = [...new Set(preview.approvals.map((l) => l.stage))].sort((a, b) => a - b);
   return (
     <section className="card" aria-labelledby="plan-title">
@@ -13,7 +15,7 @@ export function ApprovalPlan({ preview }: { preview: Preview }) {
         {t("desk.plan.title")}
       </h2>
       <p>
-        <strong>{preview.title}</strong>
+        <strong>{text(preview.title_text, preview.title)}</strong>
         {preview.amount_cents === undefined ? null : ` — ${money(preview.amount_cents, preview.currency)}`}
       </p>
       {stages.length === 0 ? (
@@ -28,7 +30,7 @@ export function ApprovalPlan({ preview }: { preview: Preview }) {
                   .filter((l) => l.stage === stage)
                   .map((l) => (
                     <li key={l.group}>
-                      <span className="mono">{l.holder || l.group}</span>
+                      <span>{group(l)}</span>
                       {l.blocked ? <p className="field-error">{t("desk.plan.blocked")}</p> : null}
                     </li>
                   ))}

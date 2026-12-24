@@ -12,7 +12,7 @@ import { DecisionPanel } from "./DecisionPanel";
 import { webAddress } from "./links";
 import { LineState, TaskState, TicketState } from "./StatePill";
 import { TaskActions } from "./TaskActions";
-import { useAnswer, useMoney, useText } from "./text";
+import { useAnswer, useGroup, useMoney, useText } from "./text";
 import { TurnTicket } from "./TurnTicket";
 
 export function TicketPage() {
@@ -27,6 +27,7 @@ function TicketView({ ticket }: { ticket: Ticket }) {
   const text = useText();
   const money = useMoney();
   const answer = useAnswer();
+  const group = useGroup();
   // Set by the form that has just filed this ticket.
   const filed = (useLocation().state as { filed?: boolean } | null)?.filed === true;
   const person = ticket.requester_name || ticket.requester_email || "";
@@ -42,7 +43,7 @@ function TicketView({ ticket }: { ticket: Ticket }) {
         <span className="mono">{ticket.key}</span>
         <TicketState state={ticket.state} />
       </p>
-      <h1>{ticket.title}</h1>
+      <h1>{text(ticket.title_text, ticket.title)}</h1>
       {filed ? (
         <p role="status" className="notice">
           {t("desk.tickets.filed", { key: ticket.key })}
@@ -114,7 +115,7 @@ function TicketView({ ticket }: { ticket: Ticket }) {
               <li key={a.id}>
                 <span>
                   <span className="hint">{t("desk.plan.step", { n: number(a.stage) })}</span>{" "}
-                  <span className="mono">{a.holder || a.group}</span>
+                  <span>{group(a)}</span>
                 </span>
                 <LineState state={a.state} />
                 {a.blocked ? <p className="field-error">{t("desk.plan.blocked")}</p> : null}

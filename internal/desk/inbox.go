@@ -62,6 +62,7 @@ const maxInbox = 200
 type Waiting struct {
 	Ticket     *Ticket
 	Type       *RequestType
+	Labels     Labels
 	Line       ApprovalLine
 	Duplicates []Duplicate
 }
@@ -111,6 +112,7 @@ func (e *Engine) Inbox(ctx context.Context, by Viewer) ([]Waiting, error) {
 				if err != nil {
 					return err
 				}
+				w.Labels = ticketLabels(ticket, filed, current)
 				if w.Type = filed.Bundle.requestType(ticket.TypeKey); w.Type != nil && len(ticket.Form) > 0 {
 					form, err := t.filedForm(ctx, ticket)
 					if err != nil {

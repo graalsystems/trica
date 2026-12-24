@@ -9,10 +9,12 @@ import { useI18n } from "../i18n";
 import { usePageTitle } from "../usePageTitle";
 import { deskApi } from "./api";
 import { TicketState } from "./StatePill";
+import { useText } from "./text";
 
 /** The tickets the caller asked for or filed, newest first. */
 export function TicketsPage() {
   const { t } = useI18n();
+  const text = useText();
   usePageTitle(t("desk.nav.mine"));
   const offset = useOffset();
   const tickets = useQuery({
@@ -36,7 +38,7 @@ export function TicketsPage() {
                       <TicketState state={ticket.state} />
                     </div>
                     <p className="portal-ticket-title">
-                      <Link to={`/portal/tickets/${ticket.key}`}>{ticket.title}</Link>
+                      <Link to={`/portal/tickets/${ticket.key}`}>{text(ticket.title_text, ticket.title)}</Link>
                     </p>
                     <p className="hint">
                       {t("desk.tickets.updated")} <Time iso={ticket.updated_at} />

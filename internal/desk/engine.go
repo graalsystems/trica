@@ -88,6 +88,7 @@ type Preview struct {
 	RequesterName  string
 	// Approvals are the lines the answers open, by stage, with who would hold each.
 	Approvals []ApprovalLine
+	Labels    Labels
 }
 
 // Engine applies the rules of the desk.
@@ -354,6 +355,7 @@ func (e *Engine) Preview(ctx context.Context, s Submission, p *auth.Principal) (
 		Type: n.TypeKey, DefinitionRevision: n.DefinitionRevision, TypeDigest: n.TypeDigest, Title: n.Title,
 		Form: n.Form, FormDigest: n.FormDigest, AmountCents: n.AmountCents, Currency: n.Currency, State: n.State,
 		RequesterEmail: n.RequesterEmail, RequesterName: n.RequesterName, Approvals: dr.lines,
+		Labels: Labels{Title: d.Bundle.titleText(n.TypeKey, n.Form), bundles: []*Bundle{d.Bundle}},
 	}, nil
 }
 
