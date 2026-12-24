@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expectNoA11yViolations } from "../test/axe";
 import { meWith } from "../test/fixtures";
@@ -109,6 +109,8 @@ describe("the portal", () => {
     renderApp({ signedIn: false, at });
     expect(await screen.findByRole("button", { name: "Sign in with SSO" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Access token")).not.toBeInTheDocument();
+    // The title is set by an effect, which may run after the button is found.
+    await waitFor(() => expect(document.title).toBe("Sign in · trica"));
     await expectNoA11yViolations();
   });
 
