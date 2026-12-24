@@ -154,6 +154,14 @@ func (s *Server) hObjectFaces(c *call) error {
 		}
 	}
 	out.Parts = append(out.Parts, partsOnFaces(dev.ID, parts, out.Faces)...)
+	// A part may sit in a controller or a module the caller cannot read.
+	views := make([]*ObjectView, len(out.Parts))
+	for i := range out.Parts {
+		views[i] = &out.Parts[i].Part
+	}
+	if err := c.hideViewRefs(views...); err != nil {
+		return err
+	}
 	return c.json(200, out)
 }
 

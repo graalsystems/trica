@@ -15,8 +15,9 @@ variables override it. `TRICA_CONFIG` names the file when `--config` is not give
 | `schema_overlays` | | `[]` | YAML files with custom types, attributes and relations merged over the built-in schema (ADR 0003). A broken overlay stops the start. |
 | `policy.priorities` | | `[]` | Per-attribute source priorities (ADR 0004). Built in, below any configured rule: a person (`user:*`) outranks other sources on `name` of places (ADR 0067). |
 | `policy.propose` | | `[]` | Source globs whose batches wait for approval, e.g. `mcp:*`, `deduce:*` (ADR 0009). |
-| `policy.absent_after` | | `30m` | How long an observed object may go unseen before it is marked absent (ADR 0007). |
+| `policy.absent_after` | | `30m` | How long an observed object may go unseen before it is marked absent, once its sources have run since (ADR 0007). |
 | `policy.confirm_every` | | `absent_after`/3 | How often an unchanged object, claim or relation claim has its `last_seen` moved forward. Each move is an UPDATE and so WAL; capped at half of `absent_after`. |
+| `policy.source_silent_after` | | `168h` | How long a source that has stopped succeeding keeps the objects it claims from being marked absent (ADR 0007). |
 
 ### Authentication and limits
 
@@ -168,8 +169,9 @@ With the Helm chart, the block is `live.config` (checked by the chart's values s
 | `trica token revoke --id N` | Revoke a token at once; the row is kept. |
 | `trica enrol create --binding KIND:NAME \| --prefix KIND [--ttl 24h]` | Create a one-time enrolment token, or with `--prefix` a class token that enrols each name under the prefix once (ADR 0035), for an agent or collector ([transport](transport.md)); prints it once on stdout, and its id and where the CA certificate is on stderr. |
 | `trica enrol revoke --id HEX` | End an enrolment token now, by the id printed at its creation. Certificates already issued stay valid. |
+| `trica source retire KIND:NAME [--reason TEXT]` | Remove the health record of a source that is gone for good, so it stops being stale; audited ([collectors](collectors.md#retiring-a-source)). |
 | `trica version` | Print the version. |
 
-`token` and `enrol` take `--config` (or `TRICA_CONFIG`) and read the database URL like `migrate`
+`token`, `enrol` and `source` take `--config` (or `TRICA_CONFIG`) and read the database URL like `migrate`
 (`TRICA_DATABASE_URL`, else `database.url_file`). The schema must be migrated: start the server
 once, or run `trica migrate up`.

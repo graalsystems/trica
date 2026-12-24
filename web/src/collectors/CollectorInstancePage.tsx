@@ -138,6 +138,18 @@ function InstanceBody({ instance: i }: { instance: CollectorInstance }) {
                 <dt>{t("health.lastSuccess")}</dt>
                 <dd>{h.last_success ? <Time iso={h.last_success} /> : t("health.never")}</dd>
               </div>
+              {h.stale_after_seconds ? (
+                <div>
+                  <dt>{t("collectors.staleAfter")}</dt>
+                  <dd>{t("collectors.seconds", { value: number(h.stale_after_seconds) })}</dd>
+                </div>
+              ) : null}
+              {!cfg && h.interval_seconds ? (
+                <div>
+                  <dt>{t("collectors.declaredInterval")}</dt>
+                  <dd>{t("collectors.seconds", { value: number(h.interval_seconds) })}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt>{t("health.duration")}</dt>
                 <dd>{t("unit.ms", { value: number(h.duration_ms) })}</dd>

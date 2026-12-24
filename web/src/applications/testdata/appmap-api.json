@@ -1,0 +1,484 @@
+{
+  "all": {
+    "applications": [
+      {
+        "id": "<billing>",
+        "name": "billing",
+        "display": "Billing",
+        "domain": "finance",
+        "criticality": "critical",
+        "hosting": "self",
+        "instances": {
+          "prod": 1
+        },
+        "health": "Healthy",
+        "links_in": 2,
+        "links_out": 1
+      },
+      {
+        "id": "<identity>",
+        "name": "identity",
+        "display": "Identity",
+        "domain": "platform",
+        "criticality": "critical",
+        "hosting": "saas",
+        "instances": {},
+        "links_in": 2,
+        "links_out": 0
+      },
+      {
+        "id": "<reports>",
+        "name": "reports",
+        "display": "Reports",
+        "domain": "finance",
+        "criticality": "low",
+        "hosting": "self",
+        "instances": {
+          "prod": 1
+        },
+        "health": "Healthy",
+        "links_in": 0,
+        "links_out": 1
+      },
+      {
+        "id": "<shop>",
+        "name": "shop",
+        "display": "Shop",
+        "domain": "commerce",
+        "criticality": "high",
+        "hosting": "self",
+        "owner": "team-web",
+        "instances": {
+          "dev": 1,
+          "prod": 1
+        },
+        "health": "Degraded",
+        "links_in": 0,
+        "links_out": 2
+      }
+    ],
+    "links": [
+      {
+        "from": "<billing>",
+        "to": "<identity>",
+        "kinds": {
+          "relies_on": 1
+        },
+        "declared": false,
+        "evidence": {
+          "argocd_resource": 1
+        },
+        "level": "medium",
+        "confidence": "deduced"
+      },
+      {
+        "from": "<reports>",
+        "to": "<billing>",
+        "kinds": {
+          "relies_on": 1
+        },
+        "declared": false,
+        "evidence": {
+          "network_policy": 1
+        },
+        "level": "high",
+        "confidence": "deduced"
+      },
+      {
+        "from": "<shop>",
+        "to": "<billing>",
+        "kinds": {
+          "depends_on": 1,
+          "relies_on": 1
+        },
+        "impact": "to_from",
+        "declared": true,
+        "evidence": {
+          "registry": 1
+        },
+        "level": "low",
+        "confidence": "declared"
+      },
+      {
+        "from": "<shop>",
+        "to": "<identity>",
+        "kinds": {
+          "depends_on": 1
+        },
+        "impact": "to_from",
+        "declared": true,
+        "evidence": {},
+        "confidence": "declared"
+      }
+    ],
+    "notes": {
+      "unresolved": 0
+    }
+  },
+  "focus": {
+    "applications": [
+      {
+        "id": "<billing>",
+        "name": "billing",
+        "display": "Billing",
+        "domain": "finance",
+        "criticality": "critical",
+        "hosting": "self",
+        "instances": {
+          "prod": 1
+        },
+        "health": "Healthy",
+        "links_in": 2,
+        "links_out": 1
+      },
+      {
+        "id": "<identity>",
+        "name": "identity",
+        "display": "Identity",
+        "domain": "platform",
+        "criticality": "critical",
+        "hosting": "saas",
+        "instances": {},
+        "links_in": 1,
+        "links_out": 0
+      },
+      {
+        "id": "<reports>",
+        "name": "reports",
+        "display": "Reports",
+        "domain": "finance",
+        "criticality": "low",
+        "hosting": "self",
+        "instances": {
+          "prod": 1
+        },
+        "health": "Healthy",
+        "links_in": 0,
+        "links_out": 1
+      },
+      {
+        "id": "<shop>",
+        "name": "shop",
+        "display": "Shop",
+        "domain": "commerce",
+        "criticality": "high",
+        "hosting": "self",
+        "owner": "team-web",
+        "instances": {
+          "dev": 1,
+          "prod": 1
+        },
+        "health": "Degraded",
+        "links_in": 0,
+        "links_out": 1
+      }
+    ],
+    "links": [
+      {
+        "from": "<billing>",
+        "to": "<identity>",
+        "kinds": {
+          "relies_on": 1
+        },
+        "declared": false,
+        "evidence": {
+          "argocd_resource": 1
+        },
+        "level": "medium",
+        "confidence": "deduced",
+        "members": [
+          {
+            "type": "relies_on",
+            "from": {
+              "id": "<billing-prod>",
+              "type": "component_instance",
+              "display": "billing/api/prod/x"
+            },
+            "to": {
+              "id": "<identity>",
+              "type": "application",
+              "display": "Identity"
+            },
+            "source": "kubernetes:test",
+            "confidence": "deduced",
+            "attributes": {
+              "evidence": [
+                "argocd_resource"
+              ],
+              "level": "medium",
+              "reasons": [
+                "a resource of the identity application"
+              ]
+            }
+          }
+        ],
+        "members_total": 1
+      },
+      {
+        "from": "<reports>",
+        "to": "<billing>",
+        "kinds": {
+          "relies_on": 1
+        },
+        "declared": false,
+        "evidence": {
+          "network_policy": 1
+        },
+        "level": "high",
+        "confidence": "deduced",
+        "members": [
+          {
+            "type": "relies_on",
+            "from": {
+              "id": "<reports-prod>",
+              "type": "component_instance",
+              "display": "reports/api/prod/x"
+            },
+            "to": {
+              "id": "<billing-prod>",
+              "type": "component_instance",
+              "display": "billing/api/prod/x"
+            },
+            "source": "kubernetes:test",
+            "confidence": "deduced",
+            "attributes": {
+              "evidence": [
+                "network_policy"
+              ],
+              "level": "high",
+              "reasons": [
+                "egress allowed to the billing namespace"
+              ]
+            }
+          }
+        ],
+        "members_total": 1
+      },
+      {
+        "from": "<shop>",
+        "to": "<billing>",
+        "kinds": {
+          "depends_on": 1,
+          "relies_on": 1
+        },
+        "impact": "to_from",
+        "declared": true,
+        "evidence": {
+          "registry": 1
+        },
+        "level": "low",
+        "confidence": "declared",
+        "members": [
+          {
+            "type": "depends_on",
+            "from": {
+              "id": "<shop>",
+              "type": "application",
+              "display": "Shop"
+            },
+            "to": {
+              "id": "<billing>",
+              "type": "application",
+              "display": "Billing"
+            },
+            "source": "declaration:apps",
+            "confidence": "declared"
+          },
+          {
+            "type": "relies_on",
+            "from": {
+              "id": "<shop-prod>",
+              "type": "component_instance",
+              "display": "shop/api/prod/x"
+            },
+            "to": {
+              "id": "<billing-prod>",
+              "type": "component_instance",
+              "display": "billing/api/prod/x"
+            },
+            "source": "kubernetes:test",
+            "confidence": "deduced",
+            "attributes": {
+              "evidence": [
+                "registry"
+              ],
+              "level": "low",
+              "reasons": [
+                "image from registry.example.org"
+              ]
+            }
+          }
+        ],
+        "members_total": 2
+      }
+    ],
+    "notes": {
+      "unresolved": 0
+    }
+  },
+  "undeclared": {
+    "applications": [
+      {
+        "id": "<billing>",
+        "name": "billing",
+        "display": "Billing",
+        "domain": "finance",
+        "criticality": "critical",
+        "hosting": "self",
+        "instances": {
+          "prod": 1
+        },
+        "health": "Healthy",
+        "links_in": 1,
+        "links_out": 1
+      },
+      {
+        "id": "<identity>",
+        "name": "identity",
+        "display": "Identity",
+        "domain": "platform",
+        "criticality": "critical",
+        "hosting": "saas",
+        "instances": {},
+        "links_in": 1,
+        "links_out": 0
+      },
+      {
+        "id": "<reports>",
+        "name": "reports",
+        "display": "Reports",
+        "domain": "finance",
+        "criticality": "low",
+        "hosting": "self",
+        "instances": {
+          "prod": 1
+        },
+        "health": "Healthy",
+        "links_in": 0,
+        "links_out": 1
+      },
+      {
+        "id": "<shop>",
+        "name": "shop",
+        "display": "Shop",
+        "domain": "commerce",
+        "criticality": "high",
+        "hosting": "self",
+        "owner": "team-web",
+        "instances": {
+          "dev": 1,
+          "prod": 1
+        },
+        "health": "Degraded",
+        "links_in": 0,
+        "links_out": 0
+      }
+    ],
+    "links": [
+      {
+        "from": "<billing>",
+        "to": "<identity>",
+        "kinds": {
+          "relies_on": 1
+        },
+        "declared": false,
+        "evidence": {
+          "argocd_resource": 1
+        },
+        "level": "medium",
+        "confidence": "deduced"
+      },
+      {
+        "from": "<reports>",
+        "to": "<billing>",
+        "kinds": {
+          "relies_on": 1
+        },
+        "declared": false,
+        "evidence": {
+          "network_policy": 1
+        },
+        "level": "high",
+        "confidence": "deduced"
+      }
+    ],
+    "notes": {
+      "unresolved": 0
+    }
+  },
+  "unevidenced": {
+    "applications": [
+      {
+        "id": "<billing>",
+        "name": "billing",
+        "display": "Billing",
+        "domain": "finance",
+        "criticality": "critical",
+        "hosting": "self",
+        "instances": {
+          "prod": 1
+        },
+        "health": "Healthy",
+        "links_in": 0,
+        "links_out": 0
+      },
+      {
+        "id": "<identity>",
+        "name": "identity",
+        "display": "Identity",
+        "domain": "platform",
+        "criticality": "critical",
+        "hosting": "saas",
+        "instances": {},
+        "links_in": 1,
+        "links_out": 0
+      },
+      {
+        "id": "<reports>",
+        "name": "reports",
+        "display": "Reports",
+        "domain": "finance",
+        "criticality": "low",
+        "hosting": "self",
+        "instances": {
+          "prod": 1
+        },
+        "health": "Healthy",
+        "links_in": 0,
+        "links_out": 0
+      },
+      {
+        "id": "<shop>",
+        "name": "shop",
+        "display": "Shop",
+        "domain": "commerce",
+        "criticality": "high",
+        "hosting": "self",
+        "owner": "team-web",
+        "instances": {
+          "dev": 1,
+          "prod": 1
+        },
+        "health": "Degraded",
+        "links_in": 0,
+        "links_out": 1
+      }
+    ],
+    "links": [
+      {
+        "from": "<shop>",
+        "to": "<identity>",
+        "kinds": {
+          "depends_on": 1
+        },
+        "impact": "to_from",
+        "declared": true,
+        "evidence": {},
+        "confidence": "declared"
+      }
+    ],
+    "notes": {
+      "unresolved": 0
+    }
+  }
+}
