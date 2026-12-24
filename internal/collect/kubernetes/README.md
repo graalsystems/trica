@@ -103,7 +103,8 @@ options:
   workload itself. Jobs that no CronJob started are left out; so are pods no known controller owns,
   generic ephemeral volumes and claims nothing mounts.
 - It lists `persistentvolumeclaims` and `storageclasses`, which the chart grants only with
-  `collect.kubernetes.rbac.storage` (a cluster role rule each). A refused list makes the run partial.
+  `collect.kubernetes.rbac.storage` (a cluster role rule each; `remoteCollector.kubernetes.rbac.storage`
+  for a remote collector). A refused list makes the run partial.
 - Nothing else of a volume is read: no Secret, no ConfigMap, no volume content.
 
 ### NGINX VirtualServers and ingress links
@@ -128,7 +129,7 @@ Read of a VirtualServer: `spec.host` and the service of each of `spec.upstreams`
 (no snippet, TLS secret name or policy). Not read: TransportServers (no recorded shape, and an
 `https://` endpoint would be wrong for a TCP one) and VirtualServerRoutes, so a VirtualServer whose
 upstreams all live in routes gives no endpoint. The chart grants the list only with
-`collect.kubernetes.rbac.nginx`.
+`collect.kubernetes.rbac.nginx` (`remoteCollector.kubernetes.rbac.nginx` for a remote collector).
 
 ### NetworkPolicy links
 
@@ -156,7 +157,8 @@ options:
 - Over `links_max_per_subject`, the applications first by name are kept; the run carries a warning
   with the count and logs each subject cut.
 - It lists `networkpolicies`, which the chart grants only with
-  `collect.kubernetes.rbac.networkPolicies`. A refused list makes the run partial. Policies of
+  `collect.kubernetes.rbac.networkPolicies` (`remoteCollector.kubernetes.rbac.networkPolicies` for a
+  remote collector). A refused list makes the run partial. Policies of
   other kinds (Calico, Cilium) are not read.
 
 ### Names and addresses (Cilium and links_hosts)
@@ -187,7 +189,8 @@ options:
 - Not read: CiliumClusterwideNetworkPolicies, `egressDeny`, `toEntities`, `toEndpoints`,
   `toServices`, CIDR groups, ports. `except` blocks are not subtracted.
 - It lists `ciliumnetworkpolicies`, which the chart grants only with
-  `collect.kubernetes.rbac.cilium`. A cluster without the CRD is not a failure (one log line); a
+  `collect.kubernetes.rbac.cilium` (`remoteCollector.kubernetes.rbac.cilium` for a remote
+  collector). A cluster without the CRD is not a failure (one log line); a
   refused list makes the run partial.
 
 ## What is collected

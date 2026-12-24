@@ -65,6 +65,7 @@ restricted NetworkPolicy, collectors, transport). Where the image comes from is 
 | `collect.configMaps` | `[]` | Existing ConfigMaps to mount as directories at `/etc/trica/collect/configmaps/<name>/` (one file per key, edits reach the pod without a restart): the application catalog a `catalog` target reads ([ADR 0071](../../docs/adr/0071-application-catalog.md)). Never a credential. |
 | `collect.kubernetes.rbac.enabled` | `false` | ClusterRole and binding, read-only (`get`/`list`/`watch`, no Secrets, no ConfigMaps), for a `kubernetes` target with address `in-cluster`; mounts the service account token. |
 | `collect.kubernetes.rbac.argocd` / `argocdNamespace` | `false` / `argocd` | With the target's option `argocd: true` (ADR 0069): a Role and binding in `argocdNamespace` granting `get`/`list`/`watch` on `applications.argoproj.io` and nothing else (not the Secrets where Argo CD keeps its clusters' credentials). Needs `rbac.enabled`. |
+| `collect.kubernetes.rbac.storage` / `nginx` / `networkPolicies` / `cilium` | `false` each | One more `get`/`list`/`watch` rule set in the ClusterRole each (ADR 0075), to turn on with the target's option that needs it: `links_storage` (volume claims and storage classes), `endpoints_nginx` (VirtualServers), `links_network_policies` (NetworkPolicies), `links_cilium` (CiliumNetworkPolicies). Needs `rbac.enabled`. |
 | `live.enabled` | `false` | The live topology overlay ([reference](../../docs/reference/configuration.md#live-topology-overlay), ADR 0041): the server reads link throughput and state from a Prometheus-compatible endpoint. Needs `live.config.url` and `live.config.sources`. |
 | `live.config` | `{}` | The server's `live` block, rendered as is and checked by the values schema. Credentials are `file:` references to `live.secrets`, never values. |
 | `live.secrets` | `[]` | Existing Secrets to mount at `/var/run/secrets/live/<name>/` (one file per key), for `live.config`'s `file:` references. |
@@ -155,6 +156,7 @@ With the server's NetworkPolicy and a collector of another namespace, list that 
 | `metrics.port` | `9102` | `/metrics` and the readiness probe on it; `0` turns both off. No Service or ServiceMonitor: scrape the pod. |
 | `serviceAccount.create` / `name` / `annotations` | `true` / `""` / `{}` | Its own account, never the server's. |
 | `kubernetes.rbac.enabled` / `argocd` / `argocdNamespace` | `false` / `false` / `argocd` | The same read-only role as `collect.kubernetes.rbac`, bound to the collector's account, for an `in-cluster` target; mounts the token. |
+| `kubernetes.rbac.storage` / `nginx` / `networkPolicies` / `cilium` | `false` each | The same optional rules as `collect.kubernetes.rbac` (ADR 0075), each to turn on with the target's option that needs it: `links_storage`, `endpoints_nginx`, `links_network_policies`, `links_cilium`. Needs `rbac.enabled`. |
 | `kubernetes.serviceAccountToken` | `false` | Mounts the token when the rights are granted outside the chart. |
 | `resources`, `podAnnotations`, `podLabels`, `nodeSelector`, `tolerations`, `affinity` | | Of the collector's pod. |
 

@@ -261,6 +261,13 @@ remoteCollector:
       enabled: false
       argocd: false
       argocdNamespace: argocd
+      # The same optional rules as collect.kubernetes.rbac, each to turn on with
+      # the collector's option that needs it (ADR 0075): links_storage,
+      # endpoints_nginx, links_network_policies, links_cilium.
+      storage: false
+      nginx: false
+      networkPolicies: false
+      cilium: false
   resources:
     requests:
       cpu: 100m

@@ -204,6 +204,18 @@
                 "argocdNamespace": {
                   "type": "string",
                   "minLength": 1
+                },
+                "storage": {
+                  "type": "boolean"
+                },
+                "nginx": {
+                  "type": "boolean"
+                },
+                "networkPolicies": {
+                  "type": "boolean"
+                },
+                "cilium": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false
