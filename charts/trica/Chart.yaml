@@ -2,8 +2,8 @@ apiVersion: v2
 name: trica
 description: Infrastructure inventory and visualisation platform (CMDB/DCIM) with provenance, history and an MCP server.
 type: application
-version: 0.1.38
-appVersion: "0.1.38"
+version: 0.2.0
+appVersion: "0.2.0"
 home: https://github.com/graalsystems/trica
 sources:
   - https://github.com/graalsystems/trica

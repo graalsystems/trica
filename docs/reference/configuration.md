@@ -59,7 +59,7 @@ secret does not exist (the UI is a public PKCE client).
 | `web.theme.sha256` | | none | The SHA-256 (64 hex digits) the download at `url` must have; mandatory with `url`, refused without it. Chart: `theme.sha256`. |
 | `web.theme.locked` | | `false` | The configured theme always wins: an administrator cannot choose another one in the console (API 409). Needs a source. Chart: `theme.locked`. |
 | `web.theme.reload` | | `1m` | How often `path` is read again, and how often the database is read for a theme another replica selected. Not negative. |
-| `desk` | | none (no service desk) | Turns the service desk on ([ADR 0074](../adr/0074-service-desk-module.md)). Needs `auth.oidc.interactive_clients`, or the server does not start. No route is served yet. |
+| `desk` | | none (no service desk) | Turns the service desk on ([ADR 0074](../adr/0074-service-desk-module.md)). Needs `auth.oidc.interactive_clients`, or the server does not start. |
 | `desk.definitions_dir` | | none | Directory of request types, groups and catalogues ([format](desk-definitions.md)). Read when the server starts: it is activated if it is valid and its `revision` is higher than the one in the database; otherwise what is in force stays and the server runs on. Metrics: `trica_desk_definitions_revision`, `trica_desk_definitions_refused_total{reason}` (`invalid`, `stale`, `conflict`). |
 | `desk.public_url` | | none, required with `desk.notify.smtp` | `http(s)` address of the portal: the links of mails are built from it. |
 | `desk.console_url` | | none | Address of the console. Not used yet. |
