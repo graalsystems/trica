@@ -6,5 +6,9 @@
       "namespace" .Release.Namespace
       "labels" (include "trica.remoteCollector.labels" .)
       "argocd" $rc.kubernetes.rbac.argocd
-      "argocdNamespace" $rc.kubernetes.rbac.argocdNamespace) }}
+      "argocdNamespace" $rc.kubernetes.rbac.argocdNamespace
+      "storage" $rc.kubernetes.rbac.storage
+      "nginx" $rc.kubernetes.rbac.nginx
+      "networkPolicies" $rc.kubernetes.rbac.networkPolicies
+      "cilium" $rc.kubernetes.rbac.cilium) }}
 {{- end }}
