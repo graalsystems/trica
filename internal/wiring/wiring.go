@@ -285,7 +285,7 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 	if d.Metrics != nil {
 		d.Metrics.MustRegister(srv.SourceMetrics())
 	}
-	mux.Handle(api.Prefix+"/", c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), api.TooManyRequests))))
+	mux.Handle(api.Prefix+"/", c.proxies(c.refusals(limit(c.limiter, c.authz, refuseDeskTokens(srv.Handler()), api.TooManyRequests))))
 	return nil
 }
 
@@ -318,7 +318,7 @@ func (w *Wiring) mountMCP(mux *http.ServeMux, d server.Deps) error {
 	if err != nil {
 		return err
 	}
-	h := c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), nil)))
+	h := c.proxies(c.refusals(limit(c.limiter, c.authz, refuseDeskTokens(srv.Handler()), nil)))
 	mux.Handle(mcp.Prefix, h)
 	mux.Handle(mcp.Prefix+"/", h)
 	return nil

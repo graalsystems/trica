@@ -1,0 +1,91 @@
+package desk
+
+// Who calls the desk: a person, known by their verified address, or a software agent, an
+// API token of the desk scope known by the source it is bound to. An agent is a member of
+// the groups that list its source, and never of an approval or fallback group. What only a
+// person does (file, decide, send to a provider, cancel, work a task) refuses it.
+
+import (
+	"context"
+
+	"github.com/graalsystems/trica/internal/store"
+)
+
+// Kinds of a member of a group, as desk_group_members holds them.
+const (
+	memberPerson = "person"
+	memberSource = "source"
+)
+
+// caller is a principal as the desk's groups name it.
+type caller struct {
+	kind   string // memberPerson or memberSource
+	member string // the address, or the source
+	// admin says a desk administrator, who sees every ticket. An agent is never one.
+	admin bool
+}
+
+func callerOf(by Viewer) (caller, error) {
+	if by.Principal.DeskAgent() && by.Principal.Source != "" {
+		return caller{kind: memberSource, member: by.Principal.Source}, nil
+	}
+	email, err := person(by.Principal)
+	if err != nil {
+		return caller{}, err
+	}
+	return caller{kind: memberPerson, member: email, admin: by.DeskAdmin}, nil
+}
+
+// agentTypes are the types whose tickets software agents may see.
+func (b *Bundle) agentTypes() []string {
+	out := []string{}
+	for i := range b.Types {
+		if b.Types[i].AgentMode() != AgentsNone {
+			out = append(out, b.Types[i].Key)
+		}
+	}
+	return out
+}
+
+// sight is the visibility predicate of a caller over desk_tickets as t, with its two first
+// parameters. An agent sees a ticket when the definitions in force let agents work its type
+// and its source is in the group that handles it, a group of one of its tasks or a group
+// that watches its type.
+func (c caller) sight(d *Definitions) (string, []any) {
+	if c.kind == memberSource {
+		return visibleToAgent, []any{c.member, d.Bundle.agentTypes()}
+	}
+	return visibleTo, []any{c.member, c.admin}
+}
+
+const visibleToAgent = `(t.type_key = ANY($2::text[])
+	AND EXISTS (SELECT 1 FROM desk_group_members m WHERE m.kind = 'source' AND m.member = $1 AND m.group_name IN (
+		SELECT k.group_name FROM desk_tasks k WHERE k.ticket_id = t.id
+		UNION ALL SELECT t.group_name
+		UNION ALL SELECT w.group_name FROM desk_type_watchers w WHERE w.type_key = t.type_key)))`
+
+// Visible returns a ticket, by identifier or key, that the caller may see, a person or an
+// agent; store.ErrNotFound for any other, whether it exists or not.
+func (e *Engine) Visible(ctx context.Context, ref string, by Viewer) (*Ticket, error) {
+	c, err := callerOf(by)
+	if err != nil {
+		return nil, err
+	}
+	d, err := e.definitions(ctx, e.Store.DB.Pool)
+	if err != nil {
+		return nil, err
+	}
+	return visible(ctx, e.Store.DB.Pool, d, c, ref)
+}
+
+func visible(ctx context.Context, q querier, d *Definitions, c caller, ref string) (*Ticket, error) {
+	column := "t.key"
+	if uuidPattern.MatchString(ref) {
+		column = "t.id"
+	} else if !keyOfTicket.MatchString(ref) {
+		return nil, store.ErrNotFound
+	}
+	sight, args := c.sight(d)
+	return scanTicket(q.QueryRow(ctx, `SELECT `+ticketCols+` FROM desk_tickets t WHERE `+column+` = $3 AND `+sight,
+		append(args, ref)...))
+}

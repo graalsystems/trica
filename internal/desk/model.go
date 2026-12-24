@@ -183,6 +183,22 @@ type Agents struct {
 	MayResolve bool     `yaml:"may_resolve"`
 }
 
+// What software agents may do on a type (Agents.Mode): nothing, read it and write internal
+// notes, or also act on it.
+const (
+	AgentsNone     = "none"
+	AgentsAnalysis = "analysis"
+	AgentsAct      = "act"
+)
+
+// AgentMode is what software agents may do on the type: nothing unless it says so.
+func (t *RequestType) AgentMode() string {
+	if t.Agents == nil || t.Restricted || t.Agents.Mode == "" {
+		return AgentsNone
+	}
+	return t.Agents.Mode
+}
+
 // Retention says how long a closed ticket keeps its text.
 type Retention struct {
 	KeepDays int `yaml:"keep_days"`

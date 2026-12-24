@@ -51,7 +51,7 @@ var grammar = map[string]rule{
 
 	"groups.*.label":   leaf(rel020),
 	"groups.*.members": key(rel020),
-	"groups.*.sources": key(rel030),
+	"groups.*.sources": key(rel020),
 
 	"providers.*.label":          leaf(rel020),
 	"providers.*.adapter":        enum(rel020, map[string]string{"manual": rel020, "glpi": rel020}),
@@ -80,7 +80,7 @@ var grammar = map[string]rule{
 	"types[].restricted":    key(rel040),
 	"types[].restricted_to": key(rel040),
 	"types[].sla":           key(rel040),
-	"types[].agents":        key(rel030),
+	"types[].agents":        key(rel020),
 	"types[].retention":     key(rel030),
 
 	"types[].filing.by":        key(rel020),
@@ -132,9 +132,9 @@ var grammar = map[string]rule{
 	"types[].routing.from_object_owner":    key(rel040),
 	"types[].sla.respond_hours":            key(rel040),
 	"types[].sla.resolve_days":             key(rel040),
-	"types[].agents.mode":                  enum(rel030, map[string]string{"none": rel030, "analysis": rel030, "act": rel030}),
-	"types[].agents.groups":                key(rel030),
-	"types[].agents.may_resolve":           key(rel030),
+	"types[].agents.mode":                  enum(rel020, map[string]string{"none": rel020, "analysis": rel020, "act": rel020}),
+	"types[].agents.groups":                key(rel020),
+	"types[].agents.may_resolve":           key(rel020),
 	"types[].retention.keep_days":          key(rel030),
 }
 

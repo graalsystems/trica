@@ -84,6 +84,17 @@ The server and the browser evaluate a condition identically
 - `has_tag` reads the tags of the chosen items or options.
 - `amount` is the amount of the request, read from the field named by `amount_from`.
 
+## Software agents
+
+A group lists the sources of the agents it holds in `sources` (`kind:name`, the source an
+[agent token](security.md#agents-of-the-service-desk) is bound to). An approval or fallback
+group takes none, and a source does not count as one of the people a group needs.
+
+`types[].agents` says what agents may do on a type: `mode: none` (the default, and the only one
+of a restricted type) keeps its tickets from them; `analysis` lets them read those their groups
+reach and write internal notes; `act` also lets them act, in releases that serve it. `groups`
+(where an agent may route a ticket) and `may_resolve` go with `act`.
+
 ## Since which release
 
 A key or value of a later release is refused with `not supported by this version`, even when
@@ -92,7 +103,7 @@ empty. Releases are the planned ones.
 | Since | Keys and values |
 |---|---|
 | 0.2.0 | everything not listed below |
-| 0.3.0 | `groups.*.sources`, `types[].agents`, `types[].retention`, `types[].fields[].min_files`, `types[].fields[].max_files`, `types[].fields[].min_files_if`, `types[].fields[].min_files_if[].when`, `types[].fields[].min_files_if[].min`, `types[].agents.mode`, `types[].agents.groups`, `types[].agents.may_resolve`, `types[].retention.keep_days`, `types[].fields[].kind: file` |
+| 0.3.0 | `types[].retention`, `types[].fields[].min_files`, `types[].fields[].max_files`, `types[].fields[].min_files_if`, `types[].fields[].min_files_if[].when`, `types[].fields[].min_files_if[].min`, `types[].retention.keep_days`, `types[].fields[].kind: file` |
 | 0.4.0 | `types[].restricted`, `types[].restricted_to`, `types[].sla`, `types[].fields[].source`, `types[].fields[].filter`, `types[].fields[].options[].days`, `types[].fields[].filter.hosting`, `types[].tasks[].after_days_of`, `types[].routing.from_object_owner`, `types[].sla.respond_hours`, `types[].sla.resolve_days`, `types[].fields[].kind: object` |
 | later | `types[].tasks[].send: after_approval` |
 

@@ -17,8 +17,8 @@ type Action string
 // The actions. Four are about the inventory, whose writes are never direct (ADR 0005, 0009):
 // "propose" submits a batch that the reconciliation policy applies or queues. Two are about
 // the service desk (ADR 0074): "desk.use" files and follows tickets and does the work one's
-// groups give, "desk.admin" administers the desk. Neither kind includes the other, and no
-// token scope grants a desk action.
+// groups give, "desk.admin" administers the desk. Neither kind includes the other; the only
+// token scope that grants a desk action is "desk", and it grants "desk.use" alone.
 const (
 	ActionRead    Action = "read"
 	ActionPropose Action = "propose"
@@ -39,16 +39,21 @@ const (
 	ScopeRead  = "read"
 	ScopeWrite = "write"
 	ScopeAdmin = "admin"
+	// ScopeDesk is the scope of a software agent of the service desk (ADR 0074). Such a
+	// token is for the desk's MCP endpoint only: the server refuses it everywhere else.
+	// It takes no other scope, expires, and is bound to the source the desk's groups list.
+	ScopeDesk = "desk"
 )
 
 // Scopes lists every token scope.
-var Scopes = []string{ScopeRead, ScopeWrite, ScopeAdmin}
+var Scopes = []string{ScopeRead, ScopeWrite, ScopeAdmin, ScopeDesk}
 
 // scopeActions maps a token scope to the actions it allows.
 var scopeActions = map[string][]Action{
 	ScopeRead:  {ActionRead},
 	ScopeWrite: {ActionRead, ActionPropose},
 	ScopeAdmin: {ActionRead, ActionPropose, ActionApprove, ActionAdmin},
+	ScopeDesk:  {ActionDeskUse},
 }
 
 // ScopeAllows reports whether any of scopes allows action.

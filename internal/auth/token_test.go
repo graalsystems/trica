@@ -318,3 +318,55 @@ func TestTokenBoundSource(t *testing.T) {
 		t.Error("the database accepted a one segment source")
 	}
 }
+
+// A token of the desk scope grants desk.use and nothing else: it takes no other scope,
+// expires, is bound to a source, and only somebody who may use the desk can make one.
+func TestDeskScope(t *testing.T) {
+	ts, c := newTokenStore(t)
+	ctx := context.Background()
+	later := c.now().Add(time.Hour)
+	params := CreateParams{Name: "agent", Scopes: []string{ScopeDesk}, Source: "mcp:desk-clerk", ExpiresAt: &later}
+
+	secret, _, err := ts.Create(ctx, user("requester"), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := ts.Authenticate(ctx, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.DeskAgent() || p.Source != "mcp:desk-clerk" {
+		t.Errorf("principal = %+v", p)
+	}
+	for _, a := range Actions {
+		if got := ts.Policy.Allow(p, a, "", ""); got != (a == ActionDeskUse) {
+			t.Errorf("%s: %v", a, got)
+		}
+	}
+	// Even an owner who administers the desk makes no administrator of an agent.
+	secret, _, err = ts.Create(ctx, user("desk-admin"), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err = ts.Authenticate(ctx, secret); err != nil || ts.Policy.Allow(p, ActionDeskAdmin, "", "") {
+		t.Errorf("desk.admin through a token: %v", err)
+	}
+
+	for name, edit := range map[string]func(*CreateParams){
+		"another scope": func(p *CreateParams) { p.Scopes = []string{ScopeDesk, ScopeRead} },
+		"no expiry":     func(p *CreateParams) { p.ExpiresAt = nil },
+		"no source":     func(p *CreateParams) { p.Source = "" },
+		"types":         func(p *CreateParams) { p.Types = []string{"device"} },
+		"sites":         func(p *CreateParams) { p.Sites = []string{"paris-1"} },
+	} {
+		bad := params
+		edit(&bad)
+		if _, _, err := ts.Create(ctx, user("requester"), bad); !errors.Is(err, ErrInvalidToken) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// An inventory role does not use the desk.
+	if _, _, err := ts.Create(ctx, user("admin"), params); !errors.Is(err, ErrScopeExceedsRole) {
+		t.Errorf("admin: %v", err)
+	}
+}

@@ -40,6 +40,9 @@ const (
 // maxReason is the length of the reason given with a decision, in characters.
 const maxReason = 2000
 
+// keyOfTicket is the form of a ticket key.
+var keyOfTicket = regexp.MustCompile(`^(REQ|INC)-[0-9]{6,}$`)
+
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$`)
 
 // Decide records the decision of p on a line of a ticket, and moves the ticket: rejected
