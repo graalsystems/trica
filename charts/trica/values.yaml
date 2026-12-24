@@ -122,6 +122,28 @@ portal:
   # Who may reach the portal port: the proxy in front of it. Empty: any pod in
   # the release namespace.
   ingressFrom: []
+  # Run the portal in a Deployment and a Service of its own (ADR 0080), in the
+  # portal role: its pods hold no transport CA, no collector nor live Secret and
+  # no service account token, run no collection and no background work of the
+  # server. The server's Deployment then opens no portal port: route the portal
+  # to the Service <fullname>-portal. Needs portal.enabled. It still holds the
+  # database URL.
+  deployment:
+    enabled: false
+    replicaCount: 1
+    serviceAccount:
+      create: true
+      name: ""
+      annotations: {}
+    # Its own: podLabels and podAnnotations above are not applied to the portal,
+    # as an annotation may inject secrets into a pod.
+    podLabels: {}
+    podAnnotations: {}
+    # Empty: resources below.
+    resources: {}
+    # Where the portal may connect besides DNS: the database and the identity
+    # provider. Empty: networkPolicy.egressTo.
+    egressTo: []
 
 # Collectors run by the server (docs/reference/collectors.md). Off by default.
 # Each target is an entry of the targets file; credentials are references to

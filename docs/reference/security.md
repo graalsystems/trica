@@ -204,6 +204,18 @@ the port are two separate barriers, and a test of the deployment can compare its
 the list. The listener is plain HTTP, like the main one: terminate TLS in front of it. The
 desk has no route yet, so today the API of the portal is `GET /api/v1/me`.
 
+### The portal role
+
+With `role: portal` (ADR 0080; chart: `portal.deployment.enabled`) the portal runs in a
+process of its own. It needs the database URL, `auth.oidc` and `http.portal_addr`; on
+`http.addr` it serves `/healthz`, `/readyz` and `/metrics` only, which nothing but the
+kubelet or a scraper should reach. It runs no transport, collection, live layer nor
+background work, and refuses to start on a configuration that asks for them. It applies no
+migration and is ready once the server has.
+
+It still holds the database URL, the same as the server's: a portal taken over reads and
+writes the whole database, though it holds no CA key, collector credential or cluster token.
+
 ## Rate limiting
 
 A token bucket per principal (per client address for an unauthenticated request): `burst`

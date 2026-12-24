@@ -41,8 +41,8 @@ and to every proxy in front being configured as expected: one mistake publishes 
   (`internal/wiring/portal.go`), which is built with that and nothing more.
 - A new public file of the web UI must be declared, or the portal does not serve it.
 - The listener is in the same process: it narrows what a request can reach, not what a
-  compromised process holds. A deployment without the secrets of collection for the portal
-  is a later step.
+  compromised process holds. The portal role (ADR 0080) runs it in a process without the
+  secrets of collection.
 - Rate limiting and refusal auditing are those of the main listener; behind a proxy, callers
   who do not authenticate share the proxy's address.
 
@@ -52,3 +52,4 @@ and to every proxy in front being configured as expected: one mistake publishes 
 - **A second Ingress in the product's chart**: it cannot express the 404 for everything else
   portably, and the product does not know the proxy.
 - **A separate binary or Deployment now**: two things to run before there is a desk to serve.
+  The Deployment was added after, as an option (ADR 0080); not the binary.

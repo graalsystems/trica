@@ -100,6 +100,9 @@ func (w *Wiring) PortalAddr() string {
 // order matters only in that the catch-all UI is registered on "/", which the
 // mux ranks below every more specific pattern.
 func (w *Wiring) Components() []server.Component {
+	if w.cfg.PortalRole() {
+		return w.portalComponents()
+	}
 	cs := []server.Component{
 		{Name: "api", Mount: w.mountAPI, Run: w.runGraphRefresh},
 	}

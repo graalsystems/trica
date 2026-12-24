@@ -26,6 +26,10 @@ import (
 // by environment variables. It holds references to secrets, never secrets:
 // the database URL comes from a file or the environment.
 type Config struct {
+	// Role is what this process runs: "full" (the default), everything, or "portal",
+	// the portal listener and what its routes need, with no secret of collection
+	// (ADR 0080).
+	Role     string         `yaml:"role"`
 	Database DatabaseConfig `yaml:"database"`
 	HTTP     HTTPConfig     `yaml:"http"`
 	// Policy is the reconciliation policy: source priorities, proposals,
@@ -254,6 +258,15 @@ type HTTPConfig struct {
 	TrustedProxies []string `yaml:"trusted_proxies"`
 }
 
+// The values of role.
+const (
+	RoleFull   = "full"
+	RolePortal = "portal"
+)
+
+// PortalRole says whether this process runs the portal and nothing else (ADR 0080).
+func (c *Config) PortalRole() bool { return c.Role == RolePortal }
+
 // EnvDatabaseURL is the environment variable holding the database URL.
 const EnvDatabaseURL = "TRICA_DATABASE_URL"
 
@@ -303,8 +316,12 @@ func (c *Config) defaults() {
 	if c.SweepInterval <= 0 {
 		c.SweepInterval = time.Minute
 	}
+	if c.Role == "" {
+		c.Role = RoleFull
+	}
+	// The portal role changes no schema: the full role, or a migration job, does.
 	if c.MigrateOnStart == nil {
-		t := true
+		t := !c.PortalRole()
 		c.MigrateOnStart = &t
 	}
 	if c.LogLevel == "" {
@@ -344,6 +361,9 @@ func (c *Config) validate() error {
 	case "debug", "info", "warn", "error":
 	default:
 		return fmt.Errorf("config: log_level %q: want debug, info, warn or error", c.LogLevel)
+	}
+	if err := c.validateRole(); err != nil {
+		return err
 	}
 	if _, err := auth.ParseTrustedProxies(c.HTTP.TrustedProxies); err != nil {
 		return fmt.Errorf("config: http.trusted_proxies: %w", err)
@@ -388,6 +408,40 @@ func (c *Config) validate() error {
 		if err := c.Live.Validate(); err != nil {
 			return fmt.Errorf("config: %w", err)
 		}
+	}
+	return nil
+}
+
+// validateRole refuses, in the portal role, every block that would bring into the process
+// a secret or a duty the portal does not have (ADR 0080). Refused rather than ignored: a
+// deployment that hands the portal a CA or collector credentials has mounted them, and
+// must learn it.
+func (c *Config) validateRole() error {
+	switch c.Role {
+	case RoleFull:
+		return nil
+	case RolePortal:
+	default:
+		return fmt.Errorf("config: role %q: want %s or %s", c.Role, RoleFull, RolePortal)
+	}
+	if c.HTTP.PortalAddr == "" {
+		return errors.New("config: role portal needs http.portal_addr (ADR 0080)")
+	}
+	var refused []string
+	if t := c.Transport; t.Addr != "" || t.CADir != "" || len(t.Hosts) > 0 {
+		refused = append(refused, "transport")
+	}
+	if c.Collect.TargetsFile != "" {
+		refused = append(refused, "collect")
+	}
+	if c.Live != nil {
+		refused = append(refused, "live")
+	}
+	if *c.MigrateOnStart {
+		refused = append(refused, "migrate_on_start")
+	}
+	if len(refused) > 0 {
+		return fmt.Errorf("config: role portal does not take %s: remove it from the portal's configuration (ADR 0080)", strings.Join(refused, ", "))
 	}
 	return nil
 }

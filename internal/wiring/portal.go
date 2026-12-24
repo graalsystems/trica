@@ -40,6 +40,18 @@ func (w *Wiring) portalHandler(d server.Deps) (http.Handler, error) {
 	return api.PortalGate(c.proxies(c.refusals(limit(c.limiter, authz, srv.PortalHandler(), api.TooManyRequests))), ui), nil
 }
 
+// portalComponents is all the portal role runs (ADR 0080): the portal listener, and the
+// theme its pages are drawn with. Nothing is mounted on http.addr, which keeps the probes
+// and the metrics only. It is a list of its own, not the full one filtered: a component
+// added to the server is not in the portal role until somebody adds it here.
+func (w *Wiring) portalComponents() []server.Component {
+	cs := []server.Component{{Name: "portal", Run: w.runPortal}}
+	if !w.cfg.Web.Disabled {
+		cs = append(cs, server.Component{Name: "theme", Run: w.runTheme})
+	}
+	return cs
+}
+
 // runPortal serves the portal on http.portal_addr, a listener of its own: what faces the
 // users of the portal reaches this port and no other, so the console, the inventory API,
 // MCP, the probes and the metrics are not there to be reached, whatever host name or path a

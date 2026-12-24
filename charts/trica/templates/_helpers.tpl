@@ -44,7 +44,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- $_ := set $http "addr" (printf ":%v" .Values.service.port) -}}
 {{- $_ := set $cfg "http" $http -}}
 {{- $_ := set $cfg "database" (dict "url_file" "/var/run/secrets/trica/database-url") -}}
-{{- if .Values.portal.enabled -}}
+{{- if and .Values.portal.enabled (not .Values.portal.deployment.enabled) -}}
 {{- $_ := set $cfg.http "portal_addr" (printf ":%v" .Values.portal.port) -}}
 {{- end -}}
 {{- if .Values.transport.enabled -}}
@@ -60,6 +60,23 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if .Values.deviceTypes.existingClaim -}}
 {{- $_ := set $cfg "devicetypes" (dict "extra_dir" "/etc/trica/devicetypes") -}}
 {{- end -}}
+{{- include "trica.setTheme" (dict "cfg" $cfg "Values" .Values) -}}
+{{- if .Values.live.enabled -}}
+{{- $_ := set $cfg "live" .Values.live.config -}}
+{{- end -}}
+{{- if .Values.schemaOverlays -}}
+{{- $paths := list -}}
+{{- range $name, $_ := .Values.schemaOverlays -}}
+{{- $paths = append $paths (printf "/etc/trica/schema/%s" $name) -}}
+{{- end -}}
+{{- $_ := set $cfg "schema_overlays" $paths -}}
+{{- end -}}
+{{- toYaml $cfg -}}
+{{- end -}}
+
+{{- /* Writes theme.* into cfg.web.theme; renders nothing. */}}
+{{- define "trica.setTheme" -}}
+{{- $cfg := .cfg -}}
 {{- if or .Values.theme.builtin .Values.theme.existingConfigMap .Values.theme.url -}}
 {{- $w := deepCopy (default (dict) $cfg.web) -}}
 {{- $th := dict -}}
@@ -79,8 +96,61 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- $_ := set $w "theme" $th -}}
 {{- $_ := set $cfg "web" $w -}}
 {{- end -}}
-{{- if .Values.live.enabled -}}
-{{- $_ := set $cfg "live" .Values.live.config -}}
+{{- end -}}
+
+{{- define "trica.portalName" -}}
+{{- printf "%s-portal" (include "trica.name" . | trunc 56 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "trica.portalFullname" -}}
+{{- printf "%s-portal" (include "trica.fullname" . | trunc 56 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- /* A name of its own: the Service, NetworkPolicy, ServiceMonitor and
+disruption budget of the server must not select the portal's pods. */}}
+{{- define "trica.portalSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "trica.portalName" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- define "trica.portalLabels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
+{{ include "trica.portalSelectorLabels" . }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
+
+{{- define "trica.portalServiceAccountName" -}}
+{{- $sa := .Values.portal.deployment.serviceAccount -}}
+{{- if $sa.create -}}
+{{- default (include "trica.portalFullname" .) $sa.name -}}
+{{- else -}}
+{{- default "default" $sa.name -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* The configuration of the portal role (ADR 0080). A list of what it takes,
+never the server's configuration with parts removed: a block added to config
+reaches the portal only if it is named here. */}}
+{{- define "trica.portalConfig" -}}
+{{- $src := deepCopy .Values.config -}}
+{{- include "trica.setTheme" (dict "cfg" $src "Values" .Values) -}}
+{{- $cfg := dict "role" "portal" "migrate_on_start" false -}}
+{{- $_ := set $cfg "http" (dict "addr" (printf ":%v" .Values.service.port) "portal_addr" (printf ":%v" .Values.portal.port)) -}}
+{{- $_ := set $cfg "database" (dict "url_file" "/var/run/secrets/trica/database-url") -}}
+{{- range $key := list "log_level" "auth" "web" "audit" -}}
+{{- if hasKey $src $key -}}
+{{- $_ := set $cfg $key (get $src $key) -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey $src "desk" -}}
+{{- $desk := dict -}}
+{{- range $key := list "definitions_dir" "public_url" "console_url" -}}
+{{- if hasKey (default dict $src.desk) $key -}}
+{{- $_ := set $desk $key (get $src.desk $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $cfg "desk" $desk -}}
 {{- end -}}
 {{- if .Values.schemaOverlays -}}
 {{- $paths := list -}}

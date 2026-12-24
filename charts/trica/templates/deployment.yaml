@@ -46,6 +46,16 @@
 {{- if and .Values.collect.kubernetes.rbac.enabled (not .Values.collect.enabled) }}
 {{- fail "collect.kubernetes.rbac.enabled needs collect.enabled: the role is for the in-server collectors" }}
 {{- end }}
+{{- if .Values.portal.deployment.enabled }}
+{{- if not .Values.portal.enabled }}
+{{- fail "portal.deployment.enabled needs portal.enabled: it moves the portal to a Deployment of its own" }}
+{{- end }}
+{{- if eq (include "trica.portalServiceAccountName" .) (include "trica.serviceAccountName" .) }}
+{{- if ne (include "trica.portalServiceAccountName" .) "default" }}
+{{- fail "portal.deployment.serviceAccount.name must not be the server's service account: the portal would inherit its rights" }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if .Values.transport.enabled }}
 {{- if not .Values.transport.hosts }}
 {{- fail "transport.hosts is required when transport.enabled: the names agents dial" }}
@@ -105,7 +115,7 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
-            {{- if .Values.portal.enabled }}
+            {{- if and .Values.portal.enabled (not .Values.portal.deployment.enabled) }}
             - name: portal
               containerPort: {{ .Values.portal.port }}
               protocol: TCP
