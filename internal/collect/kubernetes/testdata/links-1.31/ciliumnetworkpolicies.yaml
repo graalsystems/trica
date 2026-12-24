@@ -1,0 +1,47 @@
+# Synthesised (see ../README.md), not recorded.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: web-outside
+  namespace: shop
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:app: web
+      k8s:io.kubernetes.pod.namespace: shop
+  egress:
+  - toFQDNs:
+    - matchName: Mail.Example.Test.
+    - matchPattern: "*.objects.example.test"
+    # Not in the table as written: a pattern is not expanded.
+    - matchPattern: "*.example.test"
+    - matchName: unlisted.example.test
+  - toCIDR:
+    - 198.51.100.7/32
+    # Wider than any entry: it names nothing.
+    - 0.0.0.0/0
+  - toCIDRSet:
+    - cidr: 203.0.113.16/28
+      except: [203.0.113.17/32]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: worker-outside
+  namespace: shop
+specs:
+- endpointSelector:
+    matchLabels:
+      app: worker
+  egress:
+  - toFQDNs:
+    - matchName: mail.example.test
+  # A refusal is not evidence.
+  egressDeny:
+  - toCIDR: [198.51.100.7/32]
+- endpointSelector:
+    matchLabels:
+      reserved:host: ""
+  egress:
+  - toFQDNs:
+    - matchName: mail.example.test

@@ -22,6 +22,8 @@ import (
 type argoEntry struct {
 	app *argoApp
 	pl  argoPlacement
+	// instance is the ref of the instance made from the Application.
+	instance string
 }
 
 func (x *builder) appRef(app string) string { return "app/" + app }
@@ -107,18 +109,29 @@ func (x *builder) instance(app, comp, env, ns string) *sdk.Object {
 
 // placeWorkload says which application and component a workload belongs to,
 // in order:
-//  1. the workload is owned by an Argo CD Application of a platform project:
-//     application platform, component the Application's;
-//  2. it carries app.kubernetes.io/part-of in a platform namespace: application
+//  1. the workload is owned by an Argo CD Application of a platform project
+//     that is filed under the platform: application platform, component the
+//     Application's;
+//  2. it is owned by an Application of a platform project that has an
+//     application of its own (trica.io/application, or listed in
+//     platform_applications): that application, and the
+//     component label if there is one, else the Application's. When that
+//     Application was not read (Argo CD off, or its list failed), the name in
+//     the Argo CD label is still looked up in platform_applications, so the
+//     workloads of a listed tool keep their identity;
+//  3. it carries app.kubernetes.io/part-of in a platform namespace: application
 //     platform, the part-of value as component;
-//  3. it carries app.kubernetes.io/part-of elsewhere: that application, and the
+//  4. it carries app.kubernetes.io/part-of elsewhere: that application, and the
 //     component label (or the name label, or its own name) as component;
-//  4. it is owned by a known Argo CD Application: that one's application,
+//  5. it is owned by a known Argo CD Application: that one's application,
 //     and the component label if there is one, else the Application's;
-//  5. it carries the Argo CD label and a component label but Argo CD is not
+//  6. it carries the Argo CD label and a component label but Argo CD is not
 //     read here: the Application is named <application>-<component>-<env> by
 //     convention, so the application is what is left of it;
-//  6. otherwise no application: a workload nobody labelled is no noise.
+//  7. it has no Argo CD label and its namespace is listed in
+//     namespace_applications: that application, and the component the entry
+//     names, else the name label (or its own name);
+//  8. otherwise no application: a workload nobody labelled is no noise.
 func (x *builder) placeWorkload(w workloadInfo) (app, comp string, ok bool) {
 	if w.kind == "job" {
 		return "", "", false
@@ -129,6 +142,18 @@ func (x *builder) placeWorkload(w workloadInfo) (app, comp string, ok bool) {
 	switch {
 	case owned && owner.pl.platform:
 		return platformApplication, owner.pl.component, true
+	case owned && owner.pl.own:
+		if comp = compLabel; comp == "" {
+			comp = owner.pl.component
+		}
+		return owner.pl.app, comp, true
+	}
+	if !owned {
+		if app, comp, ok = x.listedTool(w); ok {
+			return app, comp, true
+		}
+	}
+	switch {
 	case slug(l[labelPartOf]) != "" && x.cfg.platformNS[w.namespace]:
 		return platformApplication, slug(l[labelPartOf]), true
 	case slug(l[labelPartOf]) != "":
@@ -158,6 +183,49 @@ func (x *builder) placeWorkload(w workloadInfo) (app, comp string, ok bool) {
 			return rest, compLabel, true
 		}
 	}
+	return x.namespaceTool(w)
+}
+
+// namespaceTool places a workload nothing else files by its namespace
+// (options.namespace_applications). One with an Argo CD label is left out: it
+// is its Application's, and filing it by namespace when that Application is not
+// read would give it another identity than when it is.
+func (x *builder) namespaceTool(w workloadInfo) (app, comp string, ok bool) {
+	e, listed := x.cfg.namespaceApps[w.namespace]
+	if !listed || w.labels[labelArgoInstance] != "" {
+		return "", "", false
+	}
+	if comp = e.component; comp == "" {
+		name := w.labels[labelName]
+		if slug(name) == "" {
+			name = w.name
+		}
+		comp = componentName(name, e.app)
+	}
+	return e.app, comp, true
+}
+
+// listedTool places a workload of an Application that was not read by the name
+// in its Argo CD label, when platform_applications lists it. The component is
+// what it would be had the Application been read, but for a trica.io/component
+// annotation, which only the Application carries.
+func (x *builder) listedTool(w workloadInfo) (app, comp string, ok bool) {
+	name := w.labels[labelArgoInstance]
+	if name == "" {
+		return "", "", false
+	}
+	// The suffix of an Application's name is the environment of its
+	// destination: this cluster's, or the one its namespace names.
+	for _, env := range []string{x.cfg.environment, x.nsEnv[w.namespace]} {
+		app, stripped, ok := x.cfg.names.tool(name, env)
+		if !ok {
+			continue
+		}
+		if comp = slug(w.labels[labelComponent]); comp == "" {
+			comp = componentName(stripped, app)
+		}
+		return app, comp, true
+	}
 	return "", "", false
 }
 
@@ -176,6 +244,7 @@ func (x *builder) instanceOfWorkload(w workloadInfo, wref string) {
 	setIfAbsent(o, "version", workloadVersion(w))
 	x.b.Relate("runs_on", o.Ref, wref)
 	x.workloadInstance[wref] = o.Ref
+	x.registryLinks(o.Ref, w.images)
 }
 
 // workloadVersion is the version label of the workload, else the tag of its
@@ -214,10 +283,11 @@ func imageTag(img string) string {
 	return ""
 }
 
-// endpoints makes an endpoint of every host an ingress serves through a
-// service that sends traffic to the pods of an instance, and says that the
-// instance is exposed by it.
-func (x *builder) endpoints(ns string, rules []map[string]any) {
+// endpoints makes an endpoint of every host an ingress or a VirtualServer
+// (by names it) serves through a service that sends traffic to the pods of an
+// instance, and says that the instance is exposed by it, and so relies on the
+// ingress controller (options.links_ingress).
+func (x *builder) endpoints(ns string, rules []map[string]any, by string) {
 	for _, r := range rules {
 		host, _ := r["host"].(string)
 		svc, _ := r["service"].(string)
@@ -235,6 +305,9 @@ func (x *builder) endpoints(ns string, rules []map[string]any) {
 			if link := inst + "|" + ref; !x.links[link] {
 				x.links[link] = true
 				x.b.Relate("exposed_by", inst, ref)
+			}
+			if x.cfg.linksIngress != "" {
+				x.rely(inst, x.cfg.linksIngress, evidenceIngress, "high", by)
 			}
 		}
 	}
@@ -284,6 +357,9 @@ func (x *builder) argoInstances() {
 	for _, n := range names {
 		a, pl := x.argo[n].app, x.argo[n].pl
 		o := x.instance(pl.app, pl.component, pl.environment, pl.namespace)
+		e := x.argo[n]
+		e.instance = o.Ref
+		x.argo[n] = e
 		o.Set("health", a.health).Set("sync_status", a.sync)
 		setIfAbsent(o, "version", argoVersion(a.targetRev, a.revision))
 		if !pl.platform {

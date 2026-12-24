@@ -7,14 +7,16 @@ name: trica
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_USER: trica
       POSTGRES_DB: trica
       POSTGRES_PASSWORD: ${TRICA_DB_PASSWORD:?set TRICA_DB_PASSWORD in .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # PostgreSQL 18 images keep their data in a per-version directory below
+      # this one. Coming from a PostgreSQL 17 volume: see README.md, "Upgrade".
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "trica"]
       interval: 5s

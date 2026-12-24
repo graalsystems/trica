@@ -250,6 +250,9 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 	if err != nil {
 		return err
 	}
+	if d.Metrics != nil {
+		d.Metrics.MustRegister(srv.SourceMetrics())
+	}
 	mux.Handle(api.Prefix+"/", c.proxies(c.refusals(limit(c.limiter, c.authz, srv.Handler(), api.TooManyRequests))))
 	return nil
 }

@@ -1,0 +1,55 @@
+# Synthesised (see ../README.md), not recorded.
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: orion
+  namespace: orion
+  uid: 00000000-0000-4000-8000-000000000070
+spec:
+  host: orion.internal.dev.example.test
+  ingressClassName: nginx
+  upstreams:
+  - name: app
+    service: orion
+    port: 80
+  - name: boondmock
+    service: orion-boondmock
+    port: 80
+  routes:
+  - path: /
+    action:
+      pass: app
+  - path: /mock
+    action:
+      pass: boondmock
+---
+# Its service leads to pods of no application: no endpoint.
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: lyra-api
+  namespace: lyra
+  uid: 00000000-0000-4000-8000-000000000071
+spec:
+  host: lyra-api.internal.dev.example.test
+  upstreams:
+  - name: api
+    service: lyra-api
+    port: 8080
+  routes:
+  - path: /
+    action:
+      pass: api
+---
+# Its routes are delegated to VirtualServerRoutes, which are not read.
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: delegated
+  namespace: orion
+  uid: 00000000-0000-4000-8000-000000000072
+spec:
+  host: delegated.internal.dev.example.test
+  routes:
+  - path: /
+    route: orion/elsewhere

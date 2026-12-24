@@ -8,10 +8,9 @@ import { Status } from "../components/Badge";
 import { ErrorBox, Loading } from "../components/Async";
 import { Pager, PAGE_SIZE, useOffset } from "../components/Pager";
 import { Empty, Time } from "../components/Time";
-import { HealthPill, KindIcon, Table, useKindLabel } from "../components/ui";
+import { KindIcon, ObjectHealthPill, Table, useKindLabel } from "../components/ui";
 import { useSchema, useSchemaLookup } from "../hooks";
 import { useI18n, type MessageKey } from "../i18n";
-import { healthOf } from "../inventory/health";
 import { usePageTitle } from "../usePageTitle";
 
 /** The health values an object reports; "absent" is a presence, filtered apart. */
@@ -119,7 +118,7 @@ function ObjectRows({ items, siteName }: { items: ObjectView[]; siteName: (id?: 
                   site ?? <Empty />
                 )}
               </td>
-              <td data-label={t("objects.health")}>{hasHealth ? <HealthPill value={healthOf(o)} /> : <Empty />}</td>
+              <td data-label={t("objects.health")}>{hasHealth ? <ObjectHealthPill object={o} /> : <Empty />}</td>
               <td data-label={t("object.status")}>
                 <Status value={o.status} />
               </td>
