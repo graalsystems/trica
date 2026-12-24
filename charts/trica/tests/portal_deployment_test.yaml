@@ -1,0 +1,185 @@
+# The portal in a Deployment of its own (ADR 0080). Everything that gives the
+# server's pod a secret is turned on here, and the portal's pod is asserted to
+# hold the exact list of what it may: an addition to it turns this red.
+suite: portal deployment
+templates:
+  - templates/portal-deployment.yaml
+  - templates/portal-configmap.yaml
+  - templates/portal-service.yaml
+  - templates/portal-serviceaccount.yaml
+  - templates/portal-networkpolicy.yaml
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/service.yaml
+  - templates/networkpolicy.yaml
+set:
+  database.existingSecret: trica-db
+  config.auth.oidc: {issuer: "https://id.example.org", audience: [trica], interactive_clients: [trica-web]}
+  config.web.oidc: {client_id: trica-web}
+  config.desk: {definitions_dir: /etc/trica/desk, public_url: "https://support.example.org", secrets: [{name: provider}], webhooks: [{name: hooks}]}
+  portal.enabled: true
+  portal.deployment.enabled: true
+  transport.enabled: true
+  transport.hosts: [trica.example.org]
+  transport.existingClaim: trica-ca
+  collect.enabled: true
+  collect.targetsConfigMap: my-targets
+  collect.secrets: [{name: switch-credentials}]
+  collect.configMaps: [{name: app-catalog}]
+  collect.kubernetes.rbac.enabled: true
+  live.enabled: true
+  live.config: {url: "https://metrics.example.org", sources: [{kind: node}]}
+  live.secrets: [{name: metrics-credentials}]
+  deviceTypes.existingClaim: trica-devicetypes
+  podAnnotations: {inject-secrets: "true"}
+  podLabels: {team: inventory}
+release:
+  name: r
+tests:
+  - it: mounts the configuration, the database URL and a scratch directory, nothing else
+    template: templates/portal-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: config
+              configMap: {name: r-trica-portal}
+            - name: database
+              secret:
+                secretName: trica-db
+                items: [{key: database-url, path: database-url}]
+            - name: tmp
+              emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - {name: config, mountPath: /etc/trica/trica.yaml, subPath: trica.yaml, readOnly: true}
+            - {name: database, mountPath: /var/run/secrets/trica, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      - lengthEqual: {path: spec.template.spec.containers, count: 1}
+      - notExists: {path: spec.template.spec.initContainers}
+      - notExists: {path: "spec.template.spec.containers[0].env"}
+      - notExists: {path: "spec.template.spec.containers[0].envFrom"}
+  - it: has a service account of its own, without a token
+    template: templates/portal-deployment.yaml
+    asserts:
+      - equal: {path: spec.template.spec.serviceAccountName, value: r-trica-portal}
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
+  - it: creates that service account
+    template: templates/portal-serviceaccount.yaml
+    asserts:
+      - equal: {path: metadata.name, value: r-trica-portal}
+      - equal: {path: automountServiceAccountToken, value: false}
+  - it: takes neither the annotations nor the labels of the server's pods
+    template: templates/portal-deployment.yaml
+    asserts:
+      - notExists: {path: spec.template.metadata.annotations.inject-secrets}
+      - equal:
+          path: spec.template.metadata.labels
+          value: {app.kubernetes.io/name: trica-portal, app.kubernetes.io/instance: r}
+  - it: probes a port that is not the portal's
+    template: templates/portal-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - {name: portal, containerPort: 8082, protocol: TCP}
+            - {name: probes, containerPort: 8080, protocol: TCP}
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.port", value: probes}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.port", value: probes}
+      - equal: {path: "spec.template.spec.containers[0].startupProbe.httpGet.port", value: probes}
+  - it: configures the portal role with what it takes and nothing else
+    template: templates/portal-configmap.yaml
+    asserts:
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: "(?m)^role: portal$"}
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: "(?m)^migrate_on_start: false$"}
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: "portal_addr: :8082"}
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: "issuer: https://id.example.org"}
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: "definitions_dir: /etc/trica/desk"}
+      - notMatchRegex: {path: 'data["trica.yaml"]', pattern: "(?m)^(transport|collect|live|devicetypes|policy):"}
+      - notMatchRegex: {path: 'data["trica.yaml"]', pattern: "secrets:|webhooks:|ca_dir|targets_file"}
+      - notExists: {path: 'data["targets.yaml"]'}
+  - it: has a service that opens the portal port only
+    template: templates/portal-service.yaml
+    asserts:
+      - equal: {path: metadata.name, value: r-trica-portal}
+      - equal:
+          path: spec.ports
+          value: [{name: portal, port: 8082, targetPort: portal, protocol: TCP}]
+      - equal:
+          path: spec.selector
+          value: {app.kubernetes.io/name: trica-portal, app.kubernetes.io/instance: r}
+  - it: lets the proxy reach the portal port and nothing else
+    template: templates/portal-networkpolicy.yaml
+    set:
+      portal.ingressFrom: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: proxy}}}]
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: proxy}}}]
+              ports: [{port: portal, protocol: TCP}]
+      - notExists: {path: spec.egress}
+  - it: restricts the portal's egress as the server's by default
+    template: templates/portal-networkpolicy.yaml
+    set:
+      networkPolicy.egressTo: [{ports: [{port: 5432}]}]
+    asserts:
+      - lengthEqual: {path: spec.egress, count: 2}
+      - contains: {path: spec.egress, content: {ports: [{port: 5432}]}}
+  - it: takes an egress of its own
+    template: templates/portal-networkpolicy.yaml
+    set:
+      networkPolicy.egressTo: [{ports: [{port: 5432}]}]
+      portal.deployment.egressTo: [{ports: [{port: 443}]}]
+    asserts:
+      - contains: {path: spec.egress, content: {ports: [{port: 443}]}}
+      - notContains: {path: spec.egress, content: {ports: [{port: 5432}]}}
+  - it: mounts a theme, which holds no secret
+    template: templates/portal-deployment.yaml
+    set: {theme.existingConfigMap: my-theme}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: theme, configMap: {name: my-theme}}
+      - lengthEqual: {path: spec.template.spec.volumes, count: 4}
+  - it: moves the portal port off the server's pod
+    template: templates/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: portal}
+          any: true
+  - it: does not open the portal listener in the server
+    template: templates/configmap.yaml
+    asserts:
+      - notMatchRegex: {path: 'data["trica.yaml"]', pattern: "portal_addr|role:"}
+  - it: does not expose the portal on the server's service
+    template: templates/service.yaml
+    asserts:
+      - notContains: {path: spec.ports, content: {name: portal}, any: true}
+  - it: does not open the portal port on the server's pod
+    template: templates/networkpolicy.yaml
+    asserts:
+      - notMatchRegex: {path: metadata.name, pattern: portal}
+      - lengthEqual: {path: spec.ingress, count: 2}
+  - it: renders nothing of it when off
+    set: {portal.deployment.enabled: false}
+    templates:
+      - templates/portal-deployment.yaml
+      - templates/portal-configmap.yaml
+      - templates/portal-service.yaml
+      - templates/portal-serviceaccount.yaml
+      - templates/portal-networkpolicy.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: refuses a portal deployment without the portal
+    template: templates/deployment.yaml
+    set: {portal.enabled: false}
+    asserts:
+      - failedTemplate: {errorPattern: "needs portal.enabled"}
+  - it: refuses the server's service account for the portal
+    template: templates/deployment.yaml
+    set: {portal.deployment.serviceAccount.name: r-trica}
+    asserts:
+      - failedTemplate: {errorPattern: "must not be the server's service account"}

@@ -112,8 +112,9 @@ asset of the estate is in trica", it leaves these gaps:
   keeps one reuse it; not needed by the estate this was written for.
 - **Coverage discrepancies** (a self-hosted application declared with no instance observed): a
   search answers "discovered, not declared" and "no owner"; "declared, never seen" is not computed.
-- **The naming conventions of ADR 0069** (`tenant-<x>` projects, the `-ci` suffix, `platform`) stay
-  built in; an estate with others sets `trica.io/application` on its Argo CD Applications (#242).
+- **The name `platform`** (ADR 0069) stays built in. The project prefix and suffixes are options of
+  the kubernetes collector (ADR 0069 amendment of 2026-12-23); any other convention sets
+  `trica.io/application` on its Argo CD Applications.
 - **The version of a multi-container workload** is still its first image's tag, which may be a
   sidecar's (#241).
 

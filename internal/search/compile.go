@@ -144,6 +144,8 @@ func (c *compiler) pred(p tql.Pred) (string, error) {
 		return c.relation(p)
 	case timeColumns[p.Field]:
 		return c.timeColumn(p)
+	case p.Field == "health" && (p.Op == tql.OpEq || p.Op == tql.OpNe):
+		return c.health(p)
 	}
 	if !attrRE.MatchString(p.Field) {
 		return "", fmt.Errorf("search: unknown field %q", p.Field)

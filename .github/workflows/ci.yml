@@ -77,29 +77,41 @@ jobs:
     # failure, so a missing database cannot make the suite look green.
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env: { POSTGRES_USER: trica, POSTGRES_PASSWORD: trica, POSTGRES_DB: trica }
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U trica" --health-interval 5s --health-timeout 5s --health-retries 10
+      # The database of the Zalando operator, whose template carries schemas,
+      # extensions and grants of its own: TestSpiloRestore restores into it
+      # (ADR 0021). Healthy once Spilo's post-init has filled template1.
+      spilo:
+        image: ghcr.io/zalando/spilo-18:4.1-p2
+        env: { SCOPE: ci, PGPASSWORD_SUPERUSER: ci-only, ALLOW_NOSSL: "true" }
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "psql -U postgres -d template1 -tAc 'select nspname from pg_namespace' | grep -qx metric_helpers"
+          --health-interval 5s --health-timeout 5s --health-retries 36
     env:
       TRICA_TEST_DATABASE_URL: postgres://trica:trica@localhost:5432/trica?sslmode=disable
       TRICA_REQUIRE_DB: "1"
+      TRICA_TEST_SPILO_URL: postgres://postgres:ci-only@localhost:5433/postgres?sslmode=disable
+      TRICA_REQUIRE_SPILO: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
       - uses: golangci/golangci-lint-action@v9
         with: { version: v2.14.0 }
-      - name: PostgreSQL 17 client tools (the backup tests run pg_dump and pg_restore)
+      - name: PostgreSQL 18 client tools (the backup tests run pg_dump and pg_restore)
         run: |
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-17
+          sudo apt-get install -y postgresql-client-18
           # The postgresql-common wrappers on PATH may pick another major
-          # version for pg_restore: use the 17 binaries directly.
-          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
-          /usr/lib/postgresql/17/bin/pg_dump --version
+          # version for pg_restore: use the 18 binaries directly.
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+          /usr/lib/postgresql/18/bin/pg_dump --version
       - run: make vet
       - run: make test-cov
       - uses: actions/upload-artifact@v7
@@ -180,7 +192,7 @@ jobs:
           echo "ready after $(( $(date +%s) - t0 ))s"
       - name: backup, lose the database, restore from the archive (under 15 minutes)
         # ADR 0021, the packaged path: the ops image, the compose `ops` service
-        # and the real postgres:17 container. The dataset proof (2,000
+        # and the real postgres:18 container. The dataset proof (2,000
         # devices, identical tables, history) is the Go test in internal/backup;
         # this step proves the operator's commands and the 15-minute budget.
         env:

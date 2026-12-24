@@ -1,3 +1,13 @@
+{{- if not .Values.server.enabled }}
+{{- if not .Values.remoteCollector.enabled }}
+{{- fail "nothing to install: server.enabled and remoteCollector.enabled are both false" }}
+{{- end }}
+{{- range $key, $on := dict "collect" .Values.collect.enabled "transport" .Values.transport.enabled "live" .Values.live.enabled "ingress" .Values.ingress.enabled "backup" .Values.backup.enabled "serviceMonitor" .Values.serviceMonitor.enabled "podDisruptionBudget" .Values.podDisruptionBudget.enabled }}
+{{- if $on }}
+{{- fail (printf "%s.enabled needs server.enabled" $key) }}
+{{- end }}
+{{- end }}
+{{- else }}
 {{- if not .Values.database.existingSecret }}
 {{- fail "database.existingSecret is required: the name of a Secret holding the PostgreSQL URL" }}
 {{- end }}
@@ -28,8 +38,23 @@
 {{- if and .Values.config.web (hasKey .Values.config.web "theme") }}
 {{- fail "set the theme in theme.*, not config.web.theme" }}
 {{- end }}
+{{- if .Values.desk.existingConfigMap }}
+{{- if ne (toString (get (default dict .Values.config.desk) "definitions_dir")) "/etc/trica/desk" }}
+{{- fail "desk.existingConfigMap is mounted at /etc/trica/desk: set config.desk.definitions_dir to that path" }}
+{{- end }}
+{{- end }}
 {{- if and .Values.collect.kubernetes.rbac.enabled (not .Values.collect.enabled) }}
 {{- fail "collect.kubernetes.rbac.enabled needs collect.enabled: the role is for the in-server collectors" }}
+{{- end }}
+{{- if .Values.portal.deployment.enabled }}
+{{- if not .Values.portal.enabled }}
+{{- fail "portal.deployment.enabled needs portal.enabled: it moves the portal to a Deployment of its own" }}
+{{- end }}
+{{- if eq (include "trica.portalServiceAccountName" .) (include "trica.serviceAccountName" .) }}
+{{- if ne (include "trica.portalServiceAccountName" .) "default" }}
+{{- fail "portal.deployment.serviceAccount.name must not be the server's service account: the portal would inherit its rights" }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- if .Values.transport.enabled }}
 {{- if not .Values.transport.hosts }}
@@ -47,6 +72,10 @@ metadata:
     {{- include "trica.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  {{- with .Values.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "trica.selectorLabels" . | nindent 6 }}
@@ -70,6 +99,10 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.hostAliases }}
+      hostAliases:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
@@ -82,6 +115,11 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+            {{- if and .Values.portal.enabled (not .Values.portal.deployment.enabled) }}
+            - name: portal
+              containerPort: {{ .Values.portal.port }}
+              protocol: TCP
+            {{- end }}
             {{- if .Values.transport.enabled }}
             - name: transport
               containerPort: {{ .Values.transport.port }}
@@ -143,6 +181,18 @@ spec:
               mountPath: /var/run/secrets/live/{{ .name }}
               readOnly: true
             {{- end }}
+            {{- end }}
+            {{- if .Values.desk.existingConfigMap }}
+            # config.desk.definitions_dir: a directory mount, never a subPath.
+            - name: desk-definitions
+              mountPath: /etc/trica/desk
+              readOnly: true
+            {{- end }}
+            {{- range .Values.desk.secrets }}
+            # config.desk refers to these with "file:/var/run/secrets/desk/<secret>/<key>".
+            - name: desk-secret-{{ .name }}
+              mountPath: /var/run/secrets/desk/{{ .name }}
+              readOnly: true
             {{- end }}
             - name: tmp
               mountPath: /tmp
@@ -212,6 +262,18 @@ spec:
           configMap:
             name: {{ .Values.theme.existingConfigMap }}
         {{- end }}
+        {{- if .Values.desk.existingConfigMap }}
+        - name: desk-definitions
+          configMap:
+            name: {{ .Values.desk.existingConfigMap }}
+            defaultMode: 0444
+        {{- end }}
+        {{- range .Values.desk.secrets }}
+        - name: desk-secret-{{ .name }}
+          secret:
+            secretName: {{ .name }}
+            defaultMode: 0440
+        {{- end }}
         {{- if .Values.live.enabled }}
         {{- range .Values.live.secrets }}
         - name: live-secret-{{ .name }}
@@ -237,3 +299,4 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- end }}
