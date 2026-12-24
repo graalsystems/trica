@@ -26,6 +26,16 @@ export interface OidcClient {
 
 export interface UiConfig {
   oidc: OidcClient | null;
+  /** Absent or null: the server has no service desk. */
+  desk?: DeskUi | null;
+}
+
+/** The service desk, as the page sees it (ADR 0074, ADR 0079). */
+export interface DeskUi {
+  /** True on the portal listener: there is no console behind this address. */
+  portal_only: boolean;
+  /** Where the console is, for those who work in both; "" when not configured. */
+  console_url: string;
 }
 
 export interface Endpoints {
@@ -57,10 +67,17 @@ export async function loadUiConfig(signal?: AbortSignal): Promise<UiConfig> {
     const res = await fetch("/ui-config.json", { credentials: "omit", cache: "no-store", signal, headers: { Accept: "application/json" } });
     if (!res.ok) return { oidc: null };
     const body: unknown = await res.json();
-    return { oidc: readOidc(body) };
+    return { oidc: readOidc(body), desk: readDesk(body) };
   } catch {
     return { oidc: null };
   }
+}
+
+function readDesk(body: unknown): DeskUi | null {
+  const d = (body as { desk?: Partial<DeskUi> | null } | null)?.desk;
+  if (!d || typeof d !== "object") return null;
+  const console = typeof d.console_url === "string" && /^https?:\/\//i.test(d.console_url) ? d.console_url : "";
+  return { portal_only: d.portal_only === true, console_url: console };
 }
 
 function readOidc(body: unknown): OidcClient | null {

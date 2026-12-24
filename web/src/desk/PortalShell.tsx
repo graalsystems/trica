@@ -1,0 +1,25 @@
+import { Route, Routes } from "react-router";
+import { useCan } from "../hooks";
+import { PortalLayout } from "./PortalLayout";
+import { CataloguePage } from "./CataloguePage";
+import { NoRightsPage } from "./NoRightsPage";
+import { PortalNotFoundPage } from "./PortalNotFoundPage";
+import { TicketsPage } from "./TicketsPage";
+import "../styles/portal.css";
+
+/**
+ * The portal of the service desk, at /portal. It is what the portal listener serves
+ * (ADR 0079), so it calls GET /me, /ui-config.json and /desk/ and nothing else.
+ */
+export function PortalShell() {
+  if (!useCan("desk.use")) return <NoRightsPage />;
+  return (
+    <Routes>
+      <Route element={<PortalLayout />}>
+        <Route index element={<CataloguePage />} />
+        <Route path="tickets" element={<TicketsPage />} />
+        <Route path="*" element={<PortalNotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}

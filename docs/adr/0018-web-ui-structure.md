@@ -84,3 +84,11 @@ is accepted and listed in the PR.
 - A page that needs an inline script, a remote font or an iframe needs an ADR amending the CSP.
 - Out of this ADR: rack elevations, floor plans, L2 topology (Cytoscape + ELK), export, the
   browser OIDC flow, end-to-end tests in a real browser.
+
+## Amendment (2026-12): a second shell, for the portal of the service desk
+
+The UI has two shells. The console (`Layout`) is unchanged. The portal of the service desk
+(ADR 0074) is a lazy chunk under `/portal`, outside `Layout`: its users have no right on the
+inventory and, on the portal listener (ADR 0079), there is nothing to call but `GET /api/v1/me`
+and `/api/v1/desk/`. The same build serves both; `/ui-config.json` tells the page whether there
+is a console behind the address (`desk.portal_only`), so no host name is read by the page.

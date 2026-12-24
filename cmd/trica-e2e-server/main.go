@@ -68,13 +68,16 @@ func run(addr string) error {
 		return fmt.Errorf("the real UI is not embedded: build it (make web-embed) and run with -tags webui")
 	}
 	issuer := "https://" + addr + "/idp"
-	ui, err := web.DefaultWithConfig(web.Config{OIDC: &web.OIDC{Issuer: issuer, ClientID: clientID}})
+	// The service desk is on, on a server that also serves the console (ADR 0079).
+	ui, err := web.DefaultWithConfig(web.Config{OIDC: &web.OIDC{Issuer: issuer, ClientID: clientID}, Desk: &web.Desk{}})
 	if err != nil {
 		return err
 	}
 	idp := newIDP(issuer)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", newAPI(idp.valid)))
+	// The service desk and GET /me know who signed in; more specific than the mock above.
+	mux.Handle("/api/v1/me", meHandler(idp))
 	mux.Handle("/idp/", idp)
 	mux.Handle("/", ui)
 
@@ -130,17 +133,18 @@ type grant struct {
 	nonce     string
 	redirect  string
 	client    string
+	user      string // the persona that signs in, "" for the console's usual user
 }
 
 type idp struct {
 	issuer string
 	mu     sync.Mutex
 	codes  map[string]grant // authorisation codes, single use
-	tokens map[string]bool  // access tokens issued
+	tokens map[string]string // access tokens issued, and whose they are
 }
 
 func newIDP(issuer string) *idp {
-	return &idp{issuer: issuer, codes: map[string]grant{}, tokens: map[string]bool{}}
+	return &idp{issuer: issuer, codes: map[string]grant{}, tokens: map[string]string{}}
 }
 
 func randomString() string {
@@ -153,9 +157,16 @@ func (p *idp) valid(token string) bool {
 	if token == pastedToken {
 		return true
 	}
+	_, ok := p.user(token)
+	return ok
+}
+
+// user is the persona a token was issued to.
+func (p *idp) user(token string) (string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.tokens[token]
+	u, ok := p.tokens[token]
+	return u, ok
 }
 
 func (p *idp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -188,9 +199,14 @@ func (p *idp) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "PKCE S256 is required", http.StatusBadRequest)
 		return
 	}
+	// There is no login form: a browser test says who signs in with a cookie.
+	user := ""
+	if c, err := r.Cookie(userCookie); err == nil {
+		user = c.Value
+	}
 	code := randomString()
 	p.mu.Lock()
-	p.codes[code] = grant{challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirect: redirect, client: clientID}
+	p.codes[code] = grant{challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirect: redirect, client: clientID, user: user}
 	p.mu.Unlock()
 	back := url.Values{"code": {code}, "state": {q.Get("state")}}
 	http.Redirect(w, r, redirect+"?"+back.Encode(), http.StatusFound) //nolint:gosec // redirect_uri is checked above: this origin, the one registered path
@@ -232,7 +248,7 @@ func (p *idp) token(w http.ResponseWriter, r *http.Request) {
 	}
 	access := "at-" + randomString()
 	p.mu.Lock()
-	p.tokens[access] = true
+	p.tokens[access] = g.user
 	p.mu.Unlock()
 	claims, _ := json.Marshal(map[string]any{"iss": p.issuer, "sub": "e2e-user", "aud": clientID, "nonce": g.nonce})
 	idToken := "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".c2ln" // unsigned: the API, not the page, verifies tokens

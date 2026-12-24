@@ -391,6 +391,23 @@ controls (above) appear to a caller who holds `propose`. The UI never writes the
 approving a proposal asks the engine to apply it, and a declaration is a batch the engine applies
 or queues.
 
+## The portal of the service desk
+
+`/portal` is the portal of the service desk (ADR 0074): a page of its own for the people who
+file requests, with a header and no sidebar, made for a phone too, in English and French. It is a
+separate chunk and calls only `GET /api/v1/me`, `/ui-config.json` and `/api/v1/desk/`, which is
+what the portal listener serves (ADR 0079).
+
+`/ui-config.json` carries `"desk": {"portal_only", "console_url"}` when the server has a `desk`
+block, and always on the portal listener (`portal_only: true`); without it there is no `desk` key.
+
+- On the portal listener every address leads to the portal. The link to the console there is
+  `desk.console_url`, for a caller who may read the inventory; without it there is no link.
+- On the main listener a caller with `desk.use` and no `read` is taken to the portal; one with
+  both gets the console, with a **Service desk** entry in its sidebar.
+- A caller without `desk.use` is told once, at `/portal`, that they have no access.
+- The portal is single sign-on only: its sign-in page has no field for a token.
+
 ## The API client
 
 `web/openapi.json` is a snapshot of `GET /api/v1/openapi.json`; `src/api/schema.gen.ts` is
@@ -492,6 +509,9 @@ the variant is not certain, the mounted table links to its page, the chooser sho
 painted fronts, a choice is previewed and applied (the mock keeps this one declaration, one device
 per browser engine), and the rack then draws the chosen face; the chooser of srv-v4 is checked with
 axe and pictured in both themes.
+
+`portal-shell.spec.ts` signs in to the portal on a phone-sized screen. There is no login form on
+the fake provider: a test says who signs in with the cookie `e2e_user`.
 
 ## Not in this version
 

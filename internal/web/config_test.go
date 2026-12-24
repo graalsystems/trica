@@ -130,3 +130,30 @@ func TestOIDCCallbackIsAClientRoute(t *testing.T) {
 		t.Fatalf("Referrer-Policy %q: the code in the URL must not leak", rp)
 	}
 }
+
+// Without a service desk the page is told nothing of one; with one, where it stands: a
+// portal listener, and where the console is.
+func TestConfigCarriesTheDesk(t *testing.T) {
+	if got := body(t, serve(t, http.MethodGet, "/ui-config.json")); strings.Contains(got, "desk") {
+		t.Fatalf("no desk, yet the config says %s", got)
+	}
+	h, err := web.NewWithConfig(testFS(), web.Config{Desk: &web.Desk{PortalOnly: true, ConsoleURL: "https://console.example.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ui-config.json", nil))
+	want := `"desk":{"portal_only":true,"console_url":"https://console.example.test"}`
+	if got := rec.Body.String(); !strings.Contains(got, want) {
+		t.Fatalf("config = %s, want %s in it", got, want)
+	}
+}
+
+// The portal makes a link of the address of the console: nothing but a web address.
+func TestConfigRefusesAConsoleURLThatIsNoWebAddress(t *testing.T) {
+	for _, u := range []string{"javascript:alert(1)", "//console.example.test", "https://u:p@console.example.test", "console"} {
+		if _, err := web.NewWithConfig(testFS(), web.Config{Desk: &web.Desk{ConsoleURL: u}}); err == nil {
+			t.Errorf("%q accepted", u)
+		}
+	}
+}

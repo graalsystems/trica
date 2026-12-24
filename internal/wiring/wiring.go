@@ -350,7 +350,7 @@ func (w *Wiring) runGraphRefresh(ctx context.Context, d server.Deps) error {
 }
 
 func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
-	h, err := w.webHandler(d)
+	h, err := w.webHandler(d, false)
 	if err != nil {
 		return err
 	}
@@ -362,8 +362,8 @@ func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
 }
 
 // webHandler serves the embedded web UI, on the main listener and behind the
-// portal's list of paths.
-func (w *Wiring) webHandler(d server.Deps) (http.Handler, error) {
+// portal's list of paths; portalOnly says which of the two.
+func (w *Wiring) webHandler(d server.Deps, portalOnly bool) (http.Handler, error) {
 	var cfg web.Config
 	if o := w.cfg.Web.OIDC; o != nil {
 		cfg.OIDC = &web.OIDC{Issuer: o.Issuer, ClientID: o.ClientID, Scopes: o.Scopes, Bearer: o.Bearer}
@@ -373,6 +373,12 @@ func (w *Wiring) webHandler(d server.Deps) (http.Handler, error) {
 		return nil, err
 	}
 	cfg.Theme = themeProvider{ts}
+	// The portal listener says so even without a desk block: there is no console behind it.
+	if dc := w.cfg.Desk; dc != nil {
+		cfg.Desk = &web.Desk{PortalOnly: portalOnly, ConsoleURL: dc.ConsoleURL}
+	} else if portalOnly {
+		cfg.Desk = &web.Desk{PortalOnly: true}
+	}
 	return web.DefaultWithConfig(cfg)
 }
 

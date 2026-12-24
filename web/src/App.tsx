@@ -4,7 +4,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { ApiError } from "./api/client";
 import { AuthGate } from "./auth";
 import { takeLanding } from "./auth/oidc";
-import { Layout } from "./components/Layout";
+import { ConsoleFace } from "./desk/ConsoleFace";
 import { I18nProvider, useI18n, type Locale } from "./i18n";
 import { CollectorInstancePage } from "./collectors/CollectorInstancePage";
 import { CollectorPage } from "./collectors/CollectorPage";
@@ -27,6 +27,9 @@ import { ThemesPage } from "./themes/ThemesPage";
 const TopologyShell = lazy(() =>
   import("./topology/TopologyShell").then((m) => ({ default: m.TopologyShell })),
 );
+
+// The portal of the service desk is its own chunk: it never loads the console's pages.
+const PortalShell = lazy(() => import("./desk/PortalShell").then((m) => ({ default: m.PortalShell })));
 
 // The Applications page is its own chunk too.
 const ApplicationsPage = lazy(() =>
@@ -89,12 +92,21 @@ function AfterSignIn() {
   return <Navigate to={to} replace />;
 }
 
-/** Every page has its own address: /objects?type=, /objects/:id, /applications, /search?q=, /discrepancies, /proposals/:id, /topology, /health, /collectors, /collectors/:kind/:name. */
+/** Every page has its own address: /objects?type=, /objects/:id, /applications, /search?q=, /discrepancies, /proposals/:id, /topology, /health, /collectors, /collectors/:kind/:name, and the portal of the service desk under /portal. */
 export function App() {
   return (
     <AuthGate>
       <Routes>
-        <Route element={<Layout />}>
+        <Route
+          path="portal/*"
+          element={
+            <Lazy>
+              <PortalShell />
+            </Lazy>
+          }
+        />
+        <Route path="oidc/callback" element={<AfterSignIn />} />
+        <Route element={<ConsoleFace />}>
           <Route index element={<HomePage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="objects" element={<ObjectsPage />} />
@@ -126,7 +138,6 @@ export function App() {
           <Route path="collectors/:kind" element={<CollectorPage />} />
           <Route path="collectors/:kind/:name" element={<CollectorInstancePage />} />
           <Route path="admin/themes" element={<ThemesPage />} />
-          <Route path="oidc/callback" element={<AfterSignIn />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
