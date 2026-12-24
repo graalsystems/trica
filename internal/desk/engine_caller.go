@@ -6,6 +6,7 @@ package desk
 // person does (file, decide, send to a provider, cancel, work a task) refuses it.
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/graalsystems/trica/internal/store"
@@ -71,9 +72,9 @@ func (e *Engine) Visible(ctx context.Context, ref string, by Viewer) (*Ticket, e
 	if err != nil {
 		return nil, err
 	}
-	d, err := e.definitions(ctx, e.Store.DB.Pool)
-	if err != nil {
-		return nil, err
+	d, err := e.inForce(ctx, e.Store.DB.Pool)
+	if err != nil || (d == nil && c.kind == memberSource) {
+		return nil, cmp.Or(err, store.ErrNotFound)
 	}
 	return visible(ctx, e.Store.DB.Pool, d, c, ref)
 }
