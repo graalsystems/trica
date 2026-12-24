@@ -263,6 +263,19 @@ live:
   secrets: []
   #  - name: metrics-credentials
 
+# What the service desk reads from files (docs/reference/configuration.md,
+# ADR 0074). The desk itself is turned on by config.desk; nothing here renders
+# when left empty.
+desk:
+  # An existing ConfigMap holding the request types, groups and catalogues (one
+  # key per file), mounted read-only at /etc/trica/desk. It needs
+  # config.desk.definitions_dir: /etc/trica/desk.
+  existingConfigMap: ""
+  # Existing Secrets to mount, each at /var/run/secrets/desk/<name>/ (one file
+  # per key). config.desk refers to them with file: references, never values.
+  secrets: []
+  #  - name: desk-credentials
+
 serviceAccount:
   create: true
   name: ""
