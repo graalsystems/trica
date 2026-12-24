@@ -178,3 +178,24 @@ main.portal-main {
   align-items: center;
   gap: 0.5rem;
 }
+
+.portal-handoff,
+.portal-steps details,
+.portal-steps .portal-task-form {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.portal-handoff figure {
+  margin: 0 0 0.5rem;
+}
+.portal-handoff-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--trica-line);
+  border-radius: 0.375rem;
+}
+.portal-task-form {
+  margin: 0.5rem 0;
+}

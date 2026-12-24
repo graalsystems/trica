@@ -18,6 +18,9 @@ export type Answer = S["DeskAnswer"];
 export type Inbox = S["DeskInbox"];
 export type CommentInput = S["DeskCommentInput"];
 export type Decision = S["DeskDecision"];
+export type Task = S["DeskTask"];
+export type Work = S["DeskWork"];
+export type Handoff = S["DeskHandoff"];
 export interface TicketPage {
   items: TicketSummary[];
   total: number;
@@ -26,6 +29,7 @@ export interface TicketPage {
 }
 
 const at = (ref: string) => `/desk/tickets/${encodeURIComponent(ref)}`;
+const atTask = (ref: string, task: string) => `${at(ref)}/tasks/${encodeURIComponent(task)}`;
 
 export const deskApi = {
   types: (signal?: AbortSignal) => request<Catalogue>("/desk/types", { signal }),
@@ -38,6 +42,15 @@ export const deskApi = {
   approvals: (signal?: AbortSignal) => request<Inbox>("/desk/approvals", { signal }),
   decide: (ref: string, approval: string, decision: Decision) =>
     request<Ticket>(`${at(ref)}/approvals/${encodeURIComponent(approval)}/decision`, { method: "POST", body: decision }),
+  tasks: (signal?: AbortSignal) => request<S["DeskQueue"]>("/desk/tasks", { signal }),
+  handoff: (ref: string, task: string, signal?: AbortSignal) => request<Handoff>(`${atTask(ref, task)}/handoff`, { signal }),
+  send: (ref: string, task: string, send: S["DeskSend"]) => request<Ticket>(`${atTask(ref, task)}/send`, { method: "POST", body: send }),
+  reference: (ref: string, task: string, reference: S["DeskReference"]) =>
+    request<Ticket>(`${atTask(ref, task)}/reference`, { method: "PUT", body: reference }),
+  complete: (ref: string, task: string, completion: S["DeskCompletion"]) =>
+    request<Ticket>(`${atTask(ref, task)}/complete`, { method: "POST", body: completion }),
+  reopen: (ref: string, turn: S["DeskTurn"]) => request<Ticket>(`${at(ref)}/reopen`, { method: "POST", body: turn }),
+  resolve: (ref: string, turn: S["DeskTurn"]) => request<Ticket>(`${at(ref)}/resolve`, { method: "POST", body: turn }),
   tickets: (query: { limit: number; offset: number }, signal?: AbortSignal) =>
     request<TicketPage>("/desk/tickets", { query: { scope: "mine", ...query }, signal }),
 };

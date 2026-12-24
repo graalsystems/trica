@@ -56,7 +56,11 @@ func meHandler(p *idp) http.Handler {
 		if !ok {
 			return
 		}
-		writeJSON(w, http.StatusOK, obj{"subject": who.subject, "kind": "user", "actions": who.actions})
+		me := obj{"subject": who.subject, "kind": "user", "actions": who.actions}
+		if who.may("desk.use") {
+			me["desk"] = obj{"groups": append([]string{}, who.groups...)}
+		}
+		writeJSON(w, http.StatusOK, me)
 	})
 }
 

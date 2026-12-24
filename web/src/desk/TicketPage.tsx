@@ -9,8 +9,11 @@ import { usePageTitle } from "../usePageTitle";
 import { deskApi, type Ticket } from "./api";
 import { CommentBox } from "./CommentBox";
 import { DecisionPanel } from "./DecisionPanel";
+import { webAddress } from "./links";
 import { LineState, TaskState, TicketState } from "./StatePill";
+import { TaskActions } from "./TaskActions";
 import { useAnswer, useMoney, useText } from "./text";
+import { TurnTicket } from "./TurnTicket";
 
 export function TicketPage() {
   const { key = "" } = useParams();
@@ -134,7 +137,24 @@ function TicketView({ ticket }: { ticket: Ticket }) {
               <li key={task.id}>
                 <span>{text(task.label, task.key)}</span>
                 <TaskState state={task.state} />
-                {task.external_ref ? <p className="hint">{t("desk.task.reference", { ref: task.external_ref })}</p> : null}
+                {task.external_ref ? (
+                  <p className="hint">
+                    {t("desk.task.reference", { ref: task.external_ref })}{" "}
+                    {webAddress(task.external_url) ? (
+                      <a href={webAddress(task.external_url)} target="_blank" rel="noreferrer noopener">
+                        {t("desk.handoff.open")}
+                      </a>
+                    ) : null}
+                  </p>
+                ) : null}
+                {task.handoff_text ? (
+                  <details>
+                    <summary>{t("desk.handoff.sentText")}</summary>
+                    <pre className="portal-handoff-text">{task.handoff_text}</pre>
+                  </details>
+                ) : null}
+                {task.result_note ? <p className="portal-body">{task.result_note}</p> : null}
+                <TaskActions ticket={ticket} task={task} />
               </li>
             ))}
           </ol>
@@ -157,6 +177,8 @@ function TicketView({ ticket }: { ticket: Ticket }) {
         {ticket.allowed.includes("comment") ? <CommentBox ticket={ticket} /> : null}
       </Card>
 
+      {ticket.allowed.includes("resolve") ? <TurnTicket ticket={ticket} turn="resolve" /> : null}
+      {ticket.allowed.includes("reopen") ? <TurnTicket ticket={ticket} turn="reopen" /> : null}
       {ticket.allowed.includes("cancel") ? <Cancel ticket={ticket} /> : null}
     </>
   );

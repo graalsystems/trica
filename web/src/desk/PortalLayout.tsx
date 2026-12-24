@@ -3,7 +3,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-rou
 import { useDeskUi } from "../auth/useUiConfig";
 import { Settings } from "../components/Settings";
 import { Icon } from "../components/ui/icons";
-import { useCan } from "../hooks";
+import type { Me } from "../api/types";
+import { useCan, useMe } from "../hooks";
 import { useI18n, type MessageKey } from "../i18n";
 
 /** The pages of the portal, as its header lists them. */
@@ -13,11 +14,17 @@ const PAGES: { to: string; label: MessageKey; end?: boolean }[] = [
   { to: "/portal/approvals", label: "desk.nav.approvals" },
 ];
 
+const WORK: (typeof PAGES)[number] = { to: "/portal/work", label: "desk.nav.work" };
+
 /** The frame of the portal: a header that wraps on a phone, no sidebar, no inventory search. */
 export function PortalLayout() {
   const { t } = useI18n();
   const desk = useDeskUi();
   const read = useCan("read");
+  // The work queue is the page of who belongs to a group; the server decides what is in it.
+  const me = useMe().data as Me | undefined;
+  const works = (me?.desk?.groups.length ?? 0) > 0;
+  const pages = works ? [...PAGES, WORK] : PAGES;
   const location = useLocation();
   const navigationType = useNavigationType();
   const mainRef = useRef<HTMLElement>(null);
@@ -53,7 +60,7 @@ export function PortalLayout() {
         </Link>
         <nav aria-label={t("nav.main")} className="portal-nav">
           <ul>
-            {PAGES.map((p) => (
+            {pages.map((p) => (
               <li key={p.to}>
                 <NavLink to={p.to} end={p.end} className="nav-link">
                   {t(p.label)}
