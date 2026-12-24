@@ -27,6 +27,9 @@ export const fr: Record<MessageKey, string> = {
   "theme.dark": "Sombre",
   "settings.signOut": "Se déconnecter",
 
+  "noAccess.title": "Aucun accès",
+  "noAccess.body": "Vous êtes connecté, mais votre compte n'a pas le droit de lire l'inventaire. Demandez un accès à un administrateur.",
+
   "login.title": "Connexion",
   "login.intro": "Collez un jeton d'API ou un jeton d'accès pour ouvrir l'inventaire. Il reste dans cet onglet uniquement.",
   "login.token": "Jeton d'accès",

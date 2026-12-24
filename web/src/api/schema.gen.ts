@@ -289,8 +289,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Who the caller is and which actions it holds (what a UI may offer; the server still checks every call).
-         * @description Requires the "read" action.
+         * Who the caller is and which actions it holds, possibly none (what a UI may offer; the server still checks every call).
+         * @description Requires authentication, and no action.
          */
         get: operations["getMe"];
         put?: never;
@@ -5342,7 +5342,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem401"];
-            403: components["responses"]["Problem403"];
             429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };

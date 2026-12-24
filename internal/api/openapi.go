@@ -103,10 +103,13 @@ func (s *Server) operation(g *schemaGen, rt route, types []string) (map[string]a
 		"tags":           []any{rt.Tag},
 		"x-trica-action": rt.Action,
 	}
-	if rt.Action == "" {
+	switch rt.Action {
+	case "":
 		op["security"] = []any{}
 		op["x-trica-action"] = "public"
-	} else {
+	case ActionAny:
+		op["description"] = "Requires authentication, and no action."
+	default:
 		op["description"] = fmt.Sprintf("Requires the %q action.", rt.Action)
 	}
 	if rt.Mutating {
@@ -161,7 +164,10 @@ func (s *Server) operation(g *schemaGen, rt route, types []string) (map[string]a
 	// The rate limiter stands in front of every route (internal/wiring).
 	errs = append(errs, http.StatusTooManyRequests, http.StatusInternalServerError)
 	if rt.Action != "" {
-		errs = append(errs, http.StatusUnauthorized, http.StatusForbidden)
+		errs = append(errs, http.StatusUnauthorized)
+		if rt.Action != ActionAny {
+			errs = append(errs, http.StatusForbidden)
+		}
 	}
 	for _, e := range errs {
 		responses[strconv.Itoa(e)] = map[string]any{"$ref": "#/components/responses/Problem" + strconv.Itoa(e)}

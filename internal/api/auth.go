@@ -23,6 +23,12 @@ const (
 	ActionAdmin = "admin"
 )
 
+// ActionAny is not an action but a route mode: the route needs an authenticated
+// caller and no right at all. It is for what every caller may ask about
+// themselves (GET /me); a route that reads or writes anything else names an
+// action. The Authorizer is never asked about it.
+const ActionAny = "any"
+
 // PrincipalKind tells humans from machines: it decides the source a batch is
 // attributed to.
 type PrincipalKind string
