@@ -19,12 +19,16 @@ import (
 	"github.com/graalsystems/trica/internal/store"
 )
 
-// Desk is the service desk as its MCP endpoint uses it; *desk.Engine implements it.
+// Desk is the service desk as its MCP endpoint uses it; *desk.Engine implements it. File
+// is a person's and Note writes an internal note: the engine refuses both to anybody else.
 type Desk interface {
 	Identify(ctx context.Context, by desk.Viewer) (*desk.Identity, error)
 	Types(ctx context.Context, by desk.Viewer) (int, []desk.Offered, error)
 	Search(ctx context.Context, by desk.Viewer, f desk.SearchFilter, limit, offset int) ([]desk.Ticket, int, error)
 	View(ctx context.Context, ref string, by desk.Viewer) (*desk.Details, error)
+	Plan(ctx context.Context, s desk.Submission, p *auth.Principal) (*desk.Preview, [][]string, error)
+	File(ctx context.Context, s desk.Submission, p *auth.Principal) (*desk.Ticket, bool, error)
+	Note(ctx context.Context, ref string, n desk.NewNote, by desk.Viewer) (*desk.Comment, bool, error)
 }
 
 // maxDeskAnswer bounds the JSON of an answer of a desk tool.

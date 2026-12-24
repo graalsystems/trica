@@ -33,3 +33,10 @@ action could decide a proposal, an API token with the `admin` scope included.
 decision. It is **off by default**: automations that decide proposals today keep working, and an
 operator who wants the guarantee turns it on. The server refuses to start with it and no
 interactive client, since nobody could then decide. MCP has no decision tool, with or without it.
+
+## Amendment (2026-12)
+
+The service desk's endpoint, `/mcp/desk` (ADR 0083), has two tools that write directly, with
+no proposal: a person files a ticket, which its approvals then govern, and a person or a
+software agent writes an internal note. Neither touches the inventory, and both are
+idempotent on a key the caller gives.

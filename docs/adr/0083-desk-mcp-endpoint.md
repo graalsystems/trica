@@ -27,6 +27,9 @@ apart.
   `internal/mcp/testdata/desk_tools.golden.json` pins them and a test fails when they change.
   A change is named in the release notes: clients close a tool whose definition changed until
   it is approved again. Read tools say `readOnlyHint: true`. Every tool has an output schema.
+- **Two writes** (amending ADR 0009). `desk_open_ticket` files as the person who calls, after
+  a preview that says who will approve; `desk_add_comment` writes an internal note, never a
+  public one. Both take an `action_key`, and the note the `expected_version` of the ticket.
 - **What the caller may do is data.** Every ticket answer lists `allowed` and `blocked`, the
   latter with a reason code (`human-only`, `not-eligible`, `not-in-group`, `not-allowed`,
   `invalid-transition`), so that an assistant sends the person to the console instead of

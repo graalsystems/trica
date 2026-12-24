@@ -10,6 +10,8 @@ const (
 	descDeskOptions  = "The options of a choice field of a request type, with their prices, filtered and paginated."
 	descDeskSearch   = "The tickets you may see, newest first, with what you may do on each."
 	descDeskTicket   = "One ticket you may see: answers, approvals, tasks and comments, with what you may do on it."
+	descDeskOpen     = "File a request or an incident as the person you act for. Call with confirm false first: it says who will approve and writes nothing. Call with confirm true and an action_key to file."
+	descDeskComment  = "Write an internal note on a ticket you work: a decision brief, a hand-off note, a draft of a public reply or a status. The requester never reads it."
 )
 
 // addDeskTools registers the tools of /mcp/desk.
@@ -20,4 +22,6 @@ func (s *Server) addDeskTools(srv *gosdk.Server, resolve resolver) {
 	addDesk(s, srv, resolve, "desk_lookup_options", descDeskOptions, false, s.toolDeskOptions)
 	addDesk(s, srv, resolve, "desk_search_tickets", descDeskSearch, false, s.toolDeskSearch)
 	addDesk(s, srv, resolve, "desk_get_ticket", descDeskTicket, false, s.toolDeskTicket)
+	addDesk(s, srv, resolve, "desk_open_ticket", descDeskOpen, true, s.toolDeskOpen)
+	addDesk(s, srv, resolve, "desk_add_comment", descDeskComment, true, s.toolDeskComment)
 }
