@@ -1,6 +1,7 @@
 package api
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -188,4 +189,146 @@ func (s *Server) hDeskDecide(c *call) error {
 	c.audited("desk.approval.decide", "desk/tickets/"+out.Key, map[string]any{"ticket": out.ID, "approval": approval,
 		"verdict": in.Verdict, "state": out.State})
 	return c.json(http.StatusOK, out)
+}
+
+func (s *Server) hDeskQueue(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	items, err := s.desk.Work(c.ctx(), by)
+	if err != nil {
+		return err
+	}
+	return c.json(http.StatusOK, DeskQueue{Items: items})
+}
+
+// deskTask reads the caller and the task a route names.
+func (s *Server) deskTask(c *call) (DeskCaller, string, error) {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return by, "", err
+	}
+	task, err := parseUUID(c.r.PathValue("task"), "task")
+	return by, task, err
+}
+
+func (s *Server) hDeskHandoff(c *call) error {
+	by, task, err := s.deskTask(c)
+	if err != nil {
+		return err
+	}
+	out, err := s.desk.Handoff(c.ctx(), by, c.r.PathValue("id"), task)
+	if err != nil {
+		return err
+	}
+	return c.json(http.StatusOK, out)
+}
+
+// deskChange answers a route that changes a ticket with the ticket. The record names the
+// request first, so that a refused one is on record too, then the ticket.
+func deskChange[T any](c *call, action string, details map[string]any, change func(in T) (DeskTicket, error)) error {
+	var in T
+	if err := decodeStrict(c.r.Body, &in); err != nil {
+		return err
+	}
+	c.audited(action, c.r.URL.Path, details)
+	out, err := change(in)
+	if err != nil {
+		return err
+	}
+	done := map[string]any{"ticket": out.ID, "state": out.State}
+	maps.Copy(done, details)
+	c.audited(action, "desk/tickets/"+out.Key, done)
+	return c.json(http.StatusOK, out)
+}
+
+func (s *Server) hDeskSend(c *call) error {
+	by, task, err := s.deskTask(c)
+	if err != nil {
+		return err
+	}
+	return deskChange(c, "desk.task.send", map[string]any{"task": task}, func(in DeskSend) (DeskTicket, error) {
+		return s.desk.Send(c.ctx(), by, c.r.PathValue("id"), task, in)
+	})
+}
+
+func (s *Server) hDeskReference(c *call) error {
+	by, task, err := s.deskTask(c)
+	if err != nil {
+		return err
+	}
+	return deskChange(c, "desk.task.reference", map[string]any{"task": task}, func(in DeskReference) (DeskTicket, error) {
+		return s.desk.SetReference(c.ctx(), by, c.r.PathValue("id"), task, in)
+	})
+}
+
+func (s *Server) hDeskComplete(c *call) error {
+	by, task, err := s.deskTask(c)
+	if err != nil {
+		return err
+	}
+	return deskChange(c, "desk.task.complete", map[string]any{"task": task}, func(in DeskCompletion) (DeskTicket, error) {
+		return s.desk.Complete(c.ctx(), by, c.r.PathValue("id"), task, in)
+	})
+}
+
+func (s *Server) hDeskReopen(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	return deskChange(c, "desk.ticket.reopen", map[string]any{}, func(in DeskTurn) (DeskTicket, error) {
+		return s.desk.Reopen(c.ctx(), by, c.r.PathValue("id"), in)
+	})
+}
+
+func (s *Server) hDeskResolve(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	return deskChange(c, "desk.ticket.resolve", map[string]any{}, func(in DeskTurn) (DeskTicket, error) {
+		return s.desk.Resolve(c.ctx(), by, c.r.PathValue("id"), in)
+	})
+}
+
+func (s *Server) hDeskDefinitions(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	out, err := s.desk.Definitions(c.ctx(), by)
+	if err != nil {
+		return err
+	}
+	return c.json(http.StatusOK, out)
+}
+
+func (s *Server) hDeskReload(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	c.audited("desk.definitions.reload", "desk/definitions", map[string]any{})
+	out, err := s.desk.Reload(c.ctx(), by)
+	if err != nil {
+		return err
+	}
+	c.audited("desk.definitions.reload", "desk/definitions", map[string]any{"revision": out.Revision, "activated": out.Activated})
+	return c.json(http.StatusOK, out)
+}
+
+func (s *Server) hDeskReassign(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	approval, err := parseUUID(c.r.PathValue("approval"), "approval")
+	if err != nil {
+		return err
+	}
+	return deskChange(c, "desk.approval.reassign", map[string]any{"approval": approval}, func(in DeskReassignment) (DeskTicket, error) {
+		return s.desk.Reassign(c.ctx(), by, c.r.PathValue("id"), approval, in)
+	})
 }

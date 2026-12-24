@@ -25,6 +25,8 @@ import (
 // answer it gives is checked against the OpenAPI document.
 type deskEnv struct {
 	*env
+	// dir is the definitions directory, which the administration reads.
+	dir      string
 	validate func(method, path, token, body string, r resp)
 }
 
@@ -46,11 +48,12 @@ func (e *deskEnv) person(name string, edit ...func(*auth.Principal, *api.Grant))
 func newDeskEnv(t *testing.T) *deskEnv {
 	t.Helper()
 	var engine *desk.Engine
-	e := &deskEnv{env: newEnv(t, reconcile.Policy{}, func(c *api.Config) {
-		engine = &desk.Engine{Store: &desk.Store{DB: c.Engine.Store}}
-		c.Desk = deskapi.New(engine, desk.ViaAPI)
-	})}
 	dir := t.TempDir()
+	e := &deskEnv{dir: dir, env: newEnv(t, reconcile.Policy{}, func(c *api.Config) {
+		engine = &desk.Engine{Store: &desk.Store{DB: c.Engine.Store}}
+		loader := &desk.Loader{Store: engine.Store, Dir: dir, Audit: &audit.Log{Store: c.Engine.Store}, OnActivate: engine.Reassess}
+		c.Desk = deskapi.New(engine, desk.ViaAPI, deskapi.Admin{Loader: loader})
+	})}
 	for _, name := range []string{"catalogs.yaml", "groups.yaml", "types.yaml"} {
 		raw, err := os.ReadFile(filepath.Join("../../docs/examples/desk", name))
 		if err != nil {

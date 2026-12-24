@@ -83,6 +83,21 @@ ticket the caller may not see is a 404.
 | `POST /desk/tickets/{id}/cancel` | Withdraw: the requester only |
 | `GET /desk/approvals` | The approval lines the caller may decide now |
 | `POST /desk/tickets/{id}/approvals/{approval}/decision` | `verdict` `approve` or `reject` (with a `reason`). Only a signed-in person: anything else is 403 `human-only` |
+| `GET /desk/tasks` | The work queue: unfinished tasks of the caller's groups, with what may be done on each |
+| `GET /desk/tickets/{id}/tasks/{task}/handoff` | The exact text that sending an external task hands to its provider, and its `digest`. Writes nothing |
+| `POST /desk/tickets/{id}/tasks/{task}/send` | `digest` of the text read, `reference` when already known. A signed-in person only; 409 `handoff-changed` when the text is no longer that one |
+| `PUT /desk/tickets/{id}/tasks/{task}/reference` | The reference the provider gave, or its correction |
+| `POST /desk/tickets/{id}/tasks/{task}/complete` | Record a task as done (`note`); the last one resolves the ticket |
+| `POST /desk/tickets/{id}/reopen` | `resolved` → `in_progress` within 7 days (409 `reopen-window-closed`), with an optional public `comment`: the requester or who works the ticket |
+| `POST /desk/tickets/{id}/resolve` | Resolve a ticket with no unfinished task (409 `tasks-pending`), such as a reopened one or an incident without tasks |
+
+Administration needs `desk.admin` and is served on the main listener only:
+
+| Method and path | What it does |
+|---|---|
+| `GET /desk/admin/definitions` | The definitions in force, and what the directory of this server holds: `in_force`, `pending`, `refused` (with why) or `unset` |
+| `POST /desk/admin/definitions/reload` | Activate the directory. A signed-in person only; 422 `definitions-refused`, 409 `no-definitions-directory` |
+| `POST /desk/admin/tickets/{id}/approvals/{approval}/reassign` | Move a requested approval line to another `group`, with a `reason` kept as an internal note. A signed-in administrator who is neither requester nor filer |
 
 ## Writes go through the engine
 
@@ -155,8 +170,9 @@ Every failure, including an unknown path and a wrong method, is an RFC 9457 prob
 
 The service desk adds: 403 `identity-incomplete`, `not-allowed`, `not-eligible`; 409
 `already-decided`, `not-requested`, `invalid-transition`, `stale-version`, `idempotency-reuse`,
-`handoff-changed`, `no-definitions`; 422 `invalid-form` (with `errors`, one `{field, message}`
-per answer), `no-approval-route`, `unknown-type`.
+`handoff-changed`, `no-definitions`, `reopen-window-closed`, `tasks-pending`,
+`no-definitions-directory`; 422 `invalid-form` (with `errors`, one `{field, message}`
+per answer), `no-approval-route`, `unknown-type`, `definitions-refused`.
 
 A panic in a handler is a 500 problem; the process keeps serving.
 

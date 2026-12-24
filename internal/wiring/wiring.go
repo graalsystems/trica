@@ -47,6 +47,9 @@ type Wiring struct {
 	deskOnce      sync.Once
 	desk          *desk.Engine
 
+	deskMetricsOnce sync.Once
+	deskMetrics     *deskMetrics
+
 	libOnce sync.Once
 	lib     *devicetypes.Index // nil when the library did not load
 
@@ -275,7 +278,7 @@ func (w *Wiring) mountAPI(mux *http.ServeMux, d server.Deps) error {
 		return err
 	}
 	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: c.authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
-		Desk:   w.deskService(d, desk.ViaAPI),
+		Desk:   w.deskService(d, desk.ViaAPI, w.deskAdmin(d, c.auditor.Log)),
 		Images: lib, Library: lib, Live: ls, Collectors: api.RegistryCollectors{InServer: targets},
 		Graph: c.cache, MapMaxStale: mapMaxStale, Themes: themeAdmin{ts},
 		HumanOnlyDecisions: w.cfg.Auth.HumanOnlyDecisions})

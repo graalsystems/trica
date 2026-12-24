@@ -31,7 +31,7 @@ auth:
     issuer: "`+issuer.URL+`"
     audience: [trica]
     interactive_clients: [trica-web]
-  group_roles: {staff: [requester]}
+  group_roles: {staff: [requester], owners: [desk-admin]}
 desk: {definitions_dir: `+dir+`}
 `, func(r *rig) { r.oidcClient = issuer.Client() })
 	r.metric("trica_desk_definitions_revision 1")
@@ -91,4 +91,18 @@ desk: {definitions_dir: `+dir+`}
 		t.Fatalf("approved: %d %+v", code, ticket)
 	}
 	refused(portal, "a second decision", approver, 409, "already-decided")
+
+	// Administration is on the main listener only, and a reload counts in the metrics.
+	owner := sign(map[string]any{"sub": "owner", "email": "owner@example.com", "email_verified": true,
+		"groups": []string{"owners"}, "azp": "trica-web"})
+	if code := on(portal, "POST", "/desk/admin/definitions/reload", owner, "", nil); code != http.StatusNotFound {
+		t.Errorf("reload on the portal: %d, want 404", code)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "groups.yaml"), []byte("not: definitions\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := on(r.base, "POST", "/desk/admin/definitions/reload", owner, "", &problem); code != http.StatusUnprocessableEntity {
+		t.Errorf("reload of a broken directory: %d %+v", code, problem)
+	}
+	r.metric(`trica_desk_definitions_refused_total{reason="invalid"} 1`)
 }

@@ -178,6 +178,11 @@ ADRs.
 - **Internal notes, the text handed to a provider and its link are for who works the ticket**:
   never for its requester, whatever their groups, desk administrators apart.
 - **The audit records of the desk hold identifiers, states and sizes**, never what was written.
+- **Handling is POST and PUT, never PATCH**: each act has its own route and rule.
+- **A resolved ticket is reopened within 7 days**, by its requester or who works it. Its tasks
+  stay done, so it is resolved again by an explicit act, allowed only when no task is unfinished.
+- **Reassigning a line decides nothing**: the line changes group, keeps its remaining fallbacks,
+  and a member of the group decides it under the usual rules.
 
 ## Consequences
 
