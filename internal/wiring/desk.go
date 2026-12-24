@@ -9,6 +9,7 @@ import (
 
 	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/desk"
+	"github.com/graalsystems/trica/internal/deskapi"
 	"github.com/graalsystems/trica/internal/server"
 	"github.com/graalsystems/trica/internal/store"
 )
@@ -55,7 +56,7 @@ func (w *Wiring) deskService(d server.Deps, via string) api.Desk {
 	if w.cfg.Desk == nil {
 		return nil
 	}
-	return NewDeskAPI(w.deskEngine(d), via)
+	return deskapi.New(w.deskEngine(d), via)
 }
 
 // runDesk activates the definitions of desk.definitions_dir once, at start (ADR 0074).

@@ -1,7 +1,6 @@
-package wiring
-
-// The adapter that serves internal/desk to the REST API (api.Desk, ADR 0025): the types
+// Package deskapi serves internal/desk to the REST API (api.Desk, ADR 0025): the types
 // of one become those of the other, and each refusal of the desk its problem.
+package deskapi
 
 import (
 	"context"
@@ -23,8 +22,8 @@ type deskAPI struct {
 
 var _ api.Desk = (*deskAPI)(nil)
 
-// NewDeskAPI serves e to the REST API; via is desk.ViaAPI or desk.ViaPortal.
-func NewDeskAPI(e *desk.Engine, via string) api.Desk { return &deskAPI{engine: e, via: via} }
+// New serves e to the REST API; via is desk.ViaAPI or desk.ViaPortal.
+func New(e *desk.Engine, via string) api.Desk { return &deskAPI{engine: e, via: via} }
 
 // viewer is the caller as the desk knows them. A token exchanged for a person has that
 // person's rights on the desk's assistant endpoint, not here.

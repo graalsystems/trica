@@ -16,8 +16,8 @@ import (
 	"github.com/graalsystems/trica/internal/audit"
 	"github.com/graalsystems/trica/internal/auth"
 	"github.com/graalsystems/trica/internal/desk"
+	"github.com/graalsystems/trica/internal/deskapi"
 	"github.com/graalsystems/trica/internal/reconcile"
-	"github.com/graalsystems/trica/internal/wiring"
 )
 
 // deskEnv is a server whose desk serves the example definitions, with principals that are
@@ -48,7 +48,7 @@ func newDeskEnv(t *testing.T) *deskEnv {
 	var engine *desk.Engine
 	e := &deskEnv{env: newEnv(t, reconcile.Policy{}, func(c *api.Config) {
 		engine = &desk.Engine{Store: &desk.Store{DB: c.Engine.Store}}
-		c.Desk = wiring.NewDeskAPI(engine, desk.ViaAPI)
+		c.Desk = deskapi.New(engine, desk.ViaAPI)
 	})}
 	dir := t.TempDir()
 	for _, name := range []string{"catalogs.yaml", "groups.yaml", "types.yaml"} {
