@@ -1,4 +1,4 @@
-# ADR-0074: Request types are strict files, in a closed format
+# ADR-0076: Request types are strict files, in a closed format
 
 - **Status**: accepted (2026-12)
 - **Concerns**: `internal/desk` (new), `docs/examples/desk`, [the format](../reference/desk-definitions.md).

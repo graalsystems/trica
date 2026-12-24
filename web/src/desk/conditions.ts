@@ -1,4 +1,4 @@
-// The closed condition language of the desk definitions (ADR 0074), evaluated in the
+// The closed condition language of the desk definitions (ADR 0076), evaluated in the
 // browser exactly as the server does (internal/desk/eval.go). The vectors of
 // internal/desk/testdata/conditions.json keep the two identical.
 

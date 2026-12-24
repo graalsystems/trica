@@ -65,6 +65,7 @@ func TestLoadConfigRejectsComponentMistakes(t *testing.T) {
 		"transport without ca_dir":   "transport: {addr: \":8443\", hosts: [h]}\n",
 		"transport without hosts":    "transport: {addr: \":8443\", ca_dir: /ca}\n",
 		"web oidc without client_id": "web: {oidc: {issuer: \"https://idp.example.test\"}}\n",
+		"trusted proxy not CIDR":     "http: {trusted_proxies: [\"10.0.0.1\"]}\n",
 		"unknown auth key":           "auth: {anonymous: true}\n",
 		"unknown transport key":      "transport: {insecure: true}\n",
 	} {
@@ -73,5 +74,16 @@ func TestLoadConfigRejectsComponentMistakes(t *testing.T) {
 				t.Fatal("accepted")
 			}
 		})
+	}
+}
+
+func TestLoadConfigTrustedProxies(t *testing.T) {
+	clearConfigEnv(t)
+	c, err := LoadConfig(writeFile(t, "c.yaml", "http: {trusted_proxies: [\"10.0.0.0/8\", \"fd00::/8\"]}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.HTTP.TrustedProxies) != 2 || c.HTTP.Addr != ":8080" {
+		t.Errorf("http = %+v", c.HTTP)
 	}
 }

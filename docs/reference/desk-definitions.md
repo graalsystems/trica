@@ -1,6 +1,6 @@
 # Desk definitions
 
-> Format `trica-desk`, version 1 ([ADR 0074](../adr/0074-desk-definitions-are-strict-files.md)).
+> Format `trica-desk`, version 1 ([ADR 0076](../adr/0076-desk-definitions-are-strict-files.md)).
 > So far no command and no server reads these files; the rules below are those of the
 > validator (`internal/desk`, see [What is refused](#what-is-refused)).
 
