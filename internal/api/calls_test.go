@@ -115,6 +115,16 @@ func (e *env) calls(t testing.TB, proposalID, discrepancyID int64) map[string]ca
 		"cancelDeskTicket":        {"POST", "/api/v1/desk/tickets/REQ-000001/cancel", ""},
 		"listDeskApprovals":       {"GET", "/api/v1/desk/approvals", ""},
 		"decideDeskApproval":      {"POST", "/api/v1/desk/tickets/REQ-000001/approvals/00000000-0000-4000-8000-000000000001/decision", `{"verdict":"approve"}`},
+		"listDeskTasks":           {"GET", "/api/v1/desk/tasks", ""},
+		"getDeskHandoff":          {"GET", "/api/v1/desk/tickets/REQ-000001/tasks/00000000-0000-4000-8000-000000000001/handoff", ""},
+		"sendDeskTask":            {"POST", "/api/v1/desk/tickets/REQ-000001/tasks/00000000-0000-4000-8000-000000000001/send", `{"digest":"x"}`},
+		"setDeskTaskReference":    {"PUT", "/api/v1/desk/tickets/REQ-000001/tasks/00000000-0000-4000-8000-000000000001/reference", `{"reference":"1"}`},
+		"completeDeskTask":        {"POST", "/api/v1/desk/tickets/REQ-000001/tasks/00000000-0000-4000-8000-000000000001/complete", `{}`},
+		"reopenDeskTicket":        {"POST", "/api/v1/desk/tickets/REQ-000001/reopen", `{}`},
+		"resolveDeskTicket":       {"POST", "/api/v1/desk/tickets/REQ-000001/resolve", `{}`},
+		"getDeskDefinitions":      {"GET", "/api/v1/desk/admin/definitions", ""},
+		"reloadDeskDefinitions":   {"POST", "/api/v1/desk/admin/definitions/reload", ""},
+		"reassignDeskApproval":    {"POST", "/api/v1/desk/admin/tickets/REQ-000001/approvals/00000000-0000-4000-8000-000000000001/reassign", `{"group":"x","reason":"y"}`},
 	}
 }
 

@@ -17,13 +17,25 @@ type deskAPI struct {
 	engine *desk.Engine
 	// via is how the tickets filed here reach the desk: desk.ViaPortal on the portal
 	// listener, desk.ViaAPI on the main one.
-	via string
+	via   string
+	admin Admin
+}
+
+// Admin is what administering the desk needs; its zero value is a server that has no
+// definitions directory.
+type Admin struct {
+	// Loader activates the definitions of the directory, as at start.
+	Loader *desk.Loader
+	// Reloaded, when set, is told the outcome of a reload, for the metrics.
+	Reloaded func(revision int, refused *desk.Refusal)
 }
 
 var _ api.Desk = (*deskAPI)(nil)
 
 // New serves e to the REST API; via is desk.ViaAPI or desk.ViaPortal.
-func New(e *desk.Engine, via string) api.Desk { return &deskAPI{engine: e, via: via} }
+func New(e *desk.Engine, via string, admin Admin) api.Desk {
+	return &deskAPI{engine: e, via: via, admin: admin}
+}
 
 // viewer is the caller as the desk knows them. A token exchanged for a person has that
 // person's rights on the desk's assistant endpoint, not here.
@@ -51,6 +63,8 @@ var deskRefusals = []struct {
 	{desk.ErrTransition, http.StatusConflict},
 	{desk.ErrHandoffChanged, http.StatusConflict},
 	{desk.ErrNoDefinitions, http.StatusConflict},
+	{desk.ErrReopenClosed, http.StatusConflict},
+	{desk.ErrTasksPending, http.StatusConflict},
 	{desk.ErrNoApprovalRoute, http.StatusUnprocessableEntity},
 	{desk.ErrUnknownType, http.StatusUnprocessableEntity},
 }
@@ -66,6 +80,8 @@ var deskDetails = map[error]string{
 	desk.ErrNoDefinitions:      "no definitions are in force: nothing can be filed",
 	desk.ErrNoApprovalRoute:    "no approval line applies to these answers",
 	desk.ErrUnknownType:        "there is no such request type",
+	desk.ErrReopenClosed:       "a ticket is reopened within 7 days of its resolution; file a new one",
+	desk.ErrTasksPending:       "the ticket has tasks that are not finished",
 }
 
 // deskError words an error of the desk for the API. Others are passed on: the API knows
@@ -338,14 +354,7 @@ func deskTicket(d *desk.Details) api.DeskTicket {
 		out.Approvals = append(out.Approvals, deskApproval(l))
 	}
 	for _, k := range d.Tasks {
-		label := api.DeskText{}
-		// A task keeps the position its type gave it.
-		if d.Type != nil && k.Seq <= len(d.Type.Tasks) {
-			label = deskText(d.Type.Tasks[k.Seq-1].Label)
-		}
-		out.Tasks = append(out.Tasks, api.DeskTask{ID: k.ID, Key: k.Key, Label: label, Kind: k.Kind, Group: k.Group,
-			Provider: k.Provider, State: k.State, ExternalRef: k.ExternalRef, ExternalURL: k.ExternalURL,
-			HandoffText: k.HandoffText, ResultNote: k.ResultNote, OpenedAt: k.OpenedAt, HandedAt: k.HandedAt, DoneAt: k.DoneAt})
+		out.Tasks = append(out.Tasks, deskTaskView(d.Type, k, d.TaskActions[k.ID]))
 	}
 	for _, c := range d.Comments {
 		out.Comments = append(out.Comments, deskComment(c))

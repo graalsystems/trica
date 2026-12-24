@@ -8,6 +8,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/graalsystems/trica/internal/api"
+	"github.com/graalsystems/trica/internal/audit"
 	"github.com/graalsystems/trica/internal/desk"
 	"github.com/graalsystems/trica/internal/deskapi"
 	"github.com/graalsystems/trica/internal/server"
@@ -50,13 +51,45 @@ func (w *Wiring) deskEngine(d server.Deps) *desk.Engine {
 	return w.desk
 }
 
+// deskMetricsOf is the metrics of the desk of this server, registered once.
+func (w *Wiring) deskMetricsOf(d server.Deps) *deskMetrics {
+	w.deskMetricsOnce.Do(func() { w.deskMetrics = newDeskMetrics(d.Metrics) })
+	return w.deskMetrics
+}
+
+// deskLoader activates the definitions of desk.definitions_dir, nil when there is none.
+// Who holds the lines awaiting approval follows the groups, in the same transaction.
+func (w *Wiring) deskLoader(d server.Deps, log *audit.Log) *desk.Loader {
+	if w.cfg.Desk.DefinitionsDir == "" {
+		return nil
+	}
+	e := w.deskEngine(d)
+	return &desk.Loader{Store: e.Store, Dir: w.cfg.Desk.DefinitionsDir, Audit: log, Log: d.Log, OnActivate: e.Reassess}
+}
+
 // deskService is what the REST API serves the desk from: nil without a desk block, and
 // its routes then answer 404.
-func (w *Wiring) deskService(d server.Deps, via string) api.Desk {
+// admin serves its administration, which the portal listener does not.
+func (w *Wiring) deskService(d server.Deps, via string, admin deskapi.Admin) api.Desk {
 	if w.cfg.Desk == nil {
 		return nil
 	}
-	return deskapi.New(w.deskEngine(d), via)
+	return deskapi.New(w.deskEngine(d), via, admin)
+}
+
+// deskAdmin is what the main listener administers the desk with.
+func (w *Wiring) deskAdmin(d server.Deps, log *audit.Log) deskapi.Admin {
+	if w.cfg.Desk == nil {
+		return deskapi.Admin{}
+	}
+	m := w.deskMetricsOf(d)
+	return deskapi.Admin{Loader: w.deskLoader(d, log), Reloaded: func(revision int, refused *desk.Refusal) {
+		if refused != nil {
+			m.refused.WithLabelValues(refused.Reason).Inc()
+			return
+		}
+		m.revision.Set(float64(revision))
+	}}
 }
 
 // runDesk activates the definitions of desk.definitions_dir once, at start (ADR 0074).
@@ -67,15 +100,13 @@ func (w *Wiring) runDesk(ctx context.Context, d server.Deps) error {
 	if err != nil {
 		return err
 	}
-	m := newDeskMetrics(d.Metrics)
+	m := w.deskMetricsOf(d)
 	s := w.deskEngine(d).Store
 	if w.cfg.Desk.DefinitionsDir == "" {
 		d.Log.Warn("desk.definitions_dir is not set: the desk has no definitions of its own to activate")
 		return nil
 	}
-	l := &desk.Loader{Store: s, Dir: w.cfg.Desk.DefinitionsDir, Audit: c.auditor.Log, Log: d.Log}
-	// Who holds the lines awaiting approval follows the groups, in the same transaction.
-	l.OnActivate = w.deskEngine(d).Reassess
+	l := w.deskLoader(d, c.auditor.Log)
 	for {
 		_, err := l.Load(ctx, deskActor)
 		var refused *desk.Refusal

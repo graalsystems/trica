@@ -29,6 +29,22 @@ type Desk interface {
 	// Membership is what GET /me says of the desk, nil when the caller has no identity
 	// the desk knows.
 	Membership(ctx context.Context, by DeskCaller) (*DeskMembership, error)
+
+	// Work is the unfinished tasks of the caller's groups.
+	Work(ctx context.Context, by DeskCaller) ([]DeskWork, error)
+	// Handoff is the exact text sending an external task would hand over.
+	Handoff(ctx context.Context, by DeskCaller, ref, task string) (DeskHandoff, error)
+	Send(ctx context.Context, by DeskCaller, ref, task string, in DeskSend) (DeskTicket, error)
+	SetReference(ctx context.Context, by DeskCaller, ref, task string, in DeskReference) (DeskTicket, error)
+	Complete(ctx context.Context, by DeskCaller, ref, task string, in DeskCompletion) (DeskTicket, error)
+	Reopen(ctx context.Context, by DeskCaller, ref string, in DeskTurn) (DeskTicket, error)
+	Resolve(ctx context.Context, by DeskCaller, ref string, in DeskTurn) (DeskTicket, error)
+
+	// Definitions says what is in force and what the directory holds.
+	Definitions(ctx context.Context, by DeskCaller) (DeskDefinitions, error)
+	// Reload activates the definitions of the directory.
+	Reload(ctx context.Context, by DeskCaller) (DeskReload, error)
+	Reassign(ctx context.Context, by DeskCaller, ref, approval string, in DeskReassignment) (DeskTicket, error)
 }
 
 // DeskCaller is who asks. Admin says the Authorizer gives them desk.admin.
@@ -248,6 +264,8 @@ type DeskTask struct {
 	OpenedAt    *time.Time `json:"opened_at,omitempty"`
 	HandedAt    *time.Time `json:"handed_at,omitempty"`
 	DoneAt      *time.Time `json:"done_at,omitempty"`
+	// Allowed are what the caller may do now on the task: complete, send, set_reference.
+	Allowed []string `json:"allowed"`
 }
 
 // DeskComment is one comment of a ticket.
@@ -300,4 +318,111 @@ type DeskDecision struct {
 	// Verdict is approve or reject.
 	Verdict string `json:"verdict"`
 	Reason  string `json:"reason,omitempty"`
+}
+
+// DeskWork is one unfinished task of the caller's groups.
+type DeskWork struct {
+	Ticket DeskTicketSummary `json:"ticket"`
+	Task   DeskTask          `json:"task"`
+}
+
+// DeskQueue lists the work that waits for the caller's groups, oldest ticket first.
+type DeskQueue struct {
+	Items []DeskWork `json:"items"`
+}
+
+// DeskHandoff is what sending an external task would do.
+type DeskHandoff struct {
+	Provider string `json:"provider"`
+	// Automatic says the desk delivers the request; otherwise the person pastes it at the
+	// provider, then says it is sent.
+	Automatic    bool   `json:"automatic"`
+	NewTicketURL string `json:"new_ticket_url,omitempty"`
+	// Reference, title and body are the exact text that leaves.
+	Reference string `json:"reference"`
+	Title     string `json:"title"`
+	Body      string `json:"body"`
+	// Digest names this text: sending gives it back.
+	Digest string `json:"digest"`
+}
+
+// DeskSend is the click of the person who read the text of a hand-off.
+type DeskSend struct {
+	Digest string `json:"digest"`
+	// Reference is the provider's, when the person already has it.
+	Reference string `json:"reference,omitempty"`
+}
+
+// DeskReference is the reference a provider gave.
+type DeskReference struct {
+	Reference string `json:"reference"`
+}
+
+// DeskCompletion records that a task is done.
+type DeskCompletion struct {
+	Note string `json:"note,omitempty"`
+}
+
+// DeskTurn reopens or resolves a ticket, with an optional public comment.
+type DeskTurn struct {
+	Comment string `json:"comment,omitempty"`
+}
+
+// DeskReassignment moves an approval line to another group. The reason is kept as an
+// internal note.
+type DeskReassignment struct {
+	Group  string `json:"group"`
+	Reason string `json:"reason"`
+}
+
+// DeskDefinitions is the state of the definitions of the desk.
+type DeskDefinitions struct {
+	// Active is what is in force, absent when nothing ever was.
+	Active *DeskActiveDefinitions `json:"active,omitempty"`
+	// Directory is what the definitions directory of this server holds now.
+	Directory DeskDirectory `json:"directory"`
+}
+
+// DeskActiveDefinitions is the set of definitions in force.
+type DeskActiveDefinitions struct {
+	Revision    int             `json:"revision"`
+	Digest      string          `json:"digest"`
+	ActivatedAt time.Time       `json:"activated_at"`
+	Types       []DeskTypeName  `json:"types"`
+	Groups      []DeskGroupSize `json:"groups"`
+}
+
+// DeskTypeName names a request type.
+type DeskTypeName struct {
+	Key   string   `json:"key"`
+	Kind  string   `json:"kind"`
+	Title DeskText `json:"title"`
+}
+
+// DeskGroupSize counts the members of a group.
+type DeskGroupSize struct {
+	Name    string `json:"name"`
+	People  int    `json:"people"`
+	Sources int    `json:"sources"`
+}
+
+// DeskDirectory is what a reload would read.
+type DeskDirectory struct {
+	// State is in_force (the directory holds what is in force), pending (a reload would
+	// activate it), refused (a reload would be refused) or unset (no directory).
+	State    string `json:"state"`
+	Revision int    `json:"revision,omitempty"`
+	// Reason and detail say why a directory is refused: invalid, stale or conflict.
+	Reason string `json:"reason,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// DeskReload is what a reload did.
+type DeskReload struct {
+	// Activated is false when the directory holds what is already in force.
+	Activated        bool `json:"activated"`
+	Revision         int  `json:"revision"`
+	PreviousRevision int  `json:"previous_revision"`
+	// GroupsChanged names the groups whose members changed.
+	GroupsChanged []string `json:"groups_changed"`
 }

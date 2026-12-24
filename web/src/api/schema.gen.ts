@@ -164,6 +164,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/desk/admin/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The definitions in force, and what the definitions directory holds now.
+         * @description Requires the "desk.admin" action.
+         */
+        get: operations["getDeskDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/admin/definitions/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate the definitions of the directory. The act of a signed-in person.
+         * @description Requires the "desk.admin" action.
+         */
+        post: operations["reloadDeskDefinitions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/admin/tickets/{id}/approvals/{approval}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a requested approval line to another group, with a reason. The act of a signed-in administrator who is neither the requester nor the filer.
+         * @description Requires the "desk.admin" action.
+         */
+        post: operations["reassignDeskApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/desk/approvals": {
         parameters: {
             query?: never;
@@ -176,6 +236,26 @@ export interface paths {
          * @description Requires the "desk.use" action.
          */
         get: operations["listDeskApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The work queue: the unfinished tasks of the caller's groups.
+         * @description Requires the "desk.use" action.
+         */
+        get: operations["listDeskTasks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -302,6 +382,126 @@ export interface paths {
          * @description Requires the "desk.use" action.
          */
         post: operations["addDeskComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tickets/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a resolved ticket back in progress, within 7 days of its resolution.
+         * @description Requires the "desk.use" action.
+         */
+        post: operations["reopenDeskTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tickets/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a ticket whose tasks are all finished, such as a reopened one.
+         * @description Requires the "desk.use" action.
+         */
+        post: operations["resolveDeskTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tickets/{id}/tasks/{task}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a task as done, by a member of its group. The last one resolves the ticket.
+         * @description Requires the "desk.use" action.
+         */
+        post: operations["completeDeskTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tickets/{id}/tasks/{task}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The exact text that sending an external task would hand to its provider. Writes nothing.
+         * @description Requires the "desk.use" action.
+         */
+        get: operations["getDeskHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tickets/{id}/tasks/{task}/reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record or correct the reference the provider gave for a task it holds.
+         * @description Requires the "desk.use" action.
+         */
+        put: operations["setDeskTaskReference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tickets/{id}/tasks/{task}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand an external task to its provider, once. The act of a signed-in person who read the text: its digest is refused when the text changed.
+         * @description Requires the "desk.use" action.
+         */
+        post: operations["sendDeskTask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3564,6 +3764,14 @@ export interface components {
             result?: components["schemas"]["ApplyResult"];
             status: string;
         };
+        DeskActiveDefinitions: {
+            /** Format: date-time */
+            activated_at: string;
+            digest: string;
+            groups: components["schemas"]["DeskGroupSize"][];
+            revision: number;
+            types: components["schemas"]["DeskTypeName"][];
+        };
         DeskAnswer: {
             choices: components["schemas"]["DeskChoice"][];
             currency?: string;
@@ -3634,9 +3842,22 @@ export interface components {
             idempotency_key?: string;
             visibility?: string;
         };
+        DeskCompletion: {
+            note?: string;
+        };
         DeskDecision: {
             reason?: string;
             verdict: string;
+        };
+        DeskDefinitions: {
+            active?: components["schemas"]["DeskActiveDefinitions"];
+            directory: components["schemas"]["DeskDirectory"];
+        };
+        DeskDirectory: {
+            detail?: string;
+            reason?: string;
+            revision?: number;
+            state: string;
         };
         DeskDuplicate: {
             /** Format: date-time */
@@ -3667,6 +3888,20 @@ export interface components {
             idempotency_key?: string;
             type: string;
         };
+        DeskGroupSize: {
+            name: string;
+            people: number;
+            sources: number;
+        };
+        DeskHandoff: {
+            automatic: boolean;
+            body: string;
+            digest: string;
+            new_ticket_url?: string;
+            provider: string;
+            reference: string;
+            title: string;
+        };
         DeskInbox: {
             items: components["schemas"]["DeskWaiting"][];
         };
@@ -3688,7 +3923,28 @@ export interface components {
             title: string;
             type: string;
         };
+        DeskQueue: {
+            items: components["schemas"]["DeskWork"][];
+        };
+        DeskReassignment: {
+            group: string;
+            reason: string;
+        };
+        DeskReference: {
+            reference: string;
+        };
+        DeskReload: {
+            activated: boolean;
+            groups_changed: string[];
+            previous_revision: number;
+            revision: number;
+        };
+        DeskSend: {
+            digest: string;
+            reference?: string;
+        };
         DeskTask: {
+            allowed: string[];
             /** Format: date-time */
             done_at?: string;
             external_ref?: string;
@@ -3753,6 +4009,9 @@ export interface components {
             updated_at: string;
             version: number;
         };
+        DeskTurn: {
+            comment?: string;
+        };
         DeskType: {
             amount_from?: string;
             description: {
@@ -3764,6 +4023,13 @@ export interface components {
             may_file: boolean;
             may_file_for_others: boolean;
             revision: number;
+            title: {
+                [key: string]: string;
+            };
+        };
+        DeskTypeName: {
+            key: string;
+            kind: string;
             title: {
                 [key: string]: string;
             };
@@ -3783,6 +4049,10 @@ export interface components {
         DeskWaiting: {
             approval: components["schemas"]["DeskApproval"];
             duplicates: components["schemas"]["DeskDuplicate"][];
+            ticket: components["schemas"]["DeskTicketSummary"];
+        };
+        DeskWork: {
+            task: components["schemas"]["DeskTask"];
             ticket: components["schemas"]["DeskTicketSummary"];
         };
         DeviceAirflow: {
@@ -5543,6 +5813,99 @@ export interface operations {
             500: components["responses"]["Problem500"];
         };
     };
+    getDeskDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskDefinitions"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    reloadDeskDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskReload"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    reassignDeskApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+                /** @description Identifier of the approval line. */
+                approval: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskReassignment"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskTicket"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
     listDeskApprovals: {
         parameters: {
             query?: never;
@@ -5559,6 +5922,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeskInbox"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    listDeskTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskQueue"];
                 };
             };
             400: components["responses"]["Problem400"];
@@ -5810,6 +6199,226 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeskComment"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    reopenDeskTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskTurn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskTicket"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    resolveDeskTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskTurn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskTicket"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    completeDeskTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+                /** @description Identifier of the task. */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskCompletion"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskTicket"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    getDeskHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+                /** @description Identifier of the task. */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskHandoff"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    setDeskTaskReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+                /** @description Identifier of the task. */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskReference"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskTicket"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    sendDeskTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+                /** @description Identifier of the task. */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskSend"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskTicket"];
                 };
             };
             400: components["responses"]["Problem400"];
