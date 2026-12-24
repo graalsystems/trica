@@ -80,7 +80,8 @@ func (a *Authorizer) Allow(p api.Principal, action, objType, site string) bool {
 func toAPI(p *auth.Principal) (api.Principal, error) {
 	switch p.Kind {
 	case auth.KindUser:
-		return api.Principal{Subject: strings.TrimPrefix(p.Subject, "user:"), Kind: api.KindUser, Credential: p}, nil
+		return api.Principal{Subject: strings.TrimPrefix(p.Subject, "user:"), Kind: api.KindUser, Credential: p,
+			Email: p.Email, Name: p.Name, Interactive: p.Interactive}, nil
 	case auth.KindToken:
 		id := strings.TrimPrefix(p.Subject, "token:")
 		src := p.Source
@@ -106,11 +107,15 @@ func bearer(r *http.Request) (string, bool) {
 // limit rate-limits next per principal. It authenticates the request first, so
 // that the bucket is the principal's, and leaves the verified principal in the
 // context for Authorizer.Principal. A request that does not authenticate is
-// limited by peer address (auth.RateLimiter's rule) and passed on: the handler
-// answers 401 itself, so the response format stays the API's or MCP's own. Why
+// limited by client address (auth.RateLimiter's rule) and passed on: the handler
+// answers 401 itself, so the response format stays the API's or MCP's own; refuse, when not
+// nil, writes the 429 in that format. Why
 // it did not authenticate goes to the audit Slot, for the refusal's entry.
-func limit(l *auth.RateLimiter, a *Authorizer, next http.Handler) http.Handler {
+func limit(l *auth.RateLimiter, a *Authorizer, next http.Handler, refuse http.HandlerFunc) http.Handler {
 	limited := l.Middleware(next)
+	if refuse != nil {
+		limited = l.MiddlewareRefusing(next, refuse)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := bearer(r)
 		if !ok {

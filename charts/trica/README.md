@@ -1,15 +1,17 @@
 # trica Helm chart
 
 Deploys the trica server. PostgreSQL is external; the chart reads its URL from an existing
-Secret and refuses to render without one.
+Secret and refuses to render a server without one (`server.enabled: false` installs a remote
+collector only).
 
 ```bash
 helm install trica ./charts/trica -n trica --set database.existingSecret=trica-db
 ```
 
 Nothing in the chart is specific to one site: no secret manager, policy engine, CNI or ingress
-controller is assumed. `values.schema.json` rejects unknown and mistyped keys. Two example values
-files are in [`examples/`](examples/): [`minimal.yaml`](examples/minimal.yaml) (the database Secret
+controller is assumed. `values.schema.json` rejects unknown and mistyped keys. Three example values
+files are in [`examples/`](examples/): [`remote-collector.yaml`](examples/remote-collector.yaml) (a
+collector without a server), [`minimal.yaml`](examples/minimal.yaml) (the database Secret
 and the image, nothing else) and [`production.yaml`](examples/production.yaml) (Ingress, OIDC,
 restricted NetworkPolicy, collectors, transport). Where the image comes from is in
 [getting started](../../docs/getting-started.md#the-image).
@@ -18,11 +20,14 @@ restricted NetworkPolicy, collectors, transport). Where the image comes from is 
 
 | Key | Default | Meaning |
 |---|---|---|
-| `database.existingSecret` | `""` (required) | Secret holding the PostgreSQL URL. Mounted as a file, never as an environment variable. |
+| `server.enabled` | `true` | `false` installs no server (no Deployment, Service, ConfigMap, NetworkPolicy or database): a [remote collector](#remote-collector) only. The chart refuses `collect`, `transport`, `live`, `ingress`, `backup`, `serviceMonitor` and `podDisruptionBudget` then. |
+| `strategy` | `{}` | The server Deployment's update strategy. `{type: Recreate}` when the transport CA claim is ReadWriteOnce: a rolling update would wait for the volume. |
+| `database.existingSecret` | `""` (required with a server) | Secret holding the PostgreSQL URL. Mounted as a file, never as an environment variable. |
 | `database.urlKey` | `database-url` | Key of that Secret. |
 | `config` | see `values.yaml` | Server configuration ([reference](../../docs/reference/configuration.md)); `http.addr` and `database.url_file` are set by the chart. |
 | `schemaOverlays` | `{}` | Custom schema files, one key per file, mounted under `/etc/trica/schema/`. |
 | `image.repository` / `tag` / `digest` | `ghcr.io/graalsystems/trica` / appVersion / `""` | A digest takes precedence over the tag. |
+| `hostAliases` | `[]` | Extra `/etc/hosts` entries of the server pod (`ip` and `hostnames`, rendered as is): pin a name, e.g. the OIDC issuer, to an internal address when DNS answers one the pod cannot reach. The name in the URL, and so TLS verification, is unchanged. Does not apply to the backup CronJob. With `networkPolicy.egressTo` set, allow that address there. |
 | `replicaCount` | `1` | Migrations and the sweep are safe with several replicas (ADR 0014). |
 | `service.type` / `port` | `ClusterIP` / `8080` | |
 | `ingress.enabled` | `false` | An Ingress for the HTTP port (UI, API, MCP); needs `ingress.hosts`. With the default NetworkPolicy, add the ingress controller's namespace to `networkPolicy.ingressFrom`. |
@@ -55,11 +60,13 @@ restricted NetworkPolicy, collectors, transport). Where the image comes from is 
 | `live.enabled` | `false` | The live topology overlay ([reference](../../docs/reference/configuration.md#live-topology-overlay), ADR 0041): the server reads link throughput and state from a Prometheus-compatible endpoint. Needs `live.config.url` and `live.config.sources`. |
 | `live.config` | `{}` | The server's `live` block, rendered as is and checked by the values schema. Credentials are `file:` references to `live.secrets`, never values. |
 | `live.secrets` | `[]` | Existing Secrets to mount at `/var/run/secrets/live/<name>/` (one file per key), for `live.config`'s `file:` references. |
+| `desk.existingConfigMap` | `""` | An existing ConfigMap holding the service desk definitions (one key per file), mounted read-only at `/etc/trica/desk` (a directory mount). The render fails unless `config.desk.definitions_dir` is that path ([Service desk](#service-desk)). |
+| `desk.secrets` | `[]` | Existing Secrets to mount at `/var/run/secrets/desk/<name>/` (one file per key), for the `file:` references of `config.desk`. |
 | `backup.enabled` | `false` | Renders the backup CronJob below. |
 | `backup.schedule` | `17 2 * * *` | Cron schedule. |
 | `backup.existingClaim` | `""` (required when enabled) | PersistentVolumeClaim receiving the archives. |
 | `backup.subPath` | `""` | Subdirectory of the claim. |
-| `backup.image.repository` / `tag` | `ghcr.io/graalsystems/trica-ops` / appVersion | The `ops` image (`docker build --target ops .`): the server binary plus `pg_dump` 17. Build it with that command when you cannot pull it. |
+| `backup.image.repository` / `tag` | `ghcr.io/graalsystems/trica-ops` / appVersion | The `ops` image (`docker build --target ops .`): the server binary plus `pg_dump` 18. Build it with that command when you cannot pull it. |
 
 ## First token
 
@@ -99,7 +106,8 @@ collect:
       password: file:/var/run/secrets/collect/arista-credentials/password
 ```
 
-For devices the cluster cannot reach, run `trica collector` next to them instead.
+For devices the cluster cannot reach, run `trica collector` next to them instead
+([remote collector](#remote-collector)).
 
 A `unifi` target reads the UniFi Site Manager cloud API, not a device: the server pod needs egress to
 `api.ui.com:443` (an `ipBlock` of `0.0.0.0/0` on port 443 with `networkPolicy.egressTo` set, since a
@@ -107,6 +115,40 @@ NetworkPolicy cannot name a host, or an `HTTPS_PROXY`). Its API key is a file re
 for instance `collect.secrets: [{name: unifi-key}]` mounted at `/var/run/secrets/collect/unifi-key/key`.
 
 A `unifi` target with `options.api: network` reads a console on the LAN, which the cluster usually cannot reach: run it with `trica collector` next to the console (ADR 0060).
+
+## Remote collector
+
+`remoteCollector` runs [`trica collector`](../../docs/reference/collectors.md#mode-2-a-remote-collector)
+as a Deployment of one replica, for equipment the server cannot reach, or to keep equipment
+credentials off the server's pod. The steps (CA, one token per target) are in the
+[reference](../../docs/reference/collectors.md#on-kubernetes); an install without a server is
+[`examples/remote-collector.yaml`](examples/remote-collector.yaml). The image, pull secrets,
+security contexts and grace period are the release's; everything else is its own.
+
+The chart renders no NetworkPolicy for the collector: restrict its egress (equipment, DNS, the
+server's transport port) with your own, selecting `app.kubernetes.io/name: trica-remote-collector`.
+With the server's NetworkPolicy and a collector of another namespace, list that namespace in
+`transport.ingressFrom`.
+
+| Key (under `remoteCollector.`) | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | Renders the Deployment, ConfigMap, ServiceAccount and state claim. |
+| `serverUrl` | `""` (required) | `https://host:port` of the server's transport. |
+| `serverName` | `""` | Name checked in the server certificate, one of `transport.hosts`; needed when `serverUrl` is an address. |
+| `ca.existingConfigMap` / `key` | `""` (required) / `ca.pem` | The server's CA certificate, from `trica enrol ca`. |
+| `targets` or `targetsConfigMap` / `targetsKey` | `[]` / `""` / `targets.yaml` | What to collect, one of the two, as `collect.*`. |
+| `secrets` / `configMaps` | `[]` | As `collect.secrets` and `collect.configMaps`, mounted at the same paths, so a target moves unchanged. |
+| `enrolment.existingSecret` | `""` | Secret of one-time tokens, key `<kind>_<name>` per target, mounted at `/var/run/secrets/enrol/`. Optional for the pod: delete it once enrolled. |
+| `enrolment.files` | `{}` | Source (`arista:sw-a1`) to another key; required with `targetsConfigMap`. |
+| `state.existingClaim` | `""` | Claim for the state directory (certificates, keys, spool). Empty: the chart creates `<name>-state`, kept on uninstall. |
+| `state.size` / `storageClassName` | `2Gi` / `""` | Of the created claim. A spool holds up to 64 MiB per target. |
+| `strategy` | `{type: Recreate}` | The claim is ReadWriteOnce. |
+| `logLevel` / `flushInterval` | `info` / `""` (30s) | |
+| `metrics.port` | `9102` | `/metrics` and the readiness probe on it; `0` turns both off. No Service or ServiceMonitor: scrape the pod. |
+| `serviceAccount.create` / `name` / `annotations` | `true` / `""` / `{}` | Its own account, never the server's. |
+| `kubernetes.rbac.enabled` / `argocd` / `argocdNamespace` | `false` / `false` / `argocd` | The same read-only role as `collect.kubernetes.rbac`, bound to the collector's account, for an `in-cluster` target; mounts the token. |
+| `kubernetes.serviceAccountToken` | `false` | Mounts the token when the rights are granted outside the chart. |
+| `resources`, `podAnnotations`, `podLabels`, `nodeSelector`, `tolerations`, `affinity` | | Of the collector's pod. |
 
 ## Live topology
 
@@ -128,6 +170,29 @@ live:
       - kind: arista
         matchers: {job: arista-exporter}
 ```
+
+## Service desk
+
+The desk is turned on by `config.desk` and needs `config.auth.oidc.interactive_clients`
+([ADR 0074](../../docs/adr/0074-service-desk-module.md)). Its definitions are files in a ConfigMap
+you create (`kubectl create configmap trica-desk --from-file=my-definitions/`), its credentials are
+files of Secrets you create; the chart holds neither.
+
+```yaml
+desk:
+  existingConfigMap: trica-desk
+  secrets: [{name: desk-credentials}]
+config:
+  auth:
+    oidc:
+      issuer: https://sso.example.com/realms/example
+      audience: [trica]
+      interactive_clients: [trica-ui]
+  desk:
+    definitions_dir: /etc/trica/desk
+```
+
+A Secret listed in `desk.secrets` is read at `/var/run/secrets/desk/<name>/<key>`.
 
 ## Backup
 
@@ -158,6 +223,15 @@ config:
   web:
     oidc:
       client_id: trica-ui
+```
+
+When the server pod cannot reach the address DNS gives for the issuer, pin its name to one it can
+reach with `hostAliases`:
+
+```yaml
+hostAliases:
+  - ip: 192.0.2.10
+    hostnames: [sso.example.org]
 ```
 
 ## Tests

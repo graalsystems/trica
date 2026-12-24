@@ -9,6 +9,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -43,6 +44,21 @@ type snapshot struct {
 	vmis         []unstructured.Unstructured
 	// apps are the Argo CD Applications, read when the argocd option is on.
 	apps []unstructured.Unstructured
+	// claims and classes are read when links_storage is set.
+	claims  []corev1.PersistentVolumeClaim
+	classes []storagev1.StorageClass
+	// networkPolicies are read when links_network_policies is set.
+	networkPolicies []networkingv1.NetworkPolicy
+	// ciliumPolicies are read when links_cilium is on; noCiliumPolicies
+	// says the cluster does not have the resource.
+	ciliumPolicies   []unstructured.Unstructured
+	noCiliumPolicies bool
+	// capped are the subjects the egress links were cut for.
+	capped []capped
+	// virtualServers are read when endpoints_nginx is on;
+	// noVirtualServers says the cluster does not have the resource.
+	virtualServers   []unstructured.Unstructured
+	noVirtualServers bool
 
 	problems problems
 	// warnings are what the run noticed and that does not make it partial:
@@ -146,6 +162,56 @@ func gather(ctx context.Context, cl *clients, finishedPods bool, cfg *config) (*
 			})
 		return err
 	})
+
+	if len(cfg.linksStorage) > 0 {
+		// Not optional either: asked for, so a refused read is a failed one.
+		step("persistentvolumeclaims", false, func() (err error) {
+			s.claims, err = listAll(ctx, core.PersistentVolumeClaims(metav1.NamespaceAll).List,
+				func(l *corev1.PersistentVolumeClaimList) ([]corev1.PersistentVolumeClaim, string) {
+					return l.Items, l.Continue
+				})
+			return err
+		})
+		step("storageclasses", false, func() (err error) {
+			s.classes, err = listAll(ctx, cl.kube.StorageV1().StorageClasses().List,
+				func(l *storagev1.StorageClassList) ([]storagev1.StorageClass, string) { return l.Items, l.Continue })
+			return err
+		})
+	}
+
+	if cfg.linksNetworkPolicies {
+		step("networkpolicies", false, func() (err error) {
+			s.networkPolicies, err = listAll(ctx, net.NetworkPolicies(metav1.NamespaceAll).List,
+				func(l *networkingv1.NetworkPolicyList) ([]networkingv1.NetworkPolicy, string) {
+					return l.Items, l.Continue
+				})
+			return err
+		})
+	}
+
+	if cfg.linksCilium {
+		// Optional: a cluster without Cilium has none.
+		step("ciliumnetworkpolicies.cilium.io", true, func() (err error) {
+			s.ciliumPolicies, err = listAll(ctx, cl.dyn.Resource(ciliumResource).Namespace(metav1.NamespaceAll).List,
+				func(l *unstructured.UnstructuredList) ([]unstructured.Unstructured, string) {
+					return l.Items, l.GetContinue()
+				})
+			s.noCiliumPolicies = err != nil && notInstalled(err)
+			return err
+		})
+	}
+
+	if cfg.endpointsNginx {
+		// Optional, as KubeVirt is: a cluster without the CRD has none.
+		step("virtualservers.k8s.nginx.org", true, func() (err error) {
+			s.virtualServers, err = listAll(ctx, cl.dyn.Resource(virtualServerResource).Namespace(metav1.NamespaceAll).List,
+				func(l *unstructured.UnstructuredList) ([]unstructured.Unstructured, string) {
+					return l.Items, l.GetContinue()
+				})
+			s.noVirtualServers = err != nil && notInstalled(err)
+			return err
+		})
+	}
 
 	if cfg.argocd {
 		// Not optional: the operator asked for it, so an Argo CD that is not

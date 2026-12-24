@@ -19,7 +19,7 @@ func (s *Server) hMe(c *call) error {
 	if c.p.Kind == KindToken {
 		out.Source = c.p.Source
 	}
-	for _, a := range []string{ActionRead, ActionPropose, ActionApprove, ActionAdmin} {
+	for _, a := range []string{ActionRead, ActionPropose, ActionApprove, ActionAdmin, ActionDeskUse, ActionDeskAdmin} {
 		if s.auth.Allow(c.p, a, "", "") {
 			out.Actions = append(out.Actions, a)
 		}

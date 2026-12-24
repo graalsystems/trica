@@ -17,7 +17,7 @@ const deskUse = `usage: trica desk check DIR
        trica desk plan DIR --type KEY --requester EMAIL [--filer EMAIL] [--answer FIELD=VALUE]...
        trica desk lock [--check] DIR`
 
-// runDesk is `trica desk`: the checks of the desk definitions (ADR 0074), made where they
+// runDesk is `trica desk`: the checks of the desk definitions (ADR 0076), made where they
 // are changed. It reads no database and contacts no server.
 func runDesk(args []string, stdout, stderr io.Writer) error {
 	usageError := func() error {

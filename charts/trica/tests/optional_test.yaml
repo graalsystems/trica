@@ -42,3 +42,10 @@ tests:
     set: {serviceAccount.create: false}
     asserts:
       - hasDocuments: {count: 0}
+  - it: keeps the trusted proxies in the server configuration, beside the port it sets
+    template: templates/configmap.yaml
+    set:
+      config.http.trusted_proxies: [10.0.0.0/8]
+    asserts:
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: "trusted_proxies:\\n  - 10.0.0.0/8"}
+      - matchRegex: {path: 'data["trica.yaml"]', pattern: "addr: :8080"}

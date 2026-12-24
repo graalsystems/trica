@@ -21,7 +21,17 @@ const (
 	ActionApprove = "approve"
 	// ActionAdmin: manage what other people created (delete someone else's saved query).
 	ActionAdmin = "admin"
+	// ActionDeskUse: file and follow tickets of the service desk, and do the work one's
+	// groups give. ActionDeskAdmin: administer the desk (ADR 0074).
+	ActionDeskUse   = "desk.use"
+	ActionDeskAdmin = "desk.admin"
 )
+
+// ActionAny is not an action but a route mode: the route needs an authenticated
+// caller and no right at all. It is for what every caller may ask about
+// themselves (GET /me); a route that reads or writes anything else names an
+// action. The Authorizer is never asked about it.
+const ActionAny = "any"
 
 // PrincipalKind tells humans from machines: it decides the source a batch is
 // attributed to.
@@ -43,6 +53,14 @@ type Principal struct {
 	// Source is the source a token is bound to ("arista:sw-a1", "mcp:claude").
 	// Ignored for users. A token without a source cannot submit batches.
 	Source string
+	// Email is the verified e-mail of a user, lower-cased; Name their display name. Empty
+	// for a token, and for a user whose issuer did not verify the address.
+	Email string
+	Name  string
+	// Interactive says a person signed in to an interactive client is calling, not a
+	// program holding a credential (ADR 0013). What only a person may do checks this, not
+	// Kind: an exchanged or client-credentials token is a "user" too.
+	Interactive bool
 	// Credential is opaque to the API: whatever the Authorizer needs to
 	// answer Allow for this principal (internal/wiring keeps the verified
 	// internal/auth principal, with its roles, scopes and restrictions).

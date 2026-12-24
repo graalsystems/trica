@@ -151,7 +151,7 @@ group_roles:
 	if got := p.GroupRoles["trica-ops"]; len(got) != 1 || got[0] != "site-operator" {
 		t.Errorf("group roles = %v", p.GroupRoles)
 	}
-	if names := strings.Join(p.RoleNames(), ","); names != "admin,operator,site-operator,viewer" {
+	if names := strings.Join(p.RoleNames(), ","); names != "admin,desk-admin,operator,requester,site-operator,viewer" {
 		t.Errorf("roles = %s", names)
 	}
 }
@@ -181,5 +181,51 @@ func TestCanGrant(t *testing.T) {
 	p := DefaultPolicy()
 	if !p.CanGrant([]string{"operator"}, ActionPropose) || p.CanGrant([]string{"operator"}, ActionApprove) || p.CanGrant(nil, ActionRead) {
 		t.Error("CanGrant disagrees with the default roles")
+	}
+}
+
+// The desk's actions and roles (ADR 0074): the two worlds do not include each
+// other, no token scope opens the desk, and a desk action takes no restriction.
+func TestDeskActionsAndRoles(t *testing.T) {
+	p := DefaultPolicy()
+	for _, c := range []struct {
+		role   string
+		action Action
+		want   bool
+	}{
+		{"requester", ActionDeskUse, true},
+		{"requester", ActionDeskAdmin, false},
+		{"requester", ActionRead, false},
+		{"requester", ActionApprove, false},
+		{"desk-admin", ActionDeskUse, true},
+		{"desk-admin", ActionDeskAdmin, true},
+		{"desk-admin", ActionRead, false},
+		{"desk-admin", ActionAdmin, false},
+		{"viewer", ActionDeskUse, false},
+		{"operator", ActionDeskUse, false},
+		{"admin", ActionDeskUse, false},
+		{"admin", ActionDeskAdmin, false},
+	} {
+		if got := p.Allow(user(c.role), c.action, "", ""); got != c.want {
+			t.Errorf("%s %s = %v, want %v", c.role, c.action, got, c.want)
+		}
+	}
+	for _, scope := range Scopes {
+		for _, a := range []Action{ActionDeskUse, ActionDeskAdmin} {
+			if p.Allow(tokenP([]string{"desk-admin"}, []string{scope}), a, "", "") {
+				t.Errorf("a token with scope %s holds %s", scope, a)
+			}
+		}
+	}
+	for _, body := range []string{
+		"roles: {r: {actions: [desk.use], types: [device]}}",
+		"roles: {r: {actions: [read, desk.admin], sites: [paris-1]}}",
+	} {
+		if _, err := ParsePolicy(strings.NewReader(body)); err == nil {
+			t.Errorf("accepted: %s", body)
+		}
+	}
+	if _, err := ParsePolicy(strings.NewReader("roles: {r: {actions: [desk.use]}}\ngroup_roles: {staff: [requester, r]}")); err != nil {
+		t.Errorf("a desk role: %v", err)
 	}
 }

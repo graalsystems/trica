@@ -122,12 +122,16 @@ func (r *rig) start(extraYAML string) {
 			defaults = append(defaults, d)
 		}
 	}
+	listen := `http: {addr: "127.0.0.1:0"}`
+	if strings.HasPrefix(extraYAML, "http:") {
+		listen = "" // the test's own http section, which must listen on port 0 too
+	}
 	cfgYAML := fmt.Sprintf(`
 database: {url_file: %s}
-http: {addr: "127.0.0.1:0"}
 %s
 %s
-`, writeFile(t, "url", r.url), strings.Join(defaults, "\n"), strings.ReplaceAll(extraYAML, "{CA}", r.caDir))
+%s
+`, writeFile(t, "url", r.url), listen, strings.Join(defaults, "\n"), strings.ReplaceAll(extraYAML, "{CA}", r.caDir))
 	cfg, err := server.LoadConfig(writeFile(t, "trica.yaml", cfgYAML))
 	if err != nil {
 		t.Fatal(err)

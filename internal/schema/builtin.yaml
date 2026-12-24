@@ -866,6 +866,16 @@ relations:
     attributes:
       protocol: {kind: string, label: {en: Protocol, fr: Protocole}, description: "Protocol."}
       port: {kind: int, label: {en: Port, fr: Port}, description: "Destination port."}
+  relies_on:
+    label: {en: relies on, fr: s'appuie sur}
+    inverse: {en: is relied on by, fr: sert d'appui à}
+    description: "Evidence, no impact: something observed or deduced says that the source uses the target. It moves no impact and network_path does not follow it unless asked. A dependency that must count is declared by a person (depends_on or calls)."
+    from: [application, component, component_instance, workload]
+    to: [application, component, component_instance, endpoint]
+    attributes:
+      evidence: {kind: list, values: [argocd_application, argocd_resource, registry, storage, ingress, network_policy, fqdn_policy], label: {en: Evidence, fr: Preuves}, description: "Kinds of evidence behind the link."}
+      reasons: {kind: list, label: {en: Reasons, fr: Raisons}, description: "What was seen, one entry per finding, sorted, without counters so that an unchanged link is not rewritten."}
+      level: {kind: enum, values: [high, medium, low], label: {en: Level, fr: Niveau}, description: "Strength of the strongest piece of evidence."}
   talks_to:
     label: {en: talks to, fr: échange avec}
     inverse: {en: is reached by, fr: est joint par}
