@@ -415,6 +415,13 @@ which writes nothing; a changed answer forgets that preview. **Send the request*
 idempotency key per form, so a repeated click files once. Refusals of the server are shown on their
 questions, with a summary that takes the focus.
 
+**A ticket** (`/portal/tickets/<key>`) shows the answers in words, the approval steps, the work and
+the comments. Every action is offered only when the server's `allowed` list or `may_decide` says so:
+deciding a line (a rejection needs a reason), commenting (an internal note where `comment_internal`
+is allowed), withdrawing (asked twice). A 409 reads the ticket again. **Approvals**
+(`/portal/approvals`) lists what waits for the caller's decision; the decision is taken on the
+ticket.
+
 ## The API client
 
 `web/openapi.json` is a snapshot of `GET /api/v1/openapi.json`; `src/api/schema.gen.ts` is

@@ -38,13 +38,19 @@ const PREVIEW = {
   ],
 };
 
+const FILED = {
+  id: "t7", key: "REQ-000007", title: "Laptop", state: "awaiting_approval", created_at: "2026-12-01T09:00:00Z",
+  answers: [], approvals: [], tasks: [], comments: [], duplicates: [], allowed: [], blocked: [],
+};
+
 function server(more: Record<string, Handler> = {}, type: object = TYPE) {
   return mockApi({
     ...defaultRoutes(meWith(["desk.use"])),
     "GET /desk/types/standard-hardware": type,
     "GET /desk/tickets": { items: [], total: 0, limit: 50, offset: 0 },
     "POST /desk/tickets/preview": PREVIEW,
-    "POST /desk/tickets": { status: 201, body: { key: "REQ-000007" } },
+    "POST /desk/tickets": { status: 201, body: FILED },
+    "GET /desk/tickets/REQ-000007": FILED,
     ...more,
   });
 }
@@ -94,7 +100,7 @@ describe("the request form", () => {
     await expectNoA11yViolations();
 
     await user.click(screen.getByRole("button", { name: "Send the request" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("REQ-000007 was filed.");
+    expect(await screen.findByText("REQ-000007 was filed.")).toBeInTheDocument();
     const filed = api.calls.find((c) => c.path === "/desk/tickets" && c.method === "POST");
     expect((filed?.body as { idempotency_key: string }).idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
   });

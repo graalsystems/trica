@@ -13,13 +13,20 @@ const TICKET: Record<string, Tone> = {
   cancelled: "neutral",
 };
 
-/** The state of a ticket, in words; a state this page does not know is shown as sent. */
-export function TicketState({ state }: { state: string }) {
+const LINE: Record<string, Tone> = { pending: "neutral", requested: "warn", approved: "ok", rejected: "danger", cancelled: "neutral" };
+const TASK: Record<string, Tone> = { pending: "neutral", open: "info", waiting_external: "warn", done: "ok", cancelled: "neutral" };
+
+/** A state in words, under the given family of messages; one this page does not know is shown as sent. */
+function State({ family, tones, state }: { family: string; tones: Record<string, Tone>; state: string }) {
   const { t } = useI18n();
-  const tone = TICKET[state];
+  const tone = Object.hasOwn(tones, state) ? tones[state] : undefined;
   return (
     <Pill tone={tone ?? "neutral"} value={state}>
-      {tone ? t(`desk.state.${state}` as MessageKey) : state}
+      {tone ? t(`${family}.${state}` as MessageKey) : state}
     </Pill>
   );
 }
+
+export const TicketState = ({ state }: { state: string }) => <State family="desk.state" tones={TICKET} state={state} />;
+export const LineState = ({ state }: { state: string }) => <State family="desk.line" tones={LINE} state={state} />;
+export const TaskState = ({ state }: { state: string }) => <State family="desk.task" tones={TASK} state={state} />;

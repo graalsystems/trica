@@ -54,7 +54,8 @@ function RequestForm({ type }: { type: TypeDetail }) {
     onError: refused,
     onSuccess: (ticket) => {
       void client.invalidateQueries({ queryKey: ["desk", "tickets"] });
-      void navigate("/portal/tickets", { state: { filed: ticket.key } });
+      client.setQueryData(["desk", "ticket", ticket.key], ticket);
+      void navigate(`/portal/tickets/${ticket.key}`, { state: { filed: true } });
     },
   });
 

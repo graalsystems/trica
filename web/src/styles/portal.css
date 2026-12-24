@@ -144,3 +144,37 @@ main.portal-main {
 .portal-tickets .card {
   margin: 0;
 }
+
+.portal-steps,
+.portal-comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.portal-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--trica-line);
+}
+.portal-steps li > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.portal-comments li {
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--trica-line);
+}
+.portal-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.portal-main .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}

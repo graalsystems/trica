@@ -7,7 +7,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -92,6 +94,11 @@ func newDesk(p *idp) http.Handler {
 	}))
 	mux.HandleFunc("POST /tickets", d.as(d.file))
 	mux.HandleFunc("GET /tickets", d.as(d.list))
+	mux.HandleFunc("GET /tickets/{key}", d.on(d.read))
+	mux.HandleFunc("POST /tickets/{key}/comments", d.on(d.comment))
+	mux.HandleFunc("POST /tickets/{key}/cancel", d.on(d.cancel))
+	mux.HandleFunc("POST /tickets/{key}/approvals/{approval}/decision", d.on(d.decide))
+	mux.HandleFunc("GET /approvals", d.as(d.inbox))
 	return mux
 }
 
@@ -193,7 +200,7 @@ func (d *deskMock) file(w http.ResponseWriter, r *http.Request, who persona) {
 		return
 	}
 	if t := d.filed[who.subject+"/"+in.Key]; in.Key != "" && t != nil {
-		writeJSON(w, http.StatusOK, t.doc)
+		writeJSON(w, http.StatusOK, t.view(who))
 		return
 	}
 	n := len(d.tickets) + 1
@@ -211,7 +218,7 @@ func (d *deskMock) file(w http.ResponseWriter, r *http.Request, who persona) {
 	if in.Key != "" {
 		d.filed[who.subject+"/"+in.Key] = t
 	}
-	writeJSON(w, http.StatusCreated, t.doc)
+	writeJSON(w, http.StatusCreated, t.view(who))
 }
 
 // list is "my requests": newest first.
@@ -223,4 +230,144 @@ func (d *deskMock) list(w http.ResponseWriter, _ *http.Request, who persona) {
 		}
 	}
 	writeJSON(w, http.StatusOK, obj{"items": items, "total": len(items), "limit": 50, "offset": 0})
+}
+
+// on answers for the ticket named in the path, to who may see it: whoever filed it, who is
+// in a group that approves or handles it. Anybody else is told it does not exist.
+func (d *deskMock) on(h func(http.ResponseWriter, *http.Request, persona, *mockTicket)) http.HandlerFunc {
+	return d.as(func(w http.ResponseWriter, r *http.Request, who persona) {
+		for _, t := range d.tickets {
+			if t.doc["key"] == r.PathValue("key") && t.seenBy(who) {
+				h(w, r, who, t)
+				return
+			}
+		}
+		problem(w, http.StatusNotFound, "not-found", "no such ticket")
+	})
+}
+
+func (t *mockTicket) lines() []obj { return t.doc["approvals"].([]obj) }
+
+func (t *mockTicket) mayDecide(who persona, line obj) bool {
+	return line["state"] == "requested" && t.owner != who.subject && slices.Contains(who.groups, line["holder"].(string))
+}
+
+func (t *mockTicket) seenBy(who persona) bool {
+	return t.owner == who.subject || len(who.groups) > 0
+}
+
+// view is the ticket as who reads it: what they may decide and do.
+func (t *mockTicket) view(who persona) obj {
+	out := obj{}
+	maps.Copy(out, t.doc)
+	allowed := []string{"comment"}
+	lines := []obj{}
+	for _, l := range t.lines() {
+		v := obj{}
+		maps.Copy(v, l)
+		if t.mayDecide(who, l) {
+			v["may_decide"] = true
+			allowed = append(allowed, "decide")
+		}
+		lines = append(lines, v)
+	}
+	if t.owner == who.subject && t.doc["state"] == "awaiting_approval" {
+		allowed = append(allowed, "cancel")
+	}
+	if len(who.groups) > 0 {
+		allowed = append(allowed, "comment_internal")
+	}
+	comments := []obj{}
+	for _, c := range t.doc["comments"].([]obj) {
+		if c["visibility"] != "internal" || len(who.groups) > 0 {
+			comments = append(comments, c)
+		}
+	}
+	out["approvals"], out["allowed"], out["comments"] = lines, allowed, comments
+	return out
+}
+
+func (t *mockTicket) touch(state string) {
+	t.doc["state"], t.doc["updated_at"] = state, now()
+	t.doc["version"] = t.doc["version"].(int) + 1
+}
+
+func (d *deskMock) read(w http.ResponseWriter, _ *http.Request, who persona, t *mockTicket) {
+	writeJSON(w, http.StatusOK, t.view(who))
+}
+
+func (d *deskMock) comment(w http.ResponseWriter, r *http.Request, who persona, t *mockTicket) {
+	var in struct {
+		Body       string `json:"body"`
+		Visibility string `json:"visibility"`
+		Key        string `json:"idempotency_key"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Body == "" {
+		problem(w, http.StatusBadRequest, "invalid-request", "a comment has a text")
+		return
+	}
+	comments := t.doc["comments"].([]obj)
+	c := obj{"id": fmt.Sprintf("%s-%d", t.doc["key"], len(comments)+1), "body": in.Body, "visibility": in.Visibility,
+		"purpose": "note", "author_kind": "user", "author_name": who.name, "author_email": who.email(), "created_at": now()}
+	t.doc["comments"] = append(comments, c)
+	writeJSON(w, http.StatusCreated, c)
+}
+
+func (d *deskMock) cancel(w http.ResponseWriter, _ *http.Request, who persona, t *mockTicket) {
+	if t.owner != who.subject || t.doc["state"] != "awaiting_approval" {
+		problem(w, http.StatusConflict, "transition", "it can no longer be withdrawn")
+		return
+	}
+	for _, l := range t.lines() {
+		l["state"] = "cancelled"
+	}
+	t.touch("cancelled")
+	writeJSON(w, http.StatusOK, t.view(who))
+}
+
+func (d *deskMock) decide(w http.ResponseWriter, r *http.Request, who persona, t *mockTicket) {
+	var in struct {
+		Verdict string `json:"verdict"`
+		Reason  string `json:"reason"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || (in.Verdict != "approve" && in.Verdict != "reject") ||
+		(in.Verdict == "reject" && in.Reason == "") {
+		problem(w, http.StatusBadRequest, "invalid-request", "a verdict, with a reason to reject")
+		return
+	}
+	for _, l := range t.lines() {
+		if l["id"] != r.PathValue("approval") {
+			continue
+		}
+		if !t.mayDecide(who, l) {
+			problem(w, http.StatusForbidden, "not-eligible", "you are not who may decide this line")
+			return
+		}
+		l["decided_by_name"], l["decided_by_email"], l["decided_at"], l["comment"] = who.name, who.email(), now(), in.Reason
+		if in.Verdict == "reject" {
+			l["state"] = "rejected"
+			t.touch("rejected")
+		} else {
+			l["state"] = "approved"
+			d.approved(t)
+		}
+		writeJSON(w, http.StatusOK, t.view(who))
+		return
+	}
+	problem(w, http.StatusNotFound, "not-found", "no such approval line")
+}
+
+// approved opens a ticket whose line was approved.
+func (d *deskMock) approved(t *mockTicket) { t.touch("open") }
+
+func (d *deskMock) inbox(w http.ResponseWriter, _ *http.Request, who persona) {
+	items := []obj{}
+	for _, t := range d.tickets {
+		for _, l := range t.lines() {
+			if t.mayDecide(who, l) {
+				items = append(items, obj{"ticket": t.doc, "approval": l, "duplicates": []obj{}})
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, obj{"items": items})
 }
