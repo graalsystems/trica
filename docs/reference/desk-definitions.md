@@ -2,9 +2,8 @@
 
 > Format `trica-desk`, version 1 ([ADR 0076](../adr/0076-desk-definitions-are-strict-files.md)). A
 > server with a `desk` block reads them when it starts and activates a higher revision ([ADR
-> 0074](../adr/0074-service-desk-module.md)); it serves no request from them yet. [`trica
-> desk`](desk-cli.md) checks them, previews who would approve a request and locks their revision
-> (see [What is refused](#what-is-refused)).
+> 0074](../adr/0074-service-desk-module.md)). [`trica desk`](desk-cli.md) checks them, previews
+> who would approve a request and locks their revision (see [What is refused](#what-is-refused)).
 
 A definitions directory holds `*.yaml` / `*.yml` files (hidden files are ignored), at most
 4 MiB together. Each file starts with `format: trica-desk` and `version: 1`. Exactly one
