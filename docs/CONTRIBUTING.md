@@ -82,6 +82,11 @@ git config format.signOff true          # once, for this repository
 It certifies the [Developer Certificate of Origin](../DCO) 1.1: you wrote the change, or you have
 the right to submit it under Apache-2.0. **CI refuses a PR whose commits are unsigned.**
 
+The commits of the platform's agents carry no such line: a program cannot certify where a change
+comes from. The person who approves their pull request certifies it. `scripts/check-sign-off.sh`
+lets them through only in a pull request the platform's GitHub App opened, and only when the App
+is both the author and the committer.
+
 ## Using the name
 
 See [TRADEMARK.md](TRADEMARK.md).
