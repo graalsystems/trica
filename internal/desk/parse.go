@@ -52,6 +52,10 @@ func Parse(data []byte) (*File, error) {
 		return nil, fmt.Errorf("version is %d, want %d", head.Version, Version)
 	}
 
+	if err := checkGeneral(&root); err != nil {
+		return nil, err
+	}
+
 	var f File
 	strict := yaml.NewDecoder(bytes.NewReader(data))
 	strict.KnownFields(true)
@@ -62,6 +66,32 @@ func Parse(data []byte) (*File, error) {
 		return nil, err
 	}
 	return &f, nil
+}
+
+// checkGeneral refuses a types[].general that is not a boolean, with the key in the message
+// (the decoder alone would only name the value).
+func checkGeneral(root *yaml.Node) error {
+	if len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode {
+		return nil
+	}
+	var errs []error
+	top := root.Content[0].Content
+	for i := 0; i+1 < len(top); i += 2 {
+		if top[i].Value != "types" || top[i+1].Kind != yaml.SequenceNode {
+			continue
+		}
+		for _, t := range top[i+1].Content {
+			if t.Kind != yaml.MappingNode {
+				continue
+			}
+			for j := 0; j+1 < len(t.Content); j += 2 {
+				if v := t.Content[j+1]; t.Content[j].Value == "general" && (v.Kind != yaml.ScalarNode || v.Tag != "!!bool") {
+					errs = append(errs, fmt.Errorf("line %d: types[].general: %q is not a boolean (true or false)", v.Line, v.Value))
+				}
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func findAlias(n *yaml.Node) *yaml.Node {
@@ -187,6 +217,7 @@ func merge(files []*File, names []string) (*Bundle, error) {
 		errs = append(errs, add(b.Groups, f.Groups, names[i], "group")...)
 		errs = append(errs, add(b.Providers, f.Providers, names[i], "provider")...)
 		errs = append(errs, add(b.Catalogs, f.Catalogs, names[i], "catalog")...)
+		b.Categories = append(b.Categories, f.Categories...)
 		b.Types = append(b.Types, f.Types...)
 	}
 	if b.Revision <= 0 {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,5 +57,41 @@ func TestDeskToolDefinitionsAreCurrent(t *testing.T) {
 				t.Errorf("tool %q: nothing on the desk's endpoint does that", tool.Name)
 			}
 		}
+	}
+	// An assistant groups the types by the category the list gives.
+	var list struct {
+		Tools []struct {
+			Name   string `json:"name"`
+			Output struct {
+				Properties struct {
+					Types struct {
+						Items struct {
+							Properties map[string]any `json:"properties"`
+							Required   []string       `json:"required"`
+						} `json:"items"`
+					} `json:"types"`
+				} `json:"properties"`
+			} `json:"outputSchema"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(got, &list); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tool := range list.Tools {
+		if tool.Name != "desk_list_request_types" {
+			continue
+		}
+		found = true
+		item := tool.Output.Properties.Types.Items
+		if _, ok := item.Properties["category"]; !ok {
+			t.Errorf("desk_list_request_types does not return the category of a type: %v", item.Properties)
+		}
+		if slices.Contains(item.Required, "category") {
+			t.Error("category is required: a type without one omits it")
+		}
+	}
+	if !found {
+		t.Error("desk_list_request_types is not defined")
 	}
 }

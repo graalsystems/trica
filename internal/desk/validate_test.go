@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -260,5 +261,66 @@ func TestConditionVectors(t *testing.T) {
 		if !ops[o] {
 			t.Errorf("no vector for %s", o)
 		}
+	}
+}
+
+// withCategories is the sound bundle with two categories and a type in each.
+func withCategories() string {
+	doc := strings.Replace(sound, "types:\n", "categories:\n  - {key: hw, title: {en: Hardware}, description: {en: Devices}, icon: laptop}\n  - {key: help, title: {en: Help}, icon: question}\ntypes:\n", 1)
+	doc = strings.Replace(doc, "    kind: request\n", "    kind: request\n    category: hw\n    keywords: {en: [laptop, pc], fr: [ordinateur]}\n", 1)
+	return strings.Replace(doc, "    kind: incident\n", "    kind: incident\n    category: help\n    general: true\n", 1)
+}
+
+func TestValidateCategories(t *testing.T) {
+	if err := validate(t, withCategories()); err != nil {
+		t.Fatalf("a bundle with categories is refused: %v", err)
+	}
+	if err := validate(t, sound); err != nil {
+		t.Fatalf("a bundle without categories is refused: %v", err)
+	}
+	for name, c := range map[string]struct{ old, new, want string }{
+		"unknown category":  {"category: hw", "category: nope", `types[].category: "nope" is not a key of categories (one of hw, help)`},
+		"unknown icon":      {"icon: laptop", "icon: nope", `categories[].icon: "nope" is not one of laptop, key`},
+		"duplicate key":     {"key: help,", "key: hw,", `category key "hw" is declared twice`},
+		"empty key":         {"key: help,", "key: '',", "a category has no key"},
+		"category title":    {"title: {en: Help}", "title: {fr: Aide}", "category help: title needs an English text"},
+		"two general types": {"    category: hw\n", "    category: hw\n    general: true\n", `"hardware" is already the general type`},
+		"empty keyword":     {"fr: [ordinateur]", "fr: ['']", "types[].keywords.fr: a keyword is empty"},
+		"keyword language":  {"fr: [ordinateur]", "french: [ordinateur]", "types[].keywords"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := strings.Replace(withCategories(), c.old, c.new, 1)
+			if doc == withCategories() {
+				t.Fatalf("%q is not in the document", c.old)
+			}
+			if err := validate(t, doc); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error %v, want %q", err, c.want)
+			}
+		})
+	}
+	// A type naming a category when none is declared is refused too.
+	doc := strings.Replace(sound, "    kind: request\n", "    kind: request\n    category: hw\n", 1)
+	if err := validate(t, doc); err == nil || !strings.Contains(err.Error(), "none is declared") {
+		t.Errorf("a category with no list: %v", err)
+	}
+}
+
+// The icons a category may name are the ones the UI draws: one list, written in
+// web/src/desk/categoryIcons.tsx and here, and this test is what keeps them equal.
+func TestCategoryIconsAreTheOnesTheUIShips(t *testing.T) {
+	raw, err := os.ReadFile("../../web/src/desk/categoryIcons.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`CATEGORY_ICON_NAMES = \[([^\]]*)\]`).FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("categoryIcons.tsx declares no CATEGORY_ICON_NAMES")
+	}
+	var ui []string
+	for _, q := range regexp.MustCompile(`"([^"]+)"`).FindAllSubmatch(m[1], -1) {
+		ui = append(ui, string(q[1]))
+	}
+	if !reflect.DeepEqual(ui, CategoryIcons) {
+		t.Errorf("the UI draws %v, the definitions accept %v", ui, CategoryIcons)
 	}
 }
