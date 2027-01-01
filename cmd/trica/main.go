@@ -85,6 +85,9 @@ commands:
            approve a request (desk plan), write or verify desk.lock (desk lock),
            print the paths of the portal listener (desk paths --json)
   mcp      print the definitions of the desk's MCP tools (mcp tools --json)
+  glpi-mock serve a test double of the legacy REST API of GLPI, to try the
+           hand-off to a provider without one (glpi-mock serve), or print the
+           certificate it presents (glpi-mock cert)
   version  print the version
 
 server, migrate, backup, restore, token, enrol and source read the database URL from TRICA_DATABASE_URL or the file
@@ -113,6 +116,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return runDesk(args, stdout, stderr)
 	case "mcp":
 		return runMCP(ctx, args, stdout, stderr)
+	case "glpi-mock":
+		return runGLPIMock(ctx, args, stdout, stderr)
 	case "token":
 		return runToken(ctx, args, stdout, stderr, getenv)
 	case "enrol":
