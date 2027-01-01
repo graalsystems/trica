@@ -417,7 +417,9 @@ so and links the `general` type when it is in the list. A card is one link stret
 card, with the kind (request or incident) in words. "What is going on" lists the five latest open
 requests with their state and a link to all of them, and the numbers of approvals and tasks
 waiting, from the existing `GET /desk/tickets`, `/desk/approvals` and `/desk/tasks`; each part
-disappears when empty or when its call fails, and with nothing the block is absent.
+disappears when empty or when its call fails, and with nothing the block is absent. The block
+is hidden while a search is typed. The order is title, search, what is going on, categories. A
+reply of `GET /desk/types` without `categories` is read as an empty list.
 
 **Filing** (`/portal/new/<type>`) draws the form of the type from `GET /desk/types/{type}`. The
 grammar of the definitions has no condition on a question, so every question is asked. Amounts are
