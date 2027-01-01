@@ -4,6 +4,7 @@
 > server with a `desk` block reads them when it starts and activates a higher revision ([ADR
 > 0074](../adr/0074-service-desk-module.md)). [`trica desk`](desk-cli.md) checks them, previews
 > who would approve a request and locks their revision (see [What is refused](#what-is-refused)).
+> [`trica glpi-mock`](glpi-mock.md) stands in for a provider of adapter `glpi` in a try.
 
 A definitions directory holds `*.yaml` / `*.yml` files (hidden files are ignored), at most
 4 MiB together. Each file starts with `format: trica-desk` and `version: 1`. Exactly one
