@@ -161,6 +161,33 @@ describe("the home of the portal", () => {
     await expectNoA11yViolations();
   });
 
+  it("reads an answer without categories as a file without categories", async () => {
+    show({ revision: CATALOGUE.revision, types: CATALOGUE.types } as Catalogue);
+    await search();
+    expect(cards()).toEqual(["Standard hardware", "Anything else", "Licence", "Something is broken"]);
+    expect(screen.queryByText("Other")).not.toBeInTheDocument();
+  });
+
+  it("puts the search before 'Going on' and the categories, and hides 'Going on' while searching", async () => {
+    show(CATALOGUE, { "GET /desk/approvals": { items: [{ id: "a1" }] } });
+    const field = await search();
+    const going = await screen.findByRole("heading", { level: 2, name: /going on/i });
+    const first = screen.getAllByRole("heading", { level: 2 }).find((h) => h.id.startsWith("category-"))!;
+    const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(screen.getByRole("heading", { level: 1 }), field)).toBe(true);
+    expect(before(field, going)).toBe(true);
+    expect(before(going, first)).toBe(true);
+    await userEvent.type(field, "licence");
+    expect(screen.queryByRole("heading", { name: /going on/i })).not.toBeInTheDocument();
+  });
+
+  it("does not offer the general request when the caller may only file it for others", async () => {
+    show({ ...CATALOGUE, types: [HARDWARE, { ...LOOSE, may_file: false, may_file_for_others: true }] });
+    await userEvent.type(await search(), "zebra");
+    expect(screen.getByText(/Nothing matches/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Anything else" })).not.toBeInTheDocument();
+  });
+
   it("says nothing was found and offers the general request when the caller may file it", async () => {
     show(CATALOGUE);
     await userEvent.type(await search(), "zebra");

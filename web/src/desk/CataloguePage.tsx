@@ -24,7 +24,6 @@ export function CataloguePage() {
   return (
     <>
       <h1>{t("desk.nav.new")}</h1>
-      <Going />
       <Async query={catalogue}>
         {(c) => (c.types.length === 0 ? <EmptyState>{t("desk.catalogue.empty")}</EmptyState> : <Home catalogue={c} />)}
       </Async>
@@ -33,6 +32,8 @@ export function CataloguePage() {
 }
 
 function Home({ catalogue }: { catalogue: Catalogue }) {
+  // An answer without `categories` is a file without categories.
+  const declared = useMemo(() => catalogue.categories ?? [], [catalogue.categories]);
   const { t, tp } = useI18n();
   const text = useText();
   const [query, setQuery] = useState("");
@@ -51,12 +52,12 @@ function Home({ catalogue }: { catalogue: Catalogue }) {
 
   const found = useMemo(() => {
     const needles = words(query);
-    const byKey = new Map(catalogue.categories.map((c) => [c.key, c]));
+    const byKey = new Map(declared.map((c) => [c.key, c]));
     return catalogue.types.filter((type) => matches(type, type.category ? byKey.get(type.category) : undefined, needles));
-  }, [catalogue, query]);
-  const groups = useMemo(() => group(found, catalogue.categories), [found, catalogue.categories]);
-  const general = query.trim() === "" ? undefined : catalogue.types.find((type) => type.general);
-  const titled = catalogue.categories.length > 0;
+  }, [catalogue.types, declared, query]);
+  const groups = useMemo(() => group(found, declared), [found, declared]);
+  const general = query.trim() === "" ? undefined : catalogue.types.find((type) => type.general && type.may_file);
+  const titled = declared.length > 0;
 
   return (
     <>
@@ -78,6 +79,7 @@ function Home({ catalogue }: { catalogue: Catalogue }) {
           {found.length === 0 ? t("desk.catalogue.found.none") : tp("desk.catalogue.found", found.length)}
         </p>
       </div>
+      {query.trim() === "" ? <Going /> : null}
       {found.length === 0 ? (
         <EmptyState icon="search">
           {t("desk.catalogue.noMatch", { query: query.trim() })}

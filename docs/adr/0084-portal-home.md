@@ -28,3 +28,7 @@ form was theirs (SUPPORT-1).
 - **Lock.** `categories` is digested as one ordered entry, so a reorder changes the lock.
 - **Rollback.** Revert; definitions using the new keys are then refused as unknown (ADR 0076), so
   installations must not use them before the release is out.
+
+## Limit of the "open requests" list
+
+The home reads the caller's latest 50 tickets (`scope=mine`) and keeps the open ones on the client, because the list API has no state filter. A person with more than 50 more recent closed tickets can see fewer open requests than they have; "see all" leads to the complete list.
