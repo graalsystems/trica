@@ -44,8 +44,6 @@ export interface RequestOptions {
   body?: unknown;
   /** Sent as is, with its own content type: the one upload whose body is a file (a theme archive). */
   raw?: { body: Blob; type: string };
-  /** The answer is a file: read as a Blob, with the credential the page holds (a link cannot carry it). */
-  blob?: boolean;
   signal?: AbortSignal;
 }
 
@@ -80,12 +78,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
   // 204: the call succeeded and has nothing to say (a delete, a reset).
   if (res.status === 204) return undefined as T;
-  if (opts.blob) return (await res.blob()) as T;
   return (await res.json()) as T;
 }
 
 async function send(path: string, opts: RequestOptions, token: string | null): Promise<Response> {
-  const headers: Record<string, string> = { Accept: opts.blob ? "*/*" : "application/json, application/problem+json" };
+  const headers: Record<string, string> = { Accept: "application/json, application/problem+json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (opts.raw) headers["Content-Type"] = opts.raw.type;
   else if (opts.body !== undefined) headers["Content-Type"] = "application/json";
