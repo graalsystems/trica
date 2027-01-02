@@ -315,6 +315,12 @@ func (c *checker) field(where string, f *Field) {
 		c.text(where+", option "+o.Key, "label", o.Label, false)
 		c.tags(where+", option "+o.Key, o.Tags)
 	}
+	switch {
+	case f.Kind == "object" && f.Source != SourceRequesterDevices:
+		c.failf(where, "an object field needs a source (%s)", SourceRequesterDevices)
+	case f.Kind != "object" && f.Source != "":
+		c.failf(where, "only an object field takes a source")
+	}
 	if f.MaxLength < 0 || (f.MaxLength != 0 && f.Kind != "text" && f.Kind != "long_text") {
 		c.failf(where, "max_length is a positive length of a text field")
 	}
@@ -442,6 +448,10 @@ func (c *checker) condition(where string, cond Condition, t *RequestType, fields
 	}
 	if !ok {
 		c.failf(where, "condition on unknown field %q", cond.Field)
+		return
+	}
+	if f.Kind == "object" {
+		c.failf(where, "a condition cannot read field %q, which is an object of the inventory", f.Key)
 		return
 	}
 	switch cond.Op {

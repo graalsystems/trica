@@ -31,8 +31,9 @@ type deskTypeArgs struct {
 
 type deskOptionsArgs struct {
 	Type   string `json:"type" jsonschema:"key of a request type"`
-	Field  string `json:"field" jsonschema:"key of a choice field of that type"`
-	Query  string `json:"query,omitempty" jsonschema:"keep the options whose key or label contains this text"`
+	Field  string `json:"field" jsonschema:"key of a choice field or of an object field of that type"`
+	For    string `json:"for,omitempty" jsonschema:"object field only: the e-mail address of the person the request is for, when it is not the person you act for; needs the right to file the type on behalf"`
+	Query  string `json:"query,omitempty" jsonschema:"keep the options whose key or label contains this text; of a device, its name, model or serial number"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"at most 100, 50 by default"`
 	Offset int    `json:"offset,omitempty"`
 }
@@ -105,7 +106,8 @@ type deskOption struct {
 
 type deskField struct {
 	Key               string            `json:"key"`
-	Kind              string            `json:"kind" jsonschema:"text, long_text, choice, multi_choice, number, amount, date or boolean"`
+	Kind              string            `json:"kind" jsonschema:"text, long_text, choice, multi_choice, number, amount, date, boolean or object"`
+	Source            string            `json:"source,omitempty" jsonschema:"object field: where its devices come from (requester_devices); answer {\"id\": id} with an id from desk_lookup_options, or {\"text\": words} to describe one"`
 	Label             map[string]string `json:"label"`
 	Help              map[string]string `json:"help"`
 	Required          bool              `json:"required"`
@@ -123,9 +125,19 @@ type deskTypeDetail struct {
 	Fields     []deskField `json:"fields"`
 }
 
+// deskDevice is a device of the inventory an object field offers.
+type deskDevice struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Model  string `json:"model"`
+	OS     string `json:"os"`
+	Serial string `json:"serial"`
+}
+
 type deskOptions struct {
 	Total      int          `json:"total"`
 	Options    []deskOption `json:"options"`
+	Devices    []deskDevice `json:"devices,omitempty" jsonschema:"the devices of an object field, in place of options"`
 	NextOffset int          `json:"next_offset,omitempty"`
 }
 

@@ -3,7 +3,19 @@
 // answer. The server checks them; only what cannot be written as a number is refused here.
 import type { Beneficiary, Field } from "./api";
 
-export type Values = Record<string, string | boolean | string[]>;
+/** What an object field holds: the device chosen, or words; words says the text box is the answer. */
+export interface ObjectValue {
+  id: string;
+  text: string;
+  words: boolean;
+}
+
+export const NO_OBJECT: ObjectValue = { id: "", text: "", words: false };
+
+export type Value = string | boolean | string[] | ObjectValue;
+export type Values = Record<string, Value>;
+
+export const isObject = (v: Value | undefined): v is ObjectValue => typeof v === "object" && v !== null && !Array.isArray(v);
 
 export interface Who {
   kind: "me" | "colleague" | "arrival";
@@ -32,7 +44,12 @@ export function answers(fields: Field[], values: Values): { answers: Record<stri
   const invalid: string[] = [];
   for (const f of fields) {
     const v = values[f.key];
-    if (f.kind === "boolean") {
+    if (f.kind === "object") {
+      if (isObject(v)) {
+        if (!v.words && v.id) out[f.key] = { id: v.id };
+        else if (v.words && v.text.trim() !== "") out[f.key] = { text: v.text.trim() };
+      }
+    } else if (f.kind === "boolean") {
       if (v === true || f.required) out[f.key] = v === true;
     } else if (Array.isArray(v)) {
       if (v.length > 0) out[f.key] = v;

@@ -177,6 +177,19 @@ func (b *Bundle) worded(f *Field, v any) string {
 		return fmt.Sprint(key)
 	}
 	switch f.Kind {
+	case "object":
+		// Four values or the words, never the identifier of the object (ADR 0086).
+		m, _ := v.(map[string]any)
+		if text, _ := m["text"].(string); text != "" {
+			return text
+		}
+		var said []string
+		for _, k := range []string{"name", "model", "os", "serial"} {
+			if s, _ := m[k].(string); s != "" {
+				said = append(said, s)
+			}
+		}
+		return strings.Join(said, ", ")
 	case "choice":
 		return name(v)
 	case "multi_choice":

@@ -8,6 +8,7 @@ import { useI18n } from "../i18n";
 import { usePageTitle } from "../usePageTitle";
 import { deskApi, type Ticket } from "./api";
 import { CommentBox } from "./CommentBox";
+import { DeviceAnswer } from "./DeviceAnswer";
 import { DecisionPanel } from "./DecisionPanel";
 import { webAddress } from "./links";
 import { LineState, TaskState, TicketState } from "./StatePill";
@@ -101,7 +102,7 @@ function TicketView({ ticket }: { ticket: Ticket }) {
             {ticket.answers.map((a) => (
               <div key={a.field}>
                 <dt>{text(a.label, a.field)}</dt>
-                <dd>{answer(a)}</dd>
+                <dd>{a.object ? <DeviceAnswer device={a.object} /> : answer(a)}</dd>
               </div>
             ))}
           </dl>

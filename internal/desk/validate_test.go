@@ -44,6 +44,7 @@ types:
       - {key: entity, kind: choice, options: [fr, de], required: true, label: {en: Entity}}
       - {key: note, kind: text, label: {en: Note}}
       - {key: count, kind: number, label: {en: Count}}
+      - {key: pc, kind: object, source: requester_devices, label: {en: Device}}
     amount_from: item
     approvals:
       - {stage: 1, group: buyers, when: {lt: {amount: 50000}}, fallback: [leads]}
@@ -124,6 +125,15 @@ func TestValidateRefuses(t *testing.T) {
 		"max length":         {"kind: number,", "kind: number, max_length: 3,", "max_length"},
 		"currency elsewhere": {"kind: text,", "kind: text, currency: EUR,", "only an amount field"},
 		"reserved amount":    {"key: count,", "key: amount,", "is reserved"},
+		// object fields
+		"object without source":  {"kind: object, source: requester_devices,", "kind: object,", "needs a source"},
+		"source on a text":       {"kind: text,", "kind: text, source: requester_devices,", "only an object field takes a source"},
+		"catalog on an object":   {"kind: object,", "kind: object, catalog: devices,", "only a choice field"},
+		"options on an object":   {"kind: object,", "kind: object, options: [a],", "only a choice field"},
+		"length on an object":    {"kind: object,", "kind: object, max_length: 3,", "max_length"},
+		"currency on an object":  {"kind: object,", "kind: object, currency: EUR,", "only an amount field"},
+		"amount from an object":  {"amount_from: item", "amount_from: pc", "is neither"},
+		"condition on an object": {"when: {present: note}", "when: {present: pc}", "which is an object of the inventory"},
 		// amount
 		"unknown amount_from": {"amount_from: item", "amount_from: price", `unknown field "price"`},
 		"optional amount":     {"catalog: devices, required: true", "catalog: devices", "must be required"},

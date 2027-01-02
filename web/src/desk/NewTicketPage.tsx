@@ -12,6 +12,8 @@ import { answers, beneficiary, ME, type Values, type Who } from "./form";
 import { FormRenderer } from "./FormRenderer";
 import { useText } from "./text";
 
+const ADDRESS = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 export function NewTicketPage() {
   const { type = "" } = useParams();
   const { t } = useI18n();
@@ -92,6 +94,8 @@ function RequestForm({ type }: { type: TypeDetail }) {
     if (filing) file.mutate({ ...filing, idempotency_key: key });
   };
 
+  // Whose devices an object field offers: the caller's, a colleague's once their address is complete, nobody's for somebody who has not arrived.
+  const person = who.kind === "me" ? undefined : who.kind === "colleague" && ADDRESS.test(who.email.trim()) ? who.email.trim().toLowerCase() : null;
   const byField = Object.fromEntries(errors.map((e) => [e.field, e.message]));
   const labelOf = (field: string) => {
     const f = type.fields.find((x) => x.key === field);
@@ -133,6 +137,7 @@ function RequestForm({ type }: { type: TypeDetail }) {
       <form onSubmit={review} noValidate>
         {type.may_file_for_others ? (
           <BeneficiaryFields
+            type={type.key}
             who={who}
             mayBeMe={type.may_file}
             errors={byField}
@@ -143,6 +148,8 @@ function RequestForm({ type }: { type: TypeDetail }) {
           />
         ) : null}
         <FormRenderer
+          type={type.key}
+          person={person}
           fields={type.fields}
           values={values}
           errors={byField}

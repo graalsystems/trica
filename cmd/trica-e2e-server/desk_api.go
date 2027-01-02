@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -77,6 +78,32 @@ var deskTypes = []obj{
 				priced("meetings", "Meetings, premium", "Réunions, premium", 12000),
 			}}),
 		}},
+	{"key": "device-issue", "kind": "request", "title": text("Device issue", "Problème d’équipement"),
+		"description": text("A problem with a computer.", "Un problème avec un ordinateur."),
+		"may_file":    true, "may_file_for_others": true, "revision": 1,
+		"fields": []obj{
+			question("device", "object", "Device", "Équipement", false, obj{"source": "requester_devices"}),
+			question("what", "text", "What happens", "Ce qui se passe", false, nil),
+		}},
+}
+
+// deviceStock is what the mock desk knows of the devices of people, by address.
+var deviceStock = map[string][]obj{
+	"alice@example.test": {{"id": "d0000000-0000-4000-8000-000000000001", "name": "lap-alice", "model": "Laptop 14", "os": "Windows 11", "serial": "SN-A1"}},
+	"bob@example.test": {
+		{"id": "d0000000-0000-4000-8000-000000000002", "name": "lap-bob-1", "model": "Laptop 16", "os": "macOS 15", "serial": "SN-B1"},
+		{"id": "d0000000-0000-4000-8000-000000000003", "name": "lap-bob-2", "model": "Laptop 13", "os": "Windows 11", "serial": "SN-B2"},
+	},
+}
+
+// deviceOf finds a device offered to an address.
+func deviceOf(email, id string) obj {
+	for _, d := range deviceStock[email] {
+		if d["id"] == id {
+			return d
+		}
+	}
+	return nil
 }
 
 func newDesk(p *idp) http.Handler {
@@ -92,8 +119,31 @@ func newDesk(p *idp) http.Handler {
 		}
 		problem(w, http.StatusNotFound, "not-found", "no such request type")
 	}))
-	mux.HandleFunc("POST /tickets/preview", d.as(func(w http.ResponseWriter, r *http.Request, _ persona) {
-		if in, ok := readFiling(w, r); ok {
+	// The devices of the caller, or of who they file for: the desk's rule, in short.
+	mux.HandleFunc("GET /types/{type}/fields/{field}/options", d.as(func(w http.ResponseWriter, r *http.Request, who persona) {
+		email := strings.ToLower(r.URL.Query().Get("for"))
+		if email == "" || email == who.email() {
+			email = who.email()
+		} else if t := deskType(r.PathValue("type")); t == nil || t["may_file_for_others"] != true {
+			problem(w, http.StatusForbidden, "not-allowed", "you may not look this up")
+			return
+		}
+		items := []obj{}
+		items = append(items, deviceStock[email]...)
+		writeJSON(w, http.StatusOK, obj{"items": items})
+	}))
+	mux.HandleFunc("GET /people", d.as(func(w http.ResponseWriter, r *http.Request, _ persona) {
+		q := strings.ToLower(r.URL.Query().Get("q"))
+		items := []obj{}
+		for _, name := range slices.Sorted(maps.Keys(personas)) {
+			if p := personas[name]; name != "" && len(q) >= 3 && strings.Contains(strings.ToLower(p.name+" "+p.email()), q) {
+				items = append(items, obj{"name": p.name, "email": p.email()})
+			}
+		}
+		writeJSON(w, http.StatusOK, obj{"items": items})
+	}))
+	mux.HandleFunc("POST /tickets/preview", d.as(func(w http.ResponseWriter, r *http.Request, who persona) {
+		if in, ok := readFiling(w, r, who); ok {
 			writeJSON(w, http.StatusOK, obj{"type": in.Type, "title": in.title, "title_text": in.words, "revision": 1, "state": "awaiting_approval",
 				"amount_cents": in.cents, "currency": "EUR",
 				"approvals": []obj{{"stage": 1, "group": in.group(), "group_label": groupLabels[in.group()],
@@ -160,7 +210,7 @@ func (f *filing) group() string {
 
 // readFiling reads a filing and puts its answers in words, refusing a required question
 // left unanswered as the server does.
-func readFiling(w http.ResponseWriter, r *http.Request) (*filing, bool) {
+func readFiling(w http.ResponseWriter, r *http.Request, who persona) (*filing, bool) {
 	var in filing
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		problem(w, http.StatusBadRequest, "invalid-request", "unreadable body")
@@ -181,6 +231,12 @@ func readFiling(w http.ResponseWriter, r *http.Request) (*filing, bool) {
 			continue
 		}
 		a := obj{"field": key, "kind": f["kind"], "label": f["label"], "value": v, "choices": []obj{}}
+		if f["kind"] == "object" {
+			if !objectAnswer(&in, a, v, who) {
+				wrong = append(wrong, obj{"field": key, "message": "is not a device you may choose"})
+				continue
+			}
+		}
 		for _, c := range f["choices"].([]obj) {
 			if c["key"] == v {
 				a["choices"] = []obj{c}
@@ -203,10 +259,31 @@ func readFiling(w http.ResponseWriter, r *http.Request) (*filing, bool) {
 	return &in, true
 }
 
+// objectAnswer copies the device an answer chooses, as the desk does at filing: only one the
+// requester is offered. Words are taken as they are.
+func objectAnswer(in *filing, a obj, v any, who persona) bool {
+	m, _ := v.(map[string]any)
+	if _, words := m["text"]; words {
+		return true
+	}
+	email := who.email()
+	if f := in.For["email"]; f != nil {
+		email, _ = f.(string)
+	}
+	id, _ := m["id"].(string)
+	d := deviceOf(strings.ToLower(email), id)
+	if d == nil {
+		return false
+	}
+	a["value"] = obj{"id": d["id"], "name": d["name"], "model": d["model"], "os": d["os"], "serial": d["serial"]}
+	a["object"] = obj{"id": d["id"], "name": d["name"], "model": d["model"], "os": d["os"], "serial": d["serial"], "openable": false}
+	return true
+}
+
 func now() string { return time.Now().UTC().Format(time.RFC3339) }
 
 func (d *deskMock) file(w http.ResponseWriter, r *http.Request, who persona) {
-	in, ok := readFiling(w, r)
+	in, ok := readFiling(w, r, who)
 	if !ok {
 		return
 	}

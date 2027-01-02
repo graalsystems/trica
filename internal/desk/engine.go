@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,6 +105,9 @@ type Engine struct {
 	// Ports are the adapters that deliver by themselves, by provider name. A provider
 	// without one is handed to by a person.
 	Ports map[string]provider.Port
+	// Inventory is what the desk reads of the inventory, for the object fields. Nil reads
+	// the database.
+	Inventory Inventory
 
 	mu     sync.Mutex
 	parsed map[int]*Definitions // by revision
@@ -176,7 +181,7 @@ type draft struct {
 }
 
 // prepare checks a submission against a set of definitions. It writes nothing.
-func (e *Engine) prepare(d *Definitions, s Submission, p *auth.Principal) (*draft, error) {
+func (e *Engine) prepare(ctx context.Context, q Queryer, d *Definitions, s Submission, p *auth.Principal) (*draft, error) {
 	filer, err := person(p)
 	if err != nil {
 		return nil, err
@@ -212,6 +217,9 @@ func (e *Engine) prepare(d *Definitions, s Submission, p *auth.Principal) (*draf
 	}
 	f, err := b.fill(t, s.Answers)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.resolveDevices(ctx, q, f, n.RequesterEmail); err != nil {
 		return nil, err
 	}
 	n.Form, n.AmountCents, n.Currency = f.form, f.amount, f.currency
@@ -339,7 +347,7 @@ func (e *Engine) Preview(ctx context.Context, s Submission, p *auth.Principal) (
 	if err != nil {
 		return nil, err
 	}
-	dr, err := e.prepare(d, s, p)
+	dr, err := e.prepare(ctx, e.Store.DB.Pool, d, s, p)
 	if err != nil {
 		return nil, err
 	}
@@ -392,7 +400,7 @@ func (e *Engine) File(ctx context.Context, s Submission, p *auth.Principal) (*Ti
 		if err != nil {
 			return err
 		}
-		dr, err := e.prepare(d, s, p)
+		dr, err := e.prepare(ctx, t.tx, d, s, p)
 		if err != nil {
 			return err
 		}
@@ -427,4 +435,136 @@ func (e *Engine) File(ctx context.Context, s Submission, p *auth.Principal) (*Ti
 		return nil, false, err
 	}
 	return out, created, nil
+}
+
+func (e *Engine) inventory() Inventory {
+	if e.Inventory != nil {
+		return e.Inventory
+	}
+	return sqlInventory{}
+}
+
+// resolveDevices replaces each device a form chooses by the copy a ticket keeps, read for
+// the requester of the submission. A device the inventory does not offer them, for any
+// reason, is refused with one message. Nothing is read for a form without such an answer.
+func (e *Engine) resolveDevices(ctx context.Context, q Queryer, f *filled, requester string) error {
+	bad := &InvalidForm{}
+	for _, key := range slices.Sorted(maps.Keys(f.devices)) {
+		var dev *Device
+		if requester != "" { // a future colleague is nobody the inventory knows
+			var err error
+			if dev, err = e.inventory().Offered(ctx, q, requester, f.devices[key]); err != nil {
+				return err
+			}
+		}
+		if dev == nil {
+			bad.add(key, "%s", noDevice)
+			continue
+		}
+		f.form[key] = dev.canonical()
+	}
+	if len(bad.Errors) > 0 {
+		return bad
+	}
+	return nil
+}
+
+// refusedLookup is what any refusal to look people or devices up says: the same text
+// whether or not the person, the type, its field or a device exists.
+const refusedLookup = "you may not look this up"
+
+// lookupWho tells whose devices a caller asks for, refusing the right to ask for somebody
+// else. self is the address of the session, never a parameter.
+func lookupWho(b *Bundle, t *RequestType, delegated bool, self, forEmail string) (string, error) {
+	refused := fmt.Errorf("%w: %s", ErrNotAllowed, refusedLookup)
+	forEmail = normalise(forEmail)
+	if forEmail == "" || forEmail == self {
+		if t != nil && self != "" && b.mayFile(t, self, self) != nil {
+			return "", refused
+		}
+		return self, nil
+	}
+	if delegated || t == nil || self == "" || b.mayFile(t, forEmail, self) != nil {
+		return "", refused
+	}
+	return forEmail, nil
+}
+
+// typeOf finds a type of the definitions in force, nil when there is none such.
+func (e *Engine) typeOf(ctx context.Context, key string) (*Definitions, *RequestType, error) {
+	d, err := e.definitions(ctx, e.Store.DB.Pool)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range d.Bundle.Types {
+		if d.Bundle.Types[i].Key == key {
+			return d, &d.Bundle.Types[i], nil
+		}
+	}
+	return d, nil, nil
+}
+
+// ErrUnknownField says the type has no object field of that key.
+var ErrUnknownField = errors.New("unknown-field")
+
+// Options lists the devices an object field offers: the caller's, or those of forEmail
+// when the type lets the caller file on behalf. Only the session says who the caller is.
+// A text narrows the list, by name, model or serial number.
+func (e *Engine) Options(ctx context.Context, p *auth.Principal, typeKey, fieldKey, forEmail, text string) ([]Device, error) {
+	if _, err := person(p); err != nil {
+		return nil, err
+	}
+	d, t, err := e.typeOf(ctx, typeKey)
+	if err != nil {
+		return nil, err
+	}
+	self, _, err := e.Store.reader(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	who, err := lookupWho(d.Bundle, t, p.Delegated, self, forEmail)
+	if err != nil {
+		return nil, err
+	}
+	if t == nil {
+		return nil, ErrUnknownType
+	}
+	if !slices.ContainsFunc(t.Fields, func(f Field) bool { return f.Key == fieldKey && f.Kind == "object" }) {
+		return nil, ErrUnknownField
+	}
+	out := []Device{}
+	if who == "" {
+		return out, nil
+	}
+	all, err := e.inventory().Devices(ctx, e.Store.DB.Pool, who)
+	if err != nil {
+		return nil, err
+	}
+	text = strings.ToLower(strings.TrimSpace(text))
+	for _, dev := range all {
+		if text == "" || strings.Contains(strings.ToLower(dev.Name+"\n"+dev.Model+"\n"+dev.Serial), text) {
+			out = append(out, dev)
+		}
+	}
+	return out, nil
+}
+
+// People searches the people of the inventory for somebody who files a type on behalf.
+func (e *Engine) People(ctx context.Context, p *auth.Principal, typeKey, text string) ([]Person, error) {
+	self, err := person(p)
+	if err != nil {
+		return nil, err
+	}
+	d, t, err := e.typeOf(ctx, typeKey)
+	if err != nil {
+		return nil, err
+	}
+	if p.Delegated || t == nil || d.Bundle.mayFile(t, "", self) != nil {
+		return nil, fmt.Errorf("%w: %s", ErrNotAllowed, refusedLookup)
+	}
+	out, err := e.inventory().People(ctx, e.Store.DB.Pool, text)
+	if out == nil {
+		out = []Person{}
+	}
+	return out, err
 }

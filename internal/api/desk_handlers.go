@@ -13,7 +13,8 @@ func (s *Server) deskCaller(c *call) (DeskCaller, error) {
 	if s.desk == nil {
 		return DeskCaller{}, notFound("this server has no service desk")
 	}
-	return DeskCaller{Principal: c.p, Admin: s.auth.Allow(c.p, ActionDeskAdmin, "", "")}, nil
+	return DeskCaller{Principal: c.p, Admin: s.auth.Allow(c.p, ActionDeskAdmin, "", ""),
+		ReadsDevices: s.auth.Allow(c.p, ActionRead, "device", "")}, nil
 }
 
 func (s *Server) hDeskTypes(c *call) error {
@@ -364,4 +365,29 @@ func (s *Server) hDeskConfirmIdentity(c *call) error {
 		return err
 	}
 	return c.json(http.StatusOK, DeskIdentities{Items: items})
+}
+
+func (s *Server) hDeskOptions(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	items, err := s.desk.Options(c.ctx(), by, c.r.PathValue("type"), c.r.PathValue("field"), c.r.URL.Query().Get("for"))
+	if err != nil {
+		return err
+	}
+	return c.json(http.StatusOK, DeskDevices{Items: items})
+}
+
+func (s *Server) hDeskPeople(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	q := c.r.URL.Query()
+	items, err := s.desk.People(c.ctx(), by, q.Get("type"), q.Get("q"))
+	if err != nil {
+		return err
+	}
+	return c.json(http.StatusOK, DeskPeople{Items: items})
 }

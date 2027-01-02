@@ -29,6 +29,8 @@ type Desk interface {
 	Plan(ctx context.Context, s desk.Submission, p *auth.Principal) (*desk.Preview, [][]string, error)
 	File(ctx context.Context, s desk.Submission, p *auth.Principal) (*desk.Ticket, bool, error)
 	Note(ctx context.Context, ref string, n desk.NewNote, by desk.Viewer) (*desk.Comment, bool, error)
+	// Options lists the devices of an object field, by the function the REST API uses.
+	Options(ctx context.Context, p *auth.Principal, typeKey, field, forEmail, text string) ([]desk.Device, error)
 }
 
 // maxDeskAnswer bounds the JSON of an answer of a desk tool.
@@ -61,6 +63,7 @@ var deskRefusals = []struct {
 	{desk.ErrNoDefinitions, http.StatusConflict, "no definitions are in force"},
 	{desk.ErrNoApprovalRoute, http.StatusUnprocessableEntity, "no approval line applies to these answers"},
 	{desk.ErrUnknownType, http.StatusUnprocessableEntity, "there is no such request type"},
+	{desk.ErrUnknownField, http.StatusNotFound, "the type has no such object field"},
 }
 
 // deskFailed words an error of the desk. Others are passed on: dispatch knows "not found"

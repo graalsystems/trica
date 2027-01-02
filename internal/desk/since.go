@@ -13,14 +13,17 @@ import (
 // moves supported, or the key's entry, forward.
 const (
 	rel020 = "0.2.0"
-	rel030 = "0.3.0"
-	rel040 = "0.4.0"
+	// relObject serves the object field: a device of the inventory chosen from the ones
+	// the person the request is for uses (ADR 0086).
+	relObject = "0.2.3"
+	rel030    = "0.3.0"
+	rel040    = "0.4.0"
 	// relLater is planned for no release yet.
 	relLater = "later"
 )
 
 // served lists the releases whose keys this build accepts.
-var served = []string{rel020}
+var served = []string{rel020, relObject}
 
 // rule describes one key of the grammar: the release that serves it, and the closed set of
 // its values when it has one, each with the release that serves it.
@@ -90,7 +93,7 @@ var grammar = map[string]rule{
 	"types[].fields[].kind": enum(rel020, map[string]string{
 		"text": rel020, "long_text": rel020, "choice": rel020, "multi_choice": rel020,
 		"number": rel020, "amount": rel020, "date": rel020, "boolean": rel020,
-		"file": rel030, "object": rel040,
+		"file": rel030, "object": relObject,
 	}),
 	"types[].fields[].label":               leaf(rel020),
 	"types[].fields[].help":                leaf(rel020),
@@ -103,7 +106,7 @@ var grammar = map[string]rule{
 	"types[].fields[].min_files":           key(rel030),
 	"types[].fields[].max_files":           key(rel030),
 	"types[].fields[].min_files_if":        key(rel030),
-	"types[].fields[].source":              key(rel040),
+	"types[].fields[].source":              enum(relObject, map[string]string{SourceRequesterDevices: relObject}),
 	"types[].fields[].filter":              key(rel040),
 
 	"types[].fields[].options[].key":       key(rel020),
