@@ -61,6 +61,10 @@ by a requester are stored and then served to other people, so the rules below ar
 - **MCP** reports the number of attachments and their names as untrusted text, never bytes, never a
   hash, and offers no upload.
 
+- **Cut.** This story delivers the server only. The portal (file field, list, "added after approval"
+  mark, translations, browser tests) is a follow-up ticket; its download will use the existing
+  `web/src/export/download.ts` helper, so no cookie and no short-lived link is needed.
+
 ## Consequences
 
 - The database grows with the attachments: bounded by 25 MiB per ticket and the daily quota.
