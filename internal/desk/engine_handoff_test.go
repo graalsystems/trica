@@ -381,3 +381,43 @@ func TestTheDeskQueuesWhatItDelivers(t *testing.T) {
 		t.Error(q)
 	}
 }
+
+// A device is handed over by its four values, or the words, and never by its identifier; an
+// object field that is not shared hands over nothing (ADR 0086).
+func TestSharedObjectAnswerNeverHoldsTheIdentifier(t *testing.T) {
+	shared := [3]string{"types.yaml", "types:\n", `types:
+  - key: dev
+    kind: request
+    title: {en: Dev}
+    filing: {by: [everyone], on_behalf: [office-admin]}
+    fields:
+      - {key: device, kind: object, source: requester_devices, label: {en: Device}, share_with_provider: true}
+      - {key: kept, kind: object, source: requester_devices, label: {en: Kept back}}
+    tasks:
+      - {key: out, kind: external, provider: it-provider, send: on_click, group: office-admin}
+`}
+	e, _ := newEngine(t, shared)
+	e.Inventory = &devices{by: map[string][]desk.Device{
+		alice: {{ID: aliceLaptop, Name: "lap-a", Model: "Laptop 14", OS: "Windows 11", Serial: "S1"}},
+	}}
+	sub := func(device any) desk.Submission {
+		return desk.Submission{Type: "dev", Via: desk.ViaPortal,
+			Answers: map[string]any{"device": device, "kept": map[string]any{"id": aliceLaptop}}}
+	}
+	for name, c := range map[string]struct {
+		answer map[string]any
+		want   string
+	}{
+		"chosen": {map[string]any{"id": aliceLaptop}, "Device: lap-a, Laptop 14, Windows 11, S1\n"},
+		"words":  {map[string]any{"text": "the grey one"}, "Device: the grey one\n"},
+	} {
+		tk := file(t, e, sub(c.answer), signedIn(alice))
+		body := preview(t, e, tk.ID, "out", admin1).Request.Body
+		if !strings.Contains(body, c.want) {
+			t.Errorf("%s: %s", name, body)
+		}
+		if strings.Contains(body, aliceLaptop) || strings.Contains(body, "Kept back") || strings.Contains(body, "/objects/") {
+			t.Errorf("%s: leaks: %s", name, body)
+		}
+	}
+}

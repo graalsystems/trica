@@ -201,6 +201,10 @@ main.portal-main {
   margin: 0.5rem 0;
 }
 
+.portal-device {
+  margin: 0.25rem 0;
+}
+
 /* The home of the portal: search, what is going on, the categories. */
 .portal-search {
   display: flex;

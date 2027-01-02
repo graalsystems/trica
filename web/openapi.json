@@ -5537,6 +5537,9 @@
             },
             "type": "object"
           },
+          "object": {
+            "$ref": "#/components/schemas/DeskObject"
+          },
           "value": {}
         },
         "required": [
@@ -5831,6 +5834,47 @@
         ],
         "type": "object"
       },
+      "DeskDevice": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "name",
+          "os",
+          "serial"
+        ],
+        "type": "object"
+      },
+      "DeskDevices": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeskDevice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "DeskDirectory": {
         "properties": {
           "detail": {
@@ -5908,6 +5952,9 @@
           },
           "share_with_provider": {
             "type": "boolean"
+          },
+          "source": {
+            "type": "string"
           }
         },
         "required": [
@@ -6085,6 +6132,66 @@
         },
         "required": [
           "groups"
+        ],
+        "type": "object"
+      },
+      "DeskObject": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openable": {
+            "type": "boolean"
+          },
+          "os": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "name",
+          "openable",
+          "os",
+          "serial"
+        ],
+        "type": "object"
+      },
+      "DeskPeople": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeskPerson"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "DeskPerson": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "name"
         ],
         "type": "object"
       },
@@ -11690,6 +11797,67 @@
         "x-trica-action": "desk.use"
       }
     },
+    "/desk/people": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "searchDeskPeople",
+        "parameters": [
+          {
+            "description": "Key of the type to be filed for somebody else.",
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of a name or an address.",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskPeople"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Search the people of the inventory by name or address (3 characters at least, 10 results at most), for who may file the type on behalf.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      }
+    },
     "/desk/tasks": {
       "get": {
         "description": "Requires the \"desk.use\" action.",
@@ -12784,6 +12952,76 @@
           }
         },
         "summary": "One request type with its form. A type the caller may not file is not found.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
+      }
+    },
+    "/desk/types/{type}/fields/{field}/options": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "listDeskFieldOptions",
+        "parameters": [
+          {
+            "description": "Key of the type.",
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Key of the object field.",
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "E-mail address of the person the request is for.",
+            "in": "query",
+            "name": "for",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskDevices"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "The devices an object field offers: the caller's own, or those of the person in for when the type lets the caller file on behalf. The caller is the verified identity of the session; for equal to their own address, in any case, means themself. Refused without saying whether the person exists.",
         "tags": [
           "desk"
         ],

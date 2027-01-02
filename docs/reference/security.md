@@ -221,6 +221,18 @@ the port are two separate barriers, and a test of the deployment can compare its
 the list. The listener is plain HTTP, like the main one: terminate TLS in front of it. The
 API of the portal is `GET /api/v1/me` and the [desk routes](api.md#service-desk).
 
+### The desk reads the inventory
+
+Two portal paths read devices and people of the inventory (ADR 0086): `GET
+/api/v1/desk/types/{type}/fields/{field}/options` and `GET /api/v1/desk/people`. The person is
+the verified e-mail of the session, matched without regard to case; it is never a parameter.
+Another person's devices and the search of people need `filing.on_behalf` for the type, and the
+refusal is one 403 body whatever exists. Only name, model, system, serial number (devices) and
+name, address (people) are returned; `q` has 3 characters at least and 10 people at most.
+The reads live in one file, `internal/desk/inventory.go`, SELECT only, and an answer naming a
+device is resolved again when the ticket is filed. The portal role reads `objects` and
+`relations`: accepted, recorded in the ADR.
+
 ### The portal role
 
 With `role: portal` (ADR 0080; chart: `portal.deployment.enabled`) the portal runs in a

@@ -65,3 +65,15 @@ test("the desk speaks the reader's language, titles and groups included", async 
   await expect(page.getByRole("heading", { level: 1, name: "Écran" })).toBeVisible();
   await expect(page.getByRole("list").filter({ hasText: "Petits achats" })).toBeVisible();
 });
+
+test("a device is already chosen and comes with the request", async ({ page }) => {
+  await signInAs(page, "alice");
+  await page.getByRole("link", { name: "Device issue", exact: true }).click();
+  // Alice uses one device: it is chosen, and can be changed for words.
+  await expect(page.getByRole("radio", { name: /lap-alice/ })).toBeChecked();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Send the request" }).click();
+  await expect(page.getByText(/was filed/)).toBeVisible();
+  await expect(page.getByText("SN-A1")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open in the inventory" })).toHaveCount(0);
+});

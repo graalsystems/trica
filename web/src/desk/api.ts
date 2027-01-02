@@ -15,6 +15,8 @@ export type Preview = S["DeskPreview"];
 export type Ticket = S["DeskTicket"];
 export type Approval = S["DeskApproval"];
 export type Answer = S["DeskAnswer"];
+export type Device = S["DeskDevice"];
+export type Person = S["DeskPerson"];
 export type Inbox = S["DeskInbox"];
 export type CommentInput = S["DeskCommentInput"];
 export type Decision = S["DeskDecision"];
@@ -51,6 +53,12 @@ export const deskApi = {
     request<Ticket>(`${atTask(ref, task)}/complete`, { method: "POST", body: completion }),
   reopen: (ref: string, turn: S["DeskTurn"]) => request<Ticket>(`${at(ref)}/reopen`, { method: "POST", body: turn }),
   resolve: (ref: string, turn: S["DeskTurn"]) => request<Ticket>(`${at(ref)}/resolve`, { method: "POST", body: turn }),
+  options: (type: string, field: string, forEmail?: string, signal?: AbortSignal) =>
+    request<S["DeskDevices"]>(`/desk/types/${encodeURIComponent(type)}/fields/${encodeURIComponent(field)}/options`, {
+      query: forEmail ? { for: forEmail } : undefined,
+      signal,
+    }),
+  people: (type: string, q: string, signal?: AbortSignal) => request<S["DeskPeople"]>("/desk/people", { query: { type, q }, signal }),
   tickets: (query: { limit: number; offset: number }, signal?: AbortSignal) =>
     request<TicketPage>("/desk/tickets", { query: { scope: "mine", ...query }, signal }),
 };

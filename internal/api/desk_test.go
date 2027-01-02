@@ -46,12 +46,16 @@ func (e *deskEnv) person(name string, edit ...func(*auth.Principal, *api.Grant))
 	return tok
 }
 
-func newDeskEnv(t *testing.T) *deskEnv {
+func newDeskEnv(t *testing.T) *deskEnv { return newDeskEnvWith(t, nil, "") }
+
+// newDeskEnvWith serves the example definitions and, when extra is not empty, a file of
+// more types; inv stands for the inventory.
+func newDeskEnvWith(t *testing.T, inv desk.Inventory, extra string) *deskEnv {
 	t.Helper()
 	var engine *desk.Engine
 	dir := t.TempDir()
 	e := &deskEnv{dir: dir, env: newEnv(t, reconcile.Policy{}, func(c *api.Config) {
-		engine = &desk.Engine{Store: &desk.Store{DB: c.Engine.Store}}
+		engine = &desk.Engine{Store: &desk.Store{DB: c.Engine.Store}, Inventory: inv}
 		loader := &desk.Loader{Store: engine.Store, Dir: dir, Audit: &audit.Log{Store: c.Engine.Store}, OnActivate: engine.Reassess}
 		c.Desk = deskapi.New(engine, desk.ViaAPI, deskapi.Admin{Loader: loader})
 	})}
@@ -61,6 +65,11 @@ func newDeskEnv(t *testing.T) *deskEnv {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if extra != "" {
+		if err := os.WriteFile(filepath.Join(dir, "more.yaml"), []byte("format: trica-desk\nversion: 1\n"+extra), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

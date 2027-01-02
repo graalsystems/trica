@@ -512,3 +512,161 @@ func TestSubmissionEnvelope(t *testing.T) {
 		}
 	}
 }
+
+// deviceType adds to the examples a type with an object field.
+var deviceType = [3]string{"types.yaml", "types:\n", `types:
+  - key: device-issue
+    kind: request
+    title: {en: Device issue}
+    filing: {by: [everyone], on_behalf: [office-admin]}
+    fields:
+      - {key: device, kind: object, source: requester_devices, required: true, label: {en: Device}}
+      - {key: what, kind: text, label: {en: What}}
+`}
+
+// devices is an inventory of a few addresses. Its reads are counted.
+type devices struct {
+	by    map[string][]desk.Device
+	reads int
+}
+
+func (d *devices) Devices(_ context.Context, _ desk.Queryer, email string) ([]desk.Device, error) {
+	d.reads++
+	return d.by[email], nil
+}
+
+func (d *devices) Offered(_ context.Context, _ desk.Queryer, email, id string) (*desk.Device, error) {
+	d.reads++
+	for _, dev := range d.by[email] {
+		if dev.ID == id {
+			return &dev, nil
+		}
+	}
+	return nil, nil
+}
+
+func (d *devices) People(context.Context, desk.Queryer, string) ([]desk.Person, error) {
+	d.reads++
+	return nil, nil
+}
+
+const (
+	aliceLaptop = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	adminLaptop = "1f8fad5b-d9cb-469f-a165-70867728950e"
+)
+
+func deviceIssue(answer any) desk.Submission {
+	return desk.Submission{Type: "device-issue", Via: desk.ViaPortal, Answers: map[string]any{"device": answer}}
+}
+
+// A device is chosen among those offered to the requester of the submission, whoever files
+// it, and the ticket keeps a copy.
+func TestObjectAnswerIsResolvedAtFiling(t *testing.T) {
+	e, s := newEngine(t, deviceType)
+	inv := &devices{by: map[string][]desk.Device{
+		alice:  {{ID: aliceLaptop, Name: "lap-a", Model: "Laptop 14", OS: "Windows 11", Serial: "S1"}},
+		admin1: {{ID: adminLaptop, Name: "lap-z"}},
+	}}
+	e.Inventory = inv
+	ctx := context.Background()
+	mine := map[string]any{"id": aliceLaptop}
+
+	got := file(t, e, deviceIssue(mine), signedIn(alice))
+	copied, _ := storedForm(t, s, got.ID)["device"].(map[string]any)
+	if copied["id"] != aliceLaptop || copied["name"] != "lap-a" || copied["model"] != "Laptop 14" ||
+		copied["os"] != "Windows 11" || copied["serial"] != "S1" || len(copied) != 5 {
+		t.Fatalf("the ticket keeps %v", copied)
+	}
+
+	before := written(t, s)
+	refused := map[string]struct {
+		sub desk.Submission
+		by  string
+	}{
+		"a forged identifier":       {deviceIssue(map[string]any{"id": "2f8fad5b-d9cb-469f-a165-70867728950e"}), alice},
+		"a malformed identifier":    {deviceIssue(map[string]any{"id": "x"}), alice},
+		"a device of somebody else": {deviceIssue(map[string]any{"id": adminLaptop}), alice},
+		"the filer's, for another": {func() desk.Submission {
+			s := deviceIssue(map[string]any{"id": adminLaptop})
+			s.For = &desk.Beneficiary{Email: alice}
+			return s
+		}(), admin1},
+		"a future colleague's": {func() desk.Submission {
+			s := deviceIssue(mine)
+			s.For = &desk.Beneficiary{Name: "N", ArrivalDate: "2030-01-01", Entity: "fr"}
+			return s
+		}(), admin1},
+	}
+	var messages []string
+	for name, c := range refused {
+		_, _, err := e.File(ctx, c.sub, signedIn(c.by))
+		var bad *desk.InvalidForm
+		if !errors.As(err, &bad) || len(bad.Errors) != 1 || bad.Errors[0].Field != "device" {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		messages = append(messages, bad.Errors[0].Message)
+		if _, err := e.Preview(ctx, c.sub, signedIn(c.by)); !errors.As(err, &bad) {
+			t.Errorf("%s: previewed: %v", name, err)
+		}
+	}
+	for _, m := range messages {
+		if m != messages[0] {
+			t.Errorf("messages differ: %q, %q", m, messages[0])
+		}
+	}
+	if written(t, s) != before {
+		t.Error("a refusal wrote")
+	}
+
+	// Somebody who may file for Alice is offered Alice's devices, and nobody else's.
+	for_ := deviceIssue(mine)
+	for_.For = &desk.Beneficiary{Email: alice}
+	pv, err := e.Preview(ctx, for_, signedIn(admin1))
+	if err != nil || pv.Form["device"].(map[string]any)["name"] != "lap-a" {
+		t.Fatalf("preview for Alice: %v, %v", pv, err)
+	}
+	onBehalf := file(t, e, for_, signedIn(admin1))
+	if onBehalf.RequesterEmail != alice {
+		t.Fatalf("requester %s", onBehalf.RequesterEmail)
+	}
+	// Somebody who may not is refused before the inventory is read.
+	reads := inv.reads
+	if _, _, err := e.File(ctx, for_, signedIn(buyer1)); !errors.Is(err, desk.ErrNotAllowed) || inv.reads != reads {
+		t.Fatalf("not allowed: %v after %d reads", err, inv.reads-reads)
+	}
+
+	// Words are always taken, and read nothing.
+	reads = inv.reads
+	file(t, e, deviceIssue(map[string]any{"text": "the grey one"}), signedIn(alice))
+	if inv.reads != reads {
+		t.Error("words read the inventory")
+	}
+	// A plain form never reads it either.
+	file(t, e, hardware("screen"), signedIn(alice))
+	if inv.reads != reads {
+		t.Error("a plain form read the inventory")
+	}
+}
+
+// A retry of a filing returns its ticket when the device is no longer Alice's.
+func TestObjectRetryAfterTheDeviceWentAbsent(t *testing.T) {
+	e, s := newEngine(t, deviceType)
+	inv := &devices{by: map[string][]desk.Device{alice: {{ID: aliceLaptop, Name: "lap-a"}}}}
+	e.Inventory = inv
+	sub := deviceIssue(map[string]any{"id": aliceLaptop})
+	sub.IdempotencyKey = "once"
+	first := file(t, e, sub, signedIn(alice))
+	inv.by = nil
+	before, reads := written(t, s), inv.reads
+	got, created, err := e.File(context.Background(), sub, signedIn(alice))
+	if err != nil || created || got.ID != first.ID {
+		t.Fatal(got, created, err)
+	}
+	if written(t, s) != before || inv.reads != reads {
+		t.Error("a retry wrote or read the inventory")
+	}
+	if copied := storedForm(t, s, first.ID)["device"].(map[string]any); copied["name"] != "lap-a" {
+		t.Errorf("the copy is %v", copied)
+	}
+}

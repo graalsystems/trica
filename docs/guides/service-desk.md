@@ -9,6 +9,11 @@ opens nothing there. An account with no right on the desk is told so.
    description, category or keyword; your open requests, approvals and tasks waiting are shown
    above the list. Open one and answer its questions. Where the type
    allows it, you can file for a colleague, including one who has not arrived yet.
+   A question about a computer lists the devices you use: one is already chosen, and you can
+   change it; when none is listed, or it is not the right one, describe it in words. When you file
+   for a colleague, find them by typing a few letters of their name or address: the list then
+   shows their devices. The request keeps the device as it was when you sent it, and a handler
+   who may read the inventory can open its page.
 2. **Check who will approve** shows the amount and the approval steps before anything is sent.
 3. **Send the request.** It opens on its own page, which follows it from then on: approvals, work,
    comments. While it waits for approval you can withdraw it.

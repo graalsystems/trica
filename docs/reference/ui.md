@@ -426,10 +426,15 @@ grammar of the definitions has no condition on a question, so every question is 
 typed in units and sent in cents. **Check who will approve** asks `POST /desk/tickets/preview`,
 which writes nothing; a changed answer forgets that preview. **Send the request** files with one
 idempotency key per form, so a repeated click files once. Refusals of the server are shown on their
-questions, with a summary that takes the focus.
+questions, with a summary that takes the focus. An `object` question lists the devices of the
+person the request is for: one is already chosen, several are a choice, none says so; a text box
+to describe the device is always there, and it stays when the list cannot be read. Where the
+type lets the filer file on behalf, the colleague is found by typing 3 characters of a name or
+address (an address the inventory does not know can still be typed); changing the colleague
+empties the chosen device and reloads the list.
 
 **A ticket** (`/portal/tickets/<key>`) shows the answers in words, the approval steps, the work and
-the comments. Every action is offered only when the server's `allowed` list or `may_decide` says so:
+the comments; a device shows its name, model, system and serial number as they were at filing, and links to `/objects/<id>` only in the console, for a reader who may read the inventory (`openable`). Every action is offered only when the server's `allowed` list or `may_decide` says so:
 deciding a line (a rejection needs a reason), commenting (an internal note where `comment_internal`
 is allowed), withdrawing (asked twice). A 409 reads the ticket again. **Approvals**
 (`/portal/approvals`) lists what waits for the caller's decision; the decision is taken on the

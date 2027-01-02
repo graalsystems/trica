@@ -284,6 +284,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/desk/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the people of the inventory by name or address (3 characters at least, 10 results at most), for who may file the type on behalf.
+         * @description Requires the "desk.use" action.
+         */
+        get: operations["searchDeskPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/desk/tasks": {
         parameters: {
             query?: never;
@@ -580,6 +600,26 @@ export interface paths {
          * @description Requires the "desk.use" action.
          */
         get: operations["getDeskType"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/types/{type}/fields/{field}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The devices an object field offers: the caller's own, or those of the person in for when the type lets the caller file on behalf. The caller is the verified identity of the session; for equal to their own address, in any case, means themself. Refused without saying whether the person exists.
+         * @description Requires the "desk.use" action.
+         */
+        get: operations["listDeskFieldOptions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3820,6 +3860,7 @@ export interface components {
             label: {
                 [key: string]: string;
             };
+            object?: components["schemas"]["DeskObject"];
             value: unknown;
         };
         DeskApproval: {
@@ -3910,6 +3951,16 @@ export interface components {
             active?: components["schemas"]["DeskActiveDefinitions"];
             directory: components["schemas"]["DeskDirectory"];
         };
+        DeskDevice: {
+            id: string;
+            model: string;
+            name: string;
+            os: string;
+            serial: string;
+        };
+        DeskDevices: {
+            items: components["schemas"]["DeskDevice"][];
+        };
         DeskDirectory: {
             detail?: string;
             reason?: string;
@@ -3936,6 +3987,7 @@ export interface components {
             max_length?: number;
             required: boolean;
             share_with_provider: boolean;
+            source?: string;
         };
         DeskFiling: {
             answers: {
@@ -3982,6 +4034,21 @@ export interface components {
         DeskMembership: {
             groups: string[];
             identity_conflict?: boolean;
+        };
+        DeskObject: {
+            id: string;
+            model: string;
+            name: string;
+            openable: boolean;
+            os: string;
+            serial: string;
+        };
+        DeskPeople: {
+            items: components["schemas"]["DeskPerson"][];
+        };
+        DeskPerson: {
+            email: string;
+            name: string;
         };
         DeskPlanLine: {
             blocked: boolean;
@@ -6094,6 +6161,37 @@ export interface operations {
             500: components["responses"]["Problem500"];
         };
     };
+    searchDeskPeople: {
+        parameters: {
+            query: {
+                /** @description Key of the type to be filed for somebody else. */
+                type: string;
+                /** @description Part of a name or an address. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskPeople"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
     listDeskTasks: {
         parameters: {
             query?: never;
@@ -6639,6 +6737,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeskType"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    listDeskFieldOptions: {
+        parameters: {
+            query?: {
+                /** @description E-mail address of the person the request is for. */
+                for?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Key of the type. */
+                type: string;
+                /** @description Key of the object field. */
+                field: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskDevices"];
                 };
             };
             400: components["responses"]["Problem400"];

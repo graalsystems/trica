@@ -68,6 +68,7 @@ var deskRefusals = []struct {
 	{desk.ErrTasksPending, http.StatusConflict},
 	{desk.ErrNoApprovalRoute, http.StatusUnprocessableEntity},
 	{desk.ErrUnknownType, http.StatusUnprocessableEntity},
+	{desk.ErrUnknownField, http.StatusNotFound},
 }
 
 var deskDetails = map[error]string{
@@ -82,6 +83,7 @@ var deskDetails = map[error]string{
 	desk.ErrNoDefinitions:      "no definitions are in force: nothing can be filed",
 	desk.ErrNoApprovalRoute:    "no approval line applies to these answers",
 	desk.ErrUnknownType:        "there is no such request type",
+	desk.ErrUnknownField:       "the type has no such object field",
 	desk.ErrReopenClosed:       "a ticket is reopened within 7 days of its resolution; file a new one",
 	desk.ErrTasksPending:       "the ticket has tasks that are not finished",
 }
@@ -169,7 +171,7 @@ func (a *deskAPI) Type(ctx context.Context, by api.DeskCaller, key string) (api.
 		out.Fields = append(out.Fields, api.DeskField{
 			Key: f.Key, Kind: f.Kind, Label: deskText(f.Label), Help: deskText(f.Help), Required: f.Required,
 			Choices: deskChoices(o.Choices[f.Key]), ShareWithProvider: f.ShareWithProvider, MaxLength: f.MaxLength,
-			Currency: f.Currency,
+			Currency: f.Currency, Source: f.Source,
 		})
 	}
 	return out, nil
@@ -237,16 +239,16 @@ func (a *deskAPI) File(ctx context.Context, by api.DeskCaller, in api.DeskFiling
 	if err != nil {
 		return api.DeskTicket{}, false, deskError(err)
 	}
-	out, err := a.view(ctx, v, got.ID)
+	out, err := a.view(ctx, by, v, got.ID)
 	return out, created, err
 }
 
-func (a *deskAPI) view(ctx context.Context, v desk.Viewer, ref string) (api.DeskTicket, error) {
+func (a *deskAPI) view(ctx context.Context, by api.DeskCaller, v desk.Viewer, ref string) (api.DeskTicket, error) {
 	d, err := a.engine.View(ctx, ref, v)
 	if err != nil {
 		return api.DeskTicket{}, deskError(err)
 	}
-	return deskTicket(d), nil
+	return deskTicket(d, by.ReadsDevices), nil
 }
 
 func (a *deskAPI) Tickets(ctx context.Context, by api.DeskCaller, q api.DeskTicketQuery) ([]api.DeskTicketSummary, int, error) {
@@ -274,7 +276,7 @@ func (a *deskAPI) Ticket(ctx context.Context, by api.DeskCaller, ref string) (ap
 	if err != nil {
 		return api.DeskTicket{}, err
 	}
-	return a.view(ctx, v, ref)
+	return a.view(ctx, by, v, ref)
 }
 
 func (a *deskAPI) Comment(ctx context.Context, by api.DeskCaller, ref string, in api.DeskCommentInput) (api.DeskComment, bool, error) {
@@ -332,7 +334,7 @@ func (a *deskAPI) Decide(ctx context.Context, by api.DeskCaller, ref, approval s
 	if _, err := a.engine.Decide(ctx, id, approval, desk.Verdict(in.Verdict), in.Reason, v.Principal); err != nil {
 		return api.DeskTicket{}, deskError(err)
 	}
-	return a.view(ctx, v, id)
+	return a.view(ctx, by, v, id)
 }
 
 func (a *deskAPI) Cancel(ctx context.Context, by api.DeskCaller, ref string) (api.DeskTicket, error) {
@@ -347,7 +349,7 @@ func (a *deskAPI) Cancel(ctx context.Context, by api.DeskCaller, ref string) (ap
 	if _, err := a.engine.Cancel(ctx, id, v); err != nil {
 		return api.DeskTicket{}, deskError(err)
 	}
-	return a.view(ctx, v, id)
+	return a.view(ctx, by, v, id)
 }
 
 func ticketSummary(t *desk.Ticket, l desk.Labels) api.DeskTicketSummary {
@@ -357,7 +359,7 @@ func ticketSummary(t *desk.Ticket, l desk.Labels) api.DeskTicketSummary {
 		Version: t.Version, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
 }
 
-func deskTicket(d *desk.Details) api.DeskTicket {
+func deskTicket(d *desk.Details, openable bool) api.DeskTicket {
 	t := d.Ticket
 	out := api.DeskTicket{
 		DeskTicketSummary: ticketSummary(t, d.Labels), FiledByEmail: t.FiledByEmail, FiledVia: t.FiledVia,
@@ -369,7 +371,7 @@ func deskTicket(d *desk.Details) api.DeskTicket {
 	}
 	for _, a := range d.Answers {
 		out.Answers = append(out.Answers, api.DeskAnswer{Field: a.Key, Kind: a.Kind, Label: deskText(a.Label), Value: a.Value,
-			Choices: deskChoices(a.Choices), Currency: a.Currency})
+			Choices: deskChoices(a.Choices), Currency: a.Currency, Object: deskObject(a, openable)})
 	}
 	for _, l := range d.Lines {
 		out.Approvals = append(out.Approvals, deskApproval(l, d.Labels))
@@ -404,4 +406,49 @@ func deskDuplicates(ds []desk.Duplicate) []api.DeskDuplicate {
 		out = append(out, api.DeskDuplicate{Key: d.Key, State: d.State, CreatedAt: d.CreatedAt})
 	}
 	return out
+}
+
+// deskObject is the device an object answer keeps, as it was copied when the ticket was
+// filed: nothing is looked up again.
+func deskObject(a desk.Answer, openable bool) *api.DeskObject {
+	m, _ := a.Value.(map[string]any)
+	id, _ := m["id"].(string)
+	if a.Kind != "object" || id == "" {
+		return nil
+	}
+	str := func(k string) string { s, _ := m[k].(string); return s }
+	return &api.DeskObject{DeskDevice: api.DeskDevice{ID: id, Name: str("name"), Model: str("model"), OS: str("os"),
+		Serial: str("serial")}, Openable: openable}
+}
+
+func (a *deskAPI) Options(ctx context.Context, by api.DeskCaller, typeKey, field, forEmail string) ([]api.DeskDevice, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return nil, err
+	}
+	got, err := a.engine.Options(ctx, v.Principal, typeKey, field, forEmail, "")
+	if err != nil {
+		return nil, deskError(err)
+	}
+	out := []api.DeskDevice{}
+	for _, d := range got {
+		out = append(out, api.DeskDevice{ID: d.ID, Name: d.Name, Model: d.Model, OS: d.OS, Serial: d.Serial})
+	}
+	return out, nil
+}
+
+func (a *deskAPI) People(ctx context.Context, by api.DeskCaller, typeKey, text string) ([]api.DeskPerson, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return nil, err
+	}
+	got, err := a.engine.People(ctx, v.Principal, typeKey, text)
+	if err != nil {
+		return nil, deskError(err)
+	}
+	out := []api.DeskPerson{}
+	for _, p := range got {
+		out = append(out, api.DeskPerson{Name: p.Name, Email: p.Email})
+	}
+	return out, nil
 }

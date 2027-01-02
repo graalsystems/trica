@@ -90,7 +90,7 @@ func (s *Server) toolDeskDescribe(t *tc, in deskTypeArgs) (deskTypeDetail, error
 	out := deskTypeDetail{Revision: revision, Type: deskTypeOf(*o), AmountFrom: o.Type.AmountFrom, Fields: []deskField{}}
 	for _, f := range o.Type.Fields {
 		field := deskField{Key: f.Key, Kind: f.Kind, Label: labels(f.Label), Help: labels(f.Help), Required: f.Required,
-			MaxLength: f.MaxLength, Currency: f.Currency, ShareWithProvider: f.ShareWithProvider,
+			MaxLength: f.MaxLength, Currency: f.Currency, ShareWithProvider: f.ShareWithProvider, Source: f.Source,
 			OptionCount: len(o.Choices[f.Key]), Options: []deskOption{}}
 		if field.OptionCount <= inlineOptions {
 			field.Options = optionsOf(o.Choices[f.Key])
@@ -139,6 +139,9 @@ func (s *Server) toolDeskOptions(t *tc, in deskOptionsArgs) (deskOptions, error)
 	if err != nil {
 		return deskOptions{}, err
 	}
+	if i := slices.IndexFunc(o.Type.Fields, func(f desk.Field) bool { return f.Key == in.Field && f.Kind == "object" }); i >= 0 {
+		return s.deskDevices(t, by, in, limit, offset)
+	}
 	all, ok := o.Choices[in.Field]
 	if !ok {
 		return deskOptions{}, invalidArg("field", "is not a choice field of this type")
@@ -163,6 +166,25 @@ func (s *Server) toolDeskOptions(t *tc, in deskOptionsArgs) (deskOptions, error)
 	}
 	if next := offset + len(out.Options); next < len(all) {
 		out.NextOffset = next
+	}
+	return out, nil
+}
+
+// deskDevices lists the devices of an object field by the function of the REST API: the
+// person's, or those of in.For when the type lets the caller file on behalf.
+func (s *Server) deskDevices(t *tc, by desk.Viewer, in deskOptionsArgs, limit, offset int) (deskOptions, error) {
+	got, err := s.cfg.Desk.Options(t.ctx, by.Principal, in.Type, in.Field, in.For, in.Query)
+	if err != nil {
+		return deskOptions{}, err
+	}
+	out := deskOptions{Total: len(got), Options: []deskOption{}, Devices: []deskDevice{}}
+	end := min(offset+limit, len(got))
+	for i := offset; i < end; i++ {
+		d := got[i]
+		out.Devices = append(out.Devices, deskDevice{ID: d.ID, Name: d.Name, Model: d.Model, OS: d.OS, Serial: d.Serial})
+	}
+	if end < len(got) {
+		out.NextOffset = end
 	}
 	return out, nil
 }
@@ -311,6 +333,13 @@ func ticketOf(d *desk.Details, by desk.Viewer, limit, omitted int) deskTicket {
 		got := deskAnswer{Field: a.Key, Kind: a.Kind, Label: labels(a.Label), Currency: a.Currency}
 		if text, ok := a.Value.(string); ok && (a.Kind == "text" || a.Kind == "long_text") {
 			got.Text = untrusted(text, authorUser, limit)
+		} else if m, ok := a.Value.(map[string]any); ok && a.Kind == "object" {
+			// The words of a person are data; a device is what the inventory said.
+			if words, _ := m["text"].(string); words != "" {
+				got.Text = untrusted(words, authorUser, limit)
+			} else {
+				got.Value = a.Value
+			}
 		} else {
 			got.Value = a.Value
 		}

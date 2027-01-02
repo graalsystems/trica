@@ -56,17 +56,38 @@ type filled struct {
 	currency string
 	// item is the label of what was chosen, when the amount comes from a catalog.
 	item string
+	// devices holds the identifiers a form chooses on its object fields, by field key.
+	// Their canonical copy is made by resolve, which reads the inventory.
+	devices map[string]string
 }
+
+// objectRef is the answer of an object field that chooses a device by its identifier,
+// before the inventory has been read.
+type objectRef struct{ id string }
 
 // fill checks the answers to a type against its fields.
 func (b *Bundle) fill(t *RequestType, given map[string]any) (*filled, error) {
-	f := &filled{form: map[string]any{}, answers: Answers{Values: map[string]any{}, Tags: map[string][]string{}}}
+	return b.fillAs(t, given, false)
+}
+
+// refill reads back a form that was filed: an object answer may then hold the copy made
+// at filing. A submission never goes through here; it goes through fill.
+func (b *Bundle) refill(t *RequestType, given map[string]any) (*filled, error) {
+	return b.fillAs(t, given, true)
+}
+
+func (b *Bundle) fillAs(t *RequestType, given map[string]any, stored bool) (*filled, error) {
+	f := &filled{form: map[string]any{}, devices: map[string]string{}, answers: Answers{Values: map[string]any{}, Tags: map[string][]string{}}}
 	bad := &InvalidForm{}
 	left := maps.Clone(given)
 	for i := range t.Fields {
 		field := &t.Fields[i]
 		raw := left[field.Key]
 		delete(left, field.Key)
+		if m, ok := raw.(map[string]any); ok && stored && field.Kind == "object" && isStoredCopy(m) {
+			f.form[field.Key] = m
+			continue
+		}
 		value, chosen, err := b.value(field, raw)
 		if err != nil {
 			bad.add(field.Key, "%s", err)
@@ -76,6 +97,15 @@ func (b *Bundle) fill(t *RequestType, given map[string]any) (*filled, error) {
 			if field.Required {
 				bad.add(field.Key, "is required")
 			}
+			continue
+		}
+		switch v := value.(type) {
+		case objectRef:
+			f.devices[field.Key] = v.id
+			f.form[field.Key] = map[string]any{"id": v.id}
+			continue
+		case objectText:
+			f.form[field.Key] = map[string]any{"text": string(v)}
 			continue
 		}
 		f.form[field.Key] = value
@@ -139,6 +169,8 @@ func (b *Bundle) value(f *Field, raw any) (any, []choice, error) {
 			return nil, nil, err
 		}
 		return s, nil, nil
+	case "object":
+		return objectAnswer(raw)
 	case "choice":
 		if raw == "" {
 			return nil, nil, nil
@@ -202,6 +234,74 @@ func (b *Bundle) value(f *Field, raw any) (any, []choice, error) {
 		return s, nil, nil
 	}
 	return nil, nil, fmt.Errorf("a %s field is not served by this version", f.Kind)
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// isStoredCopy tells the copy of a device made at filing: exactly its five text values.
+func isStoredCopy(m map[string]any) bool {
+	if len(m) != 5 {
+		return false
+	}
+	for _, k := range []string{"id", "name", "model", "os", "serial"} {
+		if _, ok := m[k].(string); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// objectText is the answer of an object field that says the object in words.
+type objectText string
+
+// noDevice is said of any id that the inventory does not offer, whatever the reason, so
+// that the answer tells nothing about what exists.
+const noDevice = "is not a device you may choose"
+
+// objectAnswer reads an answer of an object field: {"id"} to choose, {"text"} to say in
+// words, one of the two. Whether the id is offered is for the inventory to say.
+func objectAnswer(raw any) (any, []choice, error) {
+	var m map[string]any
+	switch v := raw.(type) {
+	case map[string]any:
+		m = v
+	case map[string]string:
+		m = map[string]any{}
+		for k, s := range v {
+			m[k] = s
+		}
+	default:
+		return nil, nil, fmt.Errorf("wants an id or a text")
+	}
+	id, hasID := m["id"]
+	text, hasText := m["text"]
+	if len(m) != btoi(hasID)+btoi(hasText) || len(m) == 0 {
+		return nil, nil, fmt.Errorf("wants an id or a text")
+	}
+	if hasID && hasText {
+		return nil, nil, fmt.Errorf("wants an id or a text, not both")
+	}
+	if hasID {
+		s, ok := id.(string)
+		if !ok {
+			return nil, nil, fmt.Errorf("wants an id or a text")
+		}
+		return objectRef{id: s}, nil, nil
+	}
+	s, ok := text.(string)
+	if !ok {
+		return nil, nil, fmt.Errorf("wants an id or a text")
+	}
+	s, err := cleanText(s, defaultTextLength, false)
+	if err != nil || s == "" {
+		return nil, nil, err
+	}
+	return objectText(s), nil, nil
 }
 
 // cleanText trims a text and writes its line ends one way, refusing what a database or a

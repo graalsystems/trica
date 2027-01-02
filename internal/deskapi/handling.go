@@ -62,7 +62,7 @@ func (a *deskAPI) changed(ctx context.Context, by api.DeskCaller, ref string, ch
 	if err := change(v, id); err != nil {
 		return api.DeskTicket{}, deskError(err)
 	}
-	return a.view(ctx, v, id)
+	return a.view(ctx, by, v, id)
 }
 
 // human refuses a program before anything is read: it learns nothing of a ticket.

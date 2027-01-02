@@ -93,7 +93,8 @@ func TestParseRefuses(t *testing.T) {
 		"retention":             {typed("    retention: {keep_days: 30}\n"), "types[].retention: not supported by this version"},
 		"restricted":            {typed("    restricted: false\n"), "types[].restricted: not supported"},
 		"file field":            {field("{key: a, kind: file}"), "file: not supported by this version"},
-		"object field":          {field("{key: a, kind: object}"), "object: not supported by this version"},
+		"object filter":         {field("{key: a, kind: object, source: requester_devices, filter: {hosting: x}}"), "fields[].filter: not supported by this version"},
+		"unknown object source": {field("{key: a, kind: object, source: all_devices}"), `"all_devices" is not one of`},
 		"send after approval":   {typed("    tasks: [{key: a, send: after_approval}]\n"), "after_approval: not supported"},
 		"unknown field kind":    {field("{key: a, kind: colour}"), `"colour" is not one of`},
 		"unknown adapter":       {header + "providers: {p: {adapter: fax}}\n", `"fax" is not one of`},
@@ -106,6 +107,23 @@ func TestParseRefuses(t *testing.T) {
 				t.Fatalf("error %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+// A definitions file with an object field on a release that serves it is read.
+func TestParseServesObjectFields(t *testing.T) {
+	f, err := Parse([]byte(typed("    fields: [{key: pc, kind: object, source: requester_devices, share_with_provider: true}]\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Types[0].Fields[0]; got.Kind != "object" || got.Source != SourceRequesterDevices || !got.ShareWithProvider {
+		t.Fatalf("field = %+v", got)
+	}
+	defer func(old []string) { served = old }(served)
+	served = []string{rel020}
+	if _, err := Parse([]byte(typed("    fields: [{key: pc, kind: object, source: requester_devices}]\n"))); err == nil ||
+		!strings.Contains(err.Error(), "not supported by this version") {
+		t.Fatalf("a release that does not serve it: %v", err)
 	}
 }
 

@@ -146,6 +146,10 @@ type Field struct {
 	Filter            *ObjectFilter `yaml:"filter"`
 }
 
+// SourceRequesterDevices is the only source of an object field in this release: the
+// devices the person the request is for uses, as the inventory holds them.
+const SourceRequesterDevices = "requester_devices"
+
 // Option is one choice written in the field itself: its key alone, or a mapping.
 type Option struct {
 	Key   string   `yaml:"key"`

@@ -30,6 +30,13 @@ type Desk interface {
 	// the desk knows.
 	Membership(ctx context.Context, by DeskCaller) (*DeskMembership, error)
 
+	// Options lists the devices of an object field: the caller's, or those of forEmail when
+	// the type lets the caller file for somebody else.
+	Options(ctx context.Context, by DeskCaller, typeKey, field, forEmail string) ([]DeskDevice, error)
+	// People searches the people of the inventory, for somebody who files the type for
+	// others.
+	People(ctx context.Context, by DeskCaller, typeKey, text string) ([]DeskPerson, error)
+
 	// Work is the unfinished tasks of the caller's groups.
 	Work(ctx context.Context, by DeskCaller) ([]DeskWork, error)
 	// Handoff is the exact text sending an external task would hand over.
@@ -54,6 +61,9 @@ type Desk interface {
 type DeskCaller struct {
 	Principal Principal
 	Admin     bool
+	// ReadsDevices says the caller holds the inventory read right on devices: the page of
+	// a device a ticket names is theirs to open.
+	ReadsDevices bool
 }
 
 // DeskError is a refusal of the desk: the status and the problem slug it is answered with.
@@ -139,6 +149,40 @@ type DeskField struct {
 	ShareWithProvider bool   `json:"share_with_provider"`
 	MaxLength         int    `json:"max_length,omitempty"`
 	Currency          string `json:"currency,omitempty"`
+	// Source is where an object field takes its objects from: requester_devices.
+	Source string `json:"source,omitempty"`
+}
+
+// DeskDevice is a device of the inventory as a form offers it and a ticket keeps it.
+type DeskDevice struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Model  string `json:"model"`
+	OS     string `json:"os"`
+	Serial string `json:"serial"`
+}
+
+// DeskDevices are the devices an object field offers.
+type DeskDevices struct {
+	Items []DeskDevice `json:"items"`
+}
+
+// DeskPerson is a person of the inventory, as the search of colleagues shows them.
+type DeskPerson struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// DeskPeople are the people a search found, at most 10.
+type DeskPeople struct {
+	Items []DeskPerson `json:"items"`
+}
+
+// DeskObject is the device a ticket names: the copy made when it was filed. Openable says
+// the reader may open its page in the inventory.
+type DeskObject struct {
+	DeskDevice
+	Openable bool `json:"openable"`
 }
 
 // DeskChoice is one value of a choice field. A price is in cents, without tax.
@@ -260,6 +304,9 @@ type DeskAnswer struct {
 	// Choices are the chosen values of a choice field, in words.
 	Choices  []DeskChoice `json:"choices"`
 	Currency string       `json:"currency,omitempty"`
+	// Object is the device of an object field answered with one; the answer is the words
+	// of the person otherwise, and Object is absent.
+	Object *DeskObject `json:"object,omitempty"`
 }
 
 // DeskApproval is one approval line of a ticket.

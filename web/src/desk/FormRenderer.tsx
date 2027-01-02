@@ -1,7 +1,8 @@
 import { useI18n } from "../i18n";
 import type { Field } from "./api";
 import { FieldShell, describedBy } from "./FieldShell";
-import type { Values } from "./form";
+import { DeviceField } from "./DeviceField";
+import { isObject, NO_OBJECT, type Value, type Values } from "./form";
 import { useMoney, useText } from "./text";
 
 /** Beyond this many choices, a list to pick from replaces the cards. */
@@ -12,18 +13,39 @@ const MAX_CARDS = 6;
  * condition on a question (only on approvals and tasks), so every one is always asked.
  */
 export function FormRenderer({
+  type,
   fields,
   values,
   errors,
+  person,
   onChange,
 }: {
+  type: string;
   fields: Field[];
   values: Values;
   errors: Record<string, string>;
-  onChange: (key: string, value: string | boolean | string[]) => void;
+  /** Whose devices an object field offers: undefined for the caller, null for nobody the inventory knows yet, else an address. */
+  person?: string | null;
+  onChange: (key: string, value: Value) => void;
 }) {
-  return fields.map((f) => <Question key={f.key} field={f} value={values[f.key]} error={errors[f.key]} onChange={(v) => onChange(f.key, v)} />);
+  return fields.map((f) =>
+    f.kind === "object" ? (
+      <DeviceField
+        key={f.key}
+        type={type}
+        field={f}
+        person={person}
+        value={objectOf(values[f.key])}
+        error={errors[f.key]}
+        onChange={(v) => onChange(f.key, v)}
+      />
+    ) : (
+      <Question key={f.key} field={f} value={values[f.key]} error={errors[f.key]} onChange={(v) => onChange(f.key, v)} />
+    ),
+  );
 }
+
+const objectOf = (v: Value | undefined) => (isObject(v) ? v : NO_OBJECT);
 
 function Question({
   field,
@@ -32,7 +54,7 @@ function Question({
   onChange,
 }: {
   field: Field;
-  value: string | boolean | string[] | undefined;
+  value: Value | undefined;
   error?: string;
   onChange: (v: string | boolean | string[]) => void;
 }) {

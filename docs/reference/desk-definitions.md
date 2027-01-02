@@ -58,6 +58,20 @@ A `text` answer holds at most `max_length` characters, 500 when the field sets n
 `long_text` one 4000. Texts are trimmed, and only `long_text` takes line breaks. A
 `multi_choice` answer is stored in the order the field declares its choices.
 
+### An object field
+
+`kind: object` with `source: requester_devices` (the only source; `filter` is not served yet)
+chooses a device of the inventory among those the person the request is for uses: the filer,
+or the beneficiary when an address is given (ADR 0086). It takes no `catalog`, `options`,
+`max_length`, `currency`, is not an `amount_from`, and no condition may read it. The answer is
+`{"id": "<uuid>"}` to choose a device or `{"text": "<words>"}` to describe one, never both. An
+`id` the requester could not have been offered (unknown, absent device, somebody else's,
+relation ended) is refused on the field when the ticket is previewed or filed; a future
+colleague, who has no person in the inventory, can only be described in words. The ticket
+keeps `{id, name, model, os, serial}` as they were at filing, or `{text}`; it is not looked up
+again. With `share_with_provider: true` the hand-off carries the four values (or the words),
+never the identifier. Nothing is written to the inventory.
+
 ## Conditions
 
 A condition is a mapping with exactly one operator. A value is a string, a boolean or an
@@ -119,8 +133,9 @@ empty. Releases are the planned ones.
 |---|---|
 | 0.2.0 | everything not listed below |
 | 0.2.3 | `categories`, `categories[].key`, `categories[].title`, `categories[].description`, `categories[].icon`, `types[].category`, `types[].keywords`, `types[].general` |
+| 0.2.4 | `types[].fields[].kind: object`, `types[].fields[].source` |
 | 0.3.0 | `types[].retention`, `types[].fields[].min_files`, `types[].fields[].max_files`, `types[].fields[].min_files_if`, `types[].fields[].min_files_if[].when`, `types[].fields[].min_files_if[].min`, `types[].retention.keep_days`, `types[].fields[].kind: file` |
-| 0.4.0 | `types[].restricted`, `types[].restricted_to`, `types[].sla`, `types[].fields[].source`, `types[].fields[].filter`, `types[].fields[].options[].days`, `types[].fields[].filter.hosting`, `types[].tasks[].after_days_of`, `types[].routing.from_object_owner`, `types[].sla.respond_hours`, `types[].sla.resolve_days`, `types[].fields[].kind: object` |
+| 0.4.0 | `types[].restricted`, `types[].restricted_to`, `types[].sla`, `types[].fields[].filter`, `types[].fields[].options[].days`, `types[].fields[].filter.hosting`, `types[].tasks[].after_days_of`, `types[].routing.from_object_owner`, `types[].sla.respond_hours`, `types[].sla.resolve_days` |
 | later | `types[].tasks[].send: after_approval` |
 
 ## What is refused

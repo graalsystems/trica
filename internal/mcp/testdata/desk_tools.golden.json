@@ -221,7 +221,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "The form of one request type: its fields, what they accept and the options of the short choice fields.",
+      "description": "The form of one request type: its fields, what they accept and the options of the short choice fields. An object field offers devices of the inventory: ask desk_lookup_options for them.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -264,7 +264,7 @@
                   "type": "string"
                 },
                 "kind": {
-                  "description": "text, long_text, choice, multi_choice, number, amount, date or boolean",
+                  "description": "text, long_text, choice, multi_choice, number, amount, date, boolean or object",
                   "type": "string"
                 },
                 "label": {
@@ -330,6 +330,10 @@
                 "share_with_provider": {
                   "description": "the answer is part of what may be handed to a provider",
                   "type": "boolean"
+                },
+                "source": {
+                  "description": "object field: where its devices come from (requester_devices); answer {\"id\": id} with an id from desk_lookup_options, or {\"text\": words} to describe one",
+                  "type": "string"
                 }
               },
               "required": [
@@ -1021,12 +1025,16 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "The options of a choice field of a request type, with their prices, filtered and paginated.",
+      "description": "The options of a choice field of a request type, with their prices, filtered and paginated; for an object field, the devices of the person you act for, or of the person in for when the type lets you file on behalf (name, model, operating system, serial number).",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "field": {
-            "description": "key of a choice field of that type",
+            "description": "key of a choice field or of an object field of that type",
+            "type": "string"
+          },
+          "for": {
+            "description": "object field only: the e-mail address of the person the request is for, when it is not the person you act for; needs the right to file the type on behalf",
             "type": "string"
           },
           "limit": {
@@ -1037,7 +1045,7 @@
             "type": "integer"
           },
           "query": {
-            "description": "keep the options whose key or label contains this text",
+            "description": "keep the options whose key or label contains this text; of a device, its name, model or serial number",
             "type": "string"
           },
           "type": {
@@ -1055,6 +1063,41 @@
       "outputSchema": {
         "additionalProperties": false,
         "properties": {
+          "devices": {
+            "description": "the devices of an object field, in place of options",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "os": {
+                  "type": "string"
+                },
+                "serial": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "model",
+                "os",
+                "serial"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "next_offset": {
             "type": "integer"
           },

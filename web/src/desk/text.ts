@@ -35,6 +35,7 @@ export function useAnswer(): (a: Answer) => string {
   const text = useText();
   const money = useMoney();
   return (a) => {
+    if (a.kind === "object") return (a.value as { text?: string } | null)?.text ?? a.object?.name ?? "";
     if (a.choices.length > 0) return a.choices.map((c) => text(c.label, c.key)).join(", ");
     if (typeof a.value === "boolean") return t(a.value ? "app.yes" : "app.no");
     if (typeof a.value === "number") return a.kind === "amount" ? money(a.value, a.currency) : number(a.value);
