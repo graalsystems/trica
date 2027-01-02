@@ -1,4 +1,4 @@
-# ADR-0085: The inventory is read on the public listener, behind sign-in, role and a second factor
+# ADR-0087: The inventory is read on the public listener, behind sign-in, role and a second factor
 
 - **Status**: accepted (2027-01), amends 0079
 - **Concerns**: `internal/api`, `internal/auth`, `internal/wiring`, `internal/server` (configuration), `internal/web`, ADR 0013, ADR 0079, ADR 0080

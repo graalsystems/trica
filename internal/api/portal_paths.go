@@ -18,7 +18,7 @@ type PortalPathList struct {
 	Exact  []string `json:"exact"`
 	Prefix []string `json:"prefix"`
 	// Template entries have {name} segments, each standing for one non-empty segment
-	// (the paths of the inventory, ADR 0085).
+	// (the paths of the inventory, ADR 0087).
 	Template   []string `json:"template"`
 	DenyPrefix []string `json:"deny_prefix"`
 }
@@ -103,7 +103,7 @@ func portalNotFound(w http.ResponseWriter, r *http.Request) {
 	writeProblem(w, r, notFound("no such endpoint: %s", r.URL.Path))
 }
 
-// PortalSecurity sets the headers of a site on the public Internet (ADR 0085) on every answer
+// PortalSecurity sets the headers of a site on the public Internet (ADR 0087) on every answer
 // of the portal listener: the API's, the page's and the 404s. csp is the content security
 // policy; the web handler sets its own over it, with the same origins, and the files of a theme
 // their stricter one. An answer of /api/ is never kept by a shared cache and varies with the

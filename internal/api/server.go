@@ -78,7 +78,7 @@ type Config struct {
 	// interactive principal (auth.human_only_decisions, ADR 0009).
 	HumanOnlyDecisions bool
 	// PortalInventory serves the declared inventory routes on the portal listener, behind
-	// the gate of ADR 0085. Nil: they answer 404 there.
+	// the gate of ADR 0087. Nil: they answer 404 there.
 	PortalInventory *PortalInventory
 	// GraphPolled says nothing tells Graph that the inventory changed (the portal role
 	// runs no listener on commits): a map request reloads it at most every MapMaxStale.

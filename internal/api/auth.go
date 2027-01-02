@@ -62,7 +62,7 @@ type Principal struct {
 	// Kind: an exchanged or client-credentials token is a "user" too.
 	Interactive bool
 	// Proof is how the person signed in and how long the token lives, as the identity
-	// provider said (ADR 0085). Zero for a token, and for what the provider did not say.
+	// provider said (ADR 0087). Zero for a token, and for what the provider did not say.
 	Proof Proof
 	// Credential is opaque to the API: whatever the Authorizer needs to
 	// answer Allow for this principal (internal/wiring keeps the verified

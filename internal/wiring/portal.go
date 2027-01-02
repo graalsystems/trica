@@ -34,7 +34,7 @@ func (w *Wiring) portalHandler(d server.Deps) (http.Handler, error) {
 	if inv := w.cfg.HTTP.PortalInventory; inv != nil {
 		// What the declared inventory routes depend on, and nothing more: no live overlay,
 		// no collectors, no themes. The graph is polled by the requests that read it: this
-		// role listens to no commit (ADR 0085).
+		// role listens to no commit (ADR 0087).
 		lib := Images{Index: w.library(d)}
 		cfg.Images, cfg.Library = lib, lib
 		cfg.Graph, cfg.MapMaxStale, cfg.GraphPolled = c.cache, mapMaxStale, true

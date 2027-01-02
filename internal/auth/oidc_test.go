@@ -586,7 +586,7 @@ func TestNewVerifierTellsOutageFromMismatch(t *testing.T) {
 }
 
 // The proof of how the person signed in, and the life of the token, are carried on the
-// principal. What cannot be read is left empty: the public inventory refuses it (ADR 0085).
+// principal. What cannot be read is left empty: the public inventory refuses it (ADR 0087).
 func TestOIDCCarriesTheProofOfSignIn(t *testing.T) {
 	is := newTestIssuer(t)
 	rk := is.addRSA("rsa-1")

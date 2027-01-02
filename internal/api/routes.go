@@ -30,7 +30,7 @@ type route struct {
 	// serves (ADR 0079): GET /me and /desk/, never /desk/admin/.
 	Portal bool
 	// Inventory marks a route of the declared public inventory (publicInventory): it is
-	// served on the portal listener behind the gate of ADR 0085. Implies Portal.
+	// served on the portal listener behind the gate of ADR 0087. Implies Portal.
 	Inventory bool
 	// Mutating routes are audited by wrap.
 	Mutating bool

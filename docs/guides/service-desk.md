@@ -34,7 +34,7 @@ The definitions that decide who sees and does what are described in the
 
 ## The inventory at the portal's address
 
-With `http.portal_inventory` (ADR 0085), the people who handle tickets read the inventory from
+With `http.portal_inventory` (ADR 0087), the people who handle tickets read the inventory from
 the same address, from anywhere, and reach an object from a ticket and its tickets from the
 object (`GET /desk/tickets?object=<id>`). What is exposed: the read-only paths listed in the
 [security reference](../reference/security.md#the-inventory-on-the-portal-listener), nothing

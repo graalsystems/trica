@@ -15,7 +15,7 @@ import (
 )
 
 // The portal role adds no component for the inventory: the graph of the maps is polled by the
-// requests that read it, so ADR 0080's "no background work" holds (ADR 0085).
+// requests that read it, so ADR 0080's "no background work" holds (ADR 0087).
 func TestPortalRoleRunsNoGraphRefresh(t *testing.T) {
 	cfg, err := server.LoadConfig(writeFile(t, "c.yaml", `
 role: portal

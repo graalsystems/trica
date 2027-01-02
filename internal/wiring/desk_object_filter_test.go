@@ -13,7 +13,7 @@ import (
 	"github.com/graalsystems/trica/internal/api"
 )
 
-// The link from an object to its tickets (ADR 0085): the tickets a person may already see
+// The link from an object to its tickets (ADR 0087): the tickets a person may already see
 // whose answers hold the object's id as a whole value; the filter is for who reads the
 // inventory. Needs PostgreSQL (the filter is a jsonb path in the query).
 func TestDeskTicketsOfAnObject(t *testing.T) {

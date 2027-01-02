@@ -29,7 +29,7 @@ type Config struct {
 	// key is absent.
 	Desk *Desk `json:"desk,omitempty"`
 	// Inventory tells the portal page whether the inventory is served at this address and
-	// which sign-in it takes (ADR 0085). Nil on the console: the key is absent.
+	// which sign-in it takes (ADR 0087). Nil on the console: the key is absent.
 	Inventory *Inventory `json:"inventory,omitempty"`
 }
 

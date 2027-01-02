@@ -261,7 +261,7 @@ type HTTPConfig struct {
 	// believed, for the rate limiter and the audit log. Empty: none.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	// PortalInventory opens the reading of the inventory on the portal listener, behind
-	// sign-in, a role and a strong proof (ADR 0085). Absent: the listener serves none.
+	// sign-in, a role and a strong proof (ADR 0087). Absent: the listener serves none.
 	PortalInventory *PortalInventoryConfig `yaml:"portal_inventory"`
 }
 

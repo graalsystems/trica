@@ -14,7 +14,7 @@ import (
 	"github.com/graalsystems/trica/internal/auth"
 )
 
-// The inventory on the portal listener (ADR 0085). The routes below are the only ones of the
+// The inventory on the portal listener (ADR 0087). The routes below are the only ones of the
 // inventory served there; they are read only. A route is not public until it is named here and
 // its path is in PortalPaths(): a test keeps the two in step.
 

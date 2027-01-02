@@ -19,7 +19,7 @@ import (
 	"github.com/graalsystems/trica/internal/store"
 )
 
-// The D1 list of ADR 0085, as a literal: adding a route to publicInventory without changing
+// The D1 list of ADR 0087, as a literal: adding a route to publicInventory without changing
 // this list fails TestPublicInventoryIsTheDeclaredList.
 var declaredInventory = []string{
 	"getSchema", "getSchemaType", "listObjects", "getObject", "getObjectProvenance", "getObjectHistory",

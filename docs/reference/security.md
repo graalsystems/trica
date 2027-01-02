@@ -225,7 +225,7 @@ API of the portal is `GET /api/v1/me`, the [desk routes](api.md#service-desk) an
 
 ### The inventory on the portal listener
 
-ADR 0085 amends ADR 0079: the private network is no longer a condition of reading the
+ADR 0087 amends ADR 0079: the private network is no longer a condition of reading the
 inventory. What protects it is checked by the server on every request, in this order; the
 first that fails answers.
 

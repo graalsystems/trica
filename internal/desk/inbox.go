@@ -18,7 +18,7 @@ type TicketFilter struct {
 	// State, when set, keeps the tickets in it.
 	State string
 	// Object, when set, keeps the tickets whose answers hold this id in any field: a whole
-	// value of the form, at any depth (the link from an object to its tickets, ADR 0085).
+	// value of the form, at any depth (the link from an object to its tickets, ADR 0087).
 	Object string
 }
 

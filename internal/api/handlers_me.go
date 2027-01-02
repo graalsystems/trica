@@ -16,7 +16,7 @@ type Me struct {
 	// desk.use, and for a caller who is no person to it.
 	Desk *DeskMembership `json:"desk,omitempty"`
 	// Inventory says, on the portal listener when it serves the inventory, whether the caller
-	// may read it: a person holding read (as the gate of ADR 0085 asks, globally). The
+	// may read it: a person holding read (as the gate of ADR 0087 asks, globally). The
 	// navigation shows or hides the inventory with it; the server still checks every call.
 	// Absent where the inventory is not served.
 	Inventory *bool `json:"inventory,omitempty"`

@@ -66,7 +66,7 @@ type Principal struct {
 	// ACR and AMR are the authentication context and methods the identity provider
 	// asserts (acr, amr claims); AuthTime is when the person authenticated (auth_time),
 	// IssuedAt and ExpiresAt the life of the token (iat, exp). Users only. A claim that is
-	// absent or malformed is left empty (zero): what reads them fails closed (ADR 0085).
+	// absent or malformed is left empty (zero): what reads them fails closed (ADR 0087).
 	ACR       string
 	AMR       []string
 	AuthTime  time.Time
