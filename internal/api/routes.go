@@ -29,6 +29,9 @@ type route struct {
 	// Portal routes are also served on the portal listener, and are the only ones it
 	// serves (ADR 0079): GET /me and /desk/, never /desk/admin/.
 	Portal bool
+	// Inventory marks a route of the declared public inventory (publicInventory): it is
+	// served on the portal listener behind the gate of ADR 0087. Implies Portal.
+	Inventory bool
 	// Mutating routes are audited by wrap.
 	Mutating bool
 	// Audit is the audit action name of a mutating route.
@@ -117,7 +120,9 @@ func ok(body any) []response { return []response{{Status: http.StatusOK, Desc: "
 
 // routeTable is the whole API.
 func (s *Server) routeTable() []route {
-	return append(s.inventoryRoutes(), s.deskRoutes()...)
+	rts := append(s.inventoryRoutes(), s.deskRoutes()...)
+	markInventory(rts)
+	return rts
 }
 
 // inventoryRoutes is everything but the service desk, whose routes are in desk_routes.go.

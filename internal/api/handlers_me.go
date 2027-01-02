@@ -15,6 +15,11 @@ type Me struct {
 	// Desk is what the service desk knows of the caller: absent without a desk, without
 	// desk.use, and for a caller who is no person to it.
 	Desk *DeskMembership `json:"desk,omitempty"`
+	// Inventory says, on the portal listener when it serves the inventory, whether the caller
+	// may read it: a person holding read (as the gate of ADR 0087 asks, globally). The
+	// navigation shows or hides the inventory with it; the server still checks every call.
+	// Absent where the inventory is not served.
+	Inventory *bool `json:"inventory,omitempty"`
 }
 
 func (s *Server) hMe(c *call) error {
@@ -26,6 +31,10 @@ func (s *Server) hMe(c *call) error {
 		if s.auth.Allow(c.p, a, "", "") {
 			out.Actions = append(out.Actions, a)
 		}
+	}
+	if s.inv != nil {
+		reads := c.p.Kind == KindUser && c.p.Interactive && s.auth.Allow(c.p, ActionRead, "", "")
+		out.Inventory = &reads
 	}
 	if s.desk != nil && s.auth.Allow(c.p, ActionDeskUse, "", "") {
 		by := DeskCaller{Principal: c.p, Admin: s.auth.Allow(c.p, ActionDeskAdmin, "", "")}

@@ -61,11 +61,23 @@ type Principal struct {
 	// program holding a credential (ADR 0013). What only a person may do checks this, not
 	// Kind: an exchanged or client-credentials token is a "user" too.
 	Interactive bool
+	// Proof is how the person signed in and how long the token lives, as the identity
+	// provider said (ADR 0087). Zero for a token, and for what the provider did not say.
+	Proof Proof
 	// Credential is opaque to the API: whatever the Authorizer needs to
 	// answer Allow for this principal (internal/wiring keeps the verified
 	// internal/auth principal, with its roles, scopes and restrictions).
 	// Only the Authorizer that built the Principal reads it.
 	Credential any `json:"-"`
+}
+
+// Proof is the part of an OIDC token that tells how strongly the person signed in: acr and
+// amr, when (auth_time), and the life of the token (iat, exp). Zero fields are absent or
+// unreadable claims: whatever checks them fails closed.
+type Proof struct {
+	ACR                           string
+	AMR                           []string
+	AuthTime, IssuedAt, ExpiresAt time.Time
 }
 
 // BatchSource is the only source the principal may speak as.

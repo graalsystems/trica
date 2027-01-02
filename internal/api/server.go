@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/graalsystems/trica/internal/graph"
@@ -76,6 +77,12 @@ type Config struct {
 	// HumanOnlyDecisions reserves the approval and rejection of proposals to an
 	// interactive principal (auth.human_only_decisions, ADR 0009).
 	HumanOnlyDecisions bool
+	// PortalInventory serves the declared inventory routes on the portal listener, behind
+	// the gate of ADR 0087. Nil: they answer 404 there.
+	PortalInventory *PortalInventory
+	// GraphPolled says nothing tells Graph that the inventory changed (the portal role
+	// runs no listener on commits): a map request reloads it at most every MapMaxStale.
+	GraphPolled bool
 }
 
 // LiveSource is the live overlay: a shared, cached measurement set.
@@ -103,6 +110,12 @@ type Server struct {
 	themes     ThemeAdmin
 	desk       Desk
 	humanOnly  bool
+	// inv is set when the inventory is served on the portal listener.
+	inv *inventoryState
+	// graphPolled: see Config.GraphPolled; pollMu guards lastPoll.
+	graphPolled bool
+	pollMu      sync.Mutex
+	lastPoll    time.Time
 }
 
 // New builds a Server. It fails without an engine, an Authorizer and an
@@ -121,7 +134,7 @@ func New(cfg Config) (*Server, error) {
 		auth: cfg.Authorizer, audit: cfg.Auditor, log: cfg.Logger, version: cfg.Version, now: cfg.Now,
 		images: cfg.Images, lib: cfg.Library,
 		live: cfg.Live, collectors: cfg.Collectors, graph: cfg.Graph, mapStale: cmp.Or(cfg.MapMaxStale, mapMaxStale), themes: cfg.Themes,
-		desk: cfg.Desk, humanOnly: cfg.HumanOnlyDecisions,
+		desk: cfg.Desk, humanOnly: cfg.HumanOnlyDecisions, graphPolled: cfg.GraphPolled,
 	}
 	if s.log == nil {
 		s.log = slog.Default()
@@ -133,6 +146,9 @@ func New(cfg Config) (*Server, error) {
 		s.version = "dev"
 	}
 	s.routes = s.routeTable()
+	if cfg.PortalInventory != nil {
+		s.inv = newInventoryState(*cfg.PortalInventory, s.now)
+	}
 	return s, nil
 }
 
@@ -209,6 +225,9 @@ type call struct {
 	auditAction  string
 	auditTarget  string
 	auditDetails map[string]any
+	// count is the number of results of a public search or list, for the journal; -1 when
+	// the handler gave none.
+	count int
 }
 
 func (c *call) ctx() context.Context { return c.r.Context() }

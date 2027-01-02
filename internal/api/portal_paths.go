@@ -15,8 +15,11 @@ import (
 // request is for the portal when its path is in Exact, or starts with a Prefix, and does not
 // start with a DenyPrefix. `trica desk paths --json` prints it.
 type PortalPathList struct {
-	Exact      []string `json:"exact"`
-	Prefix     []string `json:"prefix"`
+	Exact  []string `json:"exact"`
+	Prefix []string `json:"prefix"`
+	// Template entries have {name} segments, each standing for one non-empty segment
+	// (the paths of the inventory, ADR 0087).
+	Template   []string `json:"template"`
 	DenyPrefix []string `json:"deny_prefix"`
 }
 
@@ -25,8 +28,15 @@ type PortalPathList struct {
 // the portal needs.
 func PortalPaths() PortalPathList {
 	return PortalPathList{
-		Exact:      []string{"/", "/portal", "/oidc/callback", "/ui-config.json", "/favicon.svg", Prefix + "/me"},
-		Prefix:     []string{"/portal/", "/assets/", "/theme/", Prefix + "/desk/"},
+		Exact: []string{"/", "/portal", "/oidc/callback", "/ui-config.json", "/favicon.svg", Prefix + "/me",
+			Prefix + "/schema", Prefix + "/objects", Prefix + "/relations", Prefix + "/search", Prefix + "/topology/map",
+			Prefix + "/applications/map", Prefix + "/impact"},
+		Prefix: []string{"/portal/", "/assets/", "/theme/", Prefix + "/desk/"},
+		Template: []string{Prefix + "/schema/types/{type}", Prefix + "/objects/{id}", Prefix + "/objects/{id}/provenance",
+			Prefix + "/objects/{id}/history", Prefix + "/objects/{id}/series", Prefix + "/objects/{id}/series/keys",
+			Prefix + "/objects/{id}/relations", Prefix + "/objects/{id}/placement-history", Prefix + "/objects/{id}/faces",
+			Prefix + "/objects/{id}/airflow", Prefix + "/objects/{id}/timeline", Prefix + "/racks/{id}/contents",
+			Prefix + "/racks/{id}/removed", Prefix + "/device-types/{slug}/{face}"},
 		DenyPrefix: []string{Prefix + "/desk/admin/"},
 	}
 }
@@ -43,6 +53,9 @@ func (l PortalPathList) Allows(p string) bool {
 			return false
 		}
 	}
+	if slices.ContainsFunc(l.Template, func(t string) bool { return pathMatches(t, p) }) {
+		return true
+	}
 	return slices.Contains(l.Exact, p) || slices.ContainsFunc(l.Prefix, func(pre string) bool { return strings.HasPrefix(p, pre) })
 }
 
@@ -52,7 +65,12 @@ func (l PortalPathList) Allows(p string) bool {
 func (s *Server) PortalHandler() http.Handler {
 	mux := http.NewServeMux()
 	for _, rt := range s.routes {
-		if rt.Portal {
+		switch {
+		case rt.Inventory && s.inv != nil:
+			mux.Handle(rt.Method+" "+Prefix+rt.Path, s.wrap(s.publicRoute(rt)))
+		case rt.Inventory:
+			// Not configured: the path is on the declared list, and not served (404).
+		case rt.Portal:
 			mux.Handle(rt.Method+" "+Prefix+rt.Path, s.wrap(rt))
 		}
 	}
@@ -83,4 +101,24 @@ func portalNotFound(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	writeProblem(w, r, notFound("no such endpoint: %s", r.URL.Path))
+}
+
+// PortalSecurity sets the headers of a site on the public Internet (ADR 0087) on every answer
+// of the portal listener: the API's, the page's and the 404s. csp is the content security
+// policy; the web handler sets its own over it, with the same origins, and the files of a theme
+// their stricter one. An answer of /api/ is never kept by a shared cache and varies with the
+// credential.
+func PortalSecurity(csp string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		if strings.HasPrefix(r.URL.Path, Prefix+"/") {
+			h.Set("Cache-Control", "no-store")
+			h.Add("Vary", "Authorization")
+		}
+		next.ServeHTTP(w, r)
+	})
 }

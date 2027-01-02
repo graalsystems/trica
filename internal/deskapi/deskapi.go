@@ -254,7 +254,7 @@ func (a *deskAPI) Tickets(ctx context.Context, by api.DeskCaller, q api.DeskTick
 	if err != nil {
 		return nil, 0, err
 	}
-	got, total, err := a.engine.Store.ListTickets(ctx, v, desk.TicketFilter{Mine: q.Mine, State: q.State}, q.Limit, q.Offset)
+	got, total, err := a.engine.Store.ListTickets(ctx, v, desk.TicketFilter{Mine: q.Mine, State: q.State, Object: q.Object}, q.Limit, q.Offset)
 	if err != nil {
 		return nil, 0, deskError(err)
 	}

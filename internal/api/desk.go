@@ -198,8 +198,10 @@ type DeskPlanLine struct {
 
 // DeskTicketQuery narrows a list of tickets.
 type DeskTicketQuery struct {
-	Mine   bool
-	State  string
+	Mine  bool
+	State string
+	// Object keeps the tickets whose answers hold this object id.
+	Object string
 	Limit  int
 	Offset int
 }

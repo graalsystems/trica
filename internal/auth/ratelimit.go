@@ -67,6 +67,15 @@ func (l *RateLimiter) Allow(key string) (bool, time.Duration) {
 	return false, time.Duration((1 - b.tokens) / l.rate * float64(time.Second))
 }
 
+// Refund gives back the token an Allow of key took, when the request it admitted did not run.
+func (l *RateLimiter) Refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if b, ok := l.buckets[key]; ok {
+		b.tokens = math.Min(l.burst, b.tokens+1)
+	}
+}
+
 // sweep drops the buckets that have refilled completely: they are indistinguishable from new.
 func (l *RateLimiter) sweep(now time.Time) {
 	if now.Sub(l.lastSweep) < sweepEvery {

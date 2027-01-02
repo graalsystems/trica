@@ -21,7 +21,7 @@ collector it stands for, and gets a warning instead ([ADR 0005](../adr/0005-sing
 |---|---|---|
 | `GET /healthz`, `GET /readyz` | none | Liveness; readiness (the database answers). No credential needed |
 | `GET /openapi.json` | read | The generated OpenAPI document |
-| `GET /me` | any | Who the caller is and which actions it holds globally (`actions`, possibly empty). Any authenticated caller is answered, one without any role included. The web UI uses it to decide which controls to offer; a grant limited to some types or sites can still be refused on one object, and every call is checked again |
+| `GET /me` | any | Who the caller is and which actions it holds globally (`actions`, possibly empty). Any authenticated caller is answered, one without any role included. The web UI uses it to decide which controls to offer; a grant limited to some types or sites can still be refused on one object, and every call is checked again. On the portal listener, when it serves the inventory, `inventory` says whether the caller reads it (a person holding `read` globally) |
 | `GET /health/collection` | read | Last run of every source; `module` is the kind of the collector module the source belongs to (its prefix), when this build has one. `interval_seconds` is what the source declared, `stale_after_seconds` the silence after which it is stale and `stale: true` when it is past it (each absent otherwise; see [collectors](collectors.md)) |
 | `GET /collectors` | read | The collector modules of this build (ADR 0055): `{modules: [{kind, title, vendors, protocol, summary: {en, fr}, deployment, collects, read_only, address, credentials: {username, secret: {use, meaning}}, options: [{name, type, default, values, description}], tested, evidence, docs, docs_url, counts: {instances, ok, failing, pending, stale}}], unregistered: [<health row>]}`; `unregistered` are the sources no module claims (a collector built with the SDK) |
 | `GET /collectors/{kind}` | read | One module (404 when this build has none of that kind) |
@@ -63,6 +63,16 @@ collector it stands for, and gets a warning instead ([ADR 0005](../adr/0005-sing
 | `DELETE /ui/themes/active` | admin | Forget the choice (back to the deployment default). 204; 409 when `locked`. Audited |
 | `DELETE /ui/themes/{sha256}` | admin | Delete a kept archive. 204; 409 `theme-active` for the one in force, 404 when unknown. Audited |
 | `GET/POST /saved-queries`, `GET/DELETE /saved-queries/{name}` | read / propose | Saved queries; delete by the owner, or by an `admin` |
+
+### On the portal listener
+
+The read-only routes of the inventory listed in [security](security.md#the-inventory-on-the-portal-listener)
+are also served on `http.portal_addr` when `http.portal_inventory` is set, behind sign-in, the
+global `read` role and a strong proof. Its refusals are problems with a `code`:
+`strong_authentication_required` (403, with `acr_values` and `max_age`) and `rate_limited`
+(429, with `Retry-After`). `GET /desk/tickets?object=<id>` lists the tickets the caller may
+see whose answers hold that object id; it needs `read`, and is otherwise the same 403 as the
+inventory.
 
 ### Service desk
 

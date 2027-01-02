@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -14,10 +15,16 @@ import (
 // default of Config.MapMaxStale.
 const mapMaxStale = 10 * time.Second
 
+// pollTimeout bounds a graph reload started by a request.
+const pollTimeout = 30 * time.Second
+
 // mapSnapshot is the inventory graph the map is computed from: the shared
 // cache when wired, else one loaded for the request.
 func (s *Server) mapSnapshot(c *call) (*graph.Snapshot, error) {
 	if s.graph != nil {
+		if s.graphPolled {
+			s.pollGraph(c)
+		}
 		return s.graph.Recent(c.ctx(), s.mapStale)
 	}
 	objs, err := s.st.PresentObjects(c.ctx())
@@ -29,6 +36,34 @@ func (s *Server) mapSnapshot(c *call) (*graph.Snapshot, error) {
 		return nil, err
 	}
 	return graph.Build(objs, rels, s.eng.Schema()), nil
+}
+
+// pollGraph reloads the shared graph when it was last loaded by a poll more than mapStale ago:
+// with nothing to tell it a commit happened, a request is the only thing that can. A failure
+// leaves the snapshot in place; Recent reports it when there is none.
+func (s *Server) pollGraph(c *call) {
+	s.pollMu.Lock()
+	due := s.now().Sub(s.lastPoll) >= s.mapStale
+	if due {
+		s.lastPoll = s.now()
+	}
+	s.pollMu.Unlock()
+	if !due {
+		return
+	}
+	// The reload outlives the request that triggered it: that client leaving must not fail it
+	// for everybody else. Only the request that found the poll due gets here, so one reload
+	// runs at a time.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx()), pollTimeout)
+	defer cancel()
+	s.graph.Invalidate()
+	if _, err := s.graph.Refresh(ctx); err != nil {
+		s.log.Error("api: graph reload", "error", err.Error())
+		// Not loaded: the next request tries again instead of waiting out mapStale.
+		s.pollMu.Lock()
+		s.lastPoll = time.Time{}
+		s.pollMu.Unlock()
+	}
 }
 
 // hTopologyMap serves one level of the topology map.

@@ -157,3 +157,44 @@ func TestConfigRefusesAConsoleURLThatIsNoWebAddress(t *testing.T) {
 		}
 	}
 }
+
+// The policy of a listener that answers more than pages is the pages' own: the issuer's origin
+// in connect-src when single sign-on is on, 'self' alone otherwise.
+func TestConfigCSP(t *testing.T) {
+	if got := (web.Config{}).CSP(); got != web.ContentSecurityPolicy {
+		t.Errorf("without SSO: %s", got)
+	}
+	got := web.Config{OIDC: &web.OIDC{Issuer: "https://idp.example.test/realm", ClientID: "ui"}}.CSP()
+	if !strings.Contains(got, "connect-src 'self' https://idp.example.test;") || !strings.Contains(got, "frame-ancestors 'none'") {
+		t.Errorf("with SSO: %s", got)
+	}
+}
+
+// The portal page learns whether the inventory is served here and which sign-in it takes; the
+// console's page learns nothing of it, and nothing secret is in either.
+func TestConfigTellsTheInventory(t *testing.T) {
+	cfg := sso
+	cfg.Inventory = &web.Inventory{Enabled: true, ACRValues: "mfa hwk", MaxAge: 300}
+	raw := body(t, serveWith(t, cfg, "/ui-config.json"))
+	var got struct {
+		Inventory map[string]any `json:"inventory"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Inventory["enabled"] != true || got.Inventory["acr_values"] != "mfa hwk" || got.Inventory["max_age"] != float64(300) || len(got.Inventory) != 3 {
+		t.Errorf("inventory = %v", got.Inventory)
+	}
+	for _, secret := range []string{"secret", "password"} {
+		if strings.Contains(strings.ToLower(raw), secret) {
+			t.Errorf("%q in the page's settings: %s", secret, raw)
+		}
+	}
+	off := body(t, serveWith(t, web.Config{Inventory: &web.Inventory{}}, "/ui-config.json"))
+	if !strings.Contains(off, `"inventory":{"enabled":false,"acr_values":"","max_age":0}`) {
+		t.Errorf("not configured: %s", off)
+	}
+	if console := body(t, serveWith(t, sso, "/ui-config.json")); strings.Contains(console, "inventory") {
+		t.Errorf("the console's settings: %s", console)
+	}
+}

@@ -260,6 +260,84 @@ type HTTPConfig struct {
 	// the server. Only a request from one of them has its X-Forwarded-For
 	// believed, for the rate limiter and the audit log. Empty: none.
 	TrustedProxies []string `yaml:"trusted_proxies"`
+	// PortalInventory opens the reading of the inventory on the portal listener, behind
+	// sign-in, a role and a strong proof (ADR 0087). Absent: the listener serves none.
+	PortalInventory *PortalInventoryConfig `yaml:"portal_inventory"`
+}
+
+// PortalInventoryConfig is the "http.portal_inventory" section.
+type PortalInventoryConfig struct {
+	// Claim is where the strong proof is read in the access token: "acr" (a string) or
+	// "amr" (a list). Values are the accepted ones: one is enough.
+	Claim  string   `yaml:"claim"`
+	Values []string `yaml:"values"`
+	// MaxAge, when set, requires auth_time and refuses a sign-in older than this.
+	MaxAge time.Duration `yaml:"max_age"`
+	// MaxTokenLifetime bounds exp - iat of the token. Zero means 15m; at most 1h.
+	MaxTokenLifetime time.Duration `yaml:"max_token_lifetime"`
+	// RateLimit bounds search and listing, per person and per client address.
+	RateLimit PortalInventoryLimits `yaml:"rate_limit"`
+	// MaxPage caps the limit of a list or a search. Zero means 100.
+	MaxPage int `yaml:"max_page"`
+}
+
+// PortalInventoryLimits are the two buckets of the inventory's search and listing.
+type PortalInventoryLimits struct {
+	PerPerson  RateLimitConfig `yaml:"per_person"`
+	PerAddress RateLimitConfig `yaml:"per_address"`
+}
+
+// Bounds of http.portal_inventory.
+const (
+	DefaultTokenLifetime = 15 * time.Minute
+	MaxTokenLifetime     = time.Hour
+	DefaultMaxPage       = 100
+)
+
+func (p *PortalInventoryConfig) defaults() {
+	if p.MaxTokenLifetime == 0 {
+		p.MaxTokenLifetime = DefaultTokenLifetime
+	}
+	if p.MaxPage == 0 {
+		p.MaxPage = DefaultMaxPage
+	}
+	for _, d := range []struct {
+		l           *RateLimitConfig
+		rate, burst float64
+	}{{&p.RateLimit.PerPerson, 1, 30}, {&p.RateLimit.PerAddress, 3, 60}} {
+		if d.l.Rate == 0 {
+			d.l.Rate = d.rate
+		}
+		if d.l.Burst == 0 {
+			d.l.Burst = int(d.burst)
+		}
+	}
+}
+
+func (c *Config) validatePortalInventory() error {
+	p := c.HTTP.PortalInventory
+	if p == nil {
+		return nil
+	}
+	switch {
+	case c.HTTP.PortalAddr == "":
+		return errors.New("config: http.portal_inventory needs http.portal_addr")
+	case c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0:
+		return errors.New("config: http.portal_inventory needs auth.oidc.interactive_clients: only a person signed in to one of them reads it")
+	case p.Claim != "acr" && p.Claim != "amr":
+		return fmt.Errorf("config: http.portal_inventory.claim %q: want acr or amr", p.Claim)
+	case len(p.Values) == 0 || slices.Contains(p.Values, ""):
+		return errors.New("config: http.portal_inventory.values needs at least one value, none empty")
+	case p.MaxAge < 0:
+		return errors.New("config: http.portal_inventory.max_age is negative")
+	case p.MaxTokenLifetime <= 0 || p.MaxTokenLifetime > MaxTokenLifetime:
+		return fmt.Errorf("config: http.portal_inventory.max_token_lifetime must be between 1ns and %s", MaxTokenLifetime)
+	case p.MaxPage < 1:
+		return errors.New("config: http.portal_inventory.max_page must be at least 1")
+	case p.RateLimit.PerPerson.Rate <= 0 || p.RateLimit.PerPerson.Burst < 1 || p.RateLimit.PerAddress.Rate <= 0 || p.RateLimit.PerAddress.Burst < 1:
+		return errors.New("config: http.portal_inventory.rate_limit needs a positive rate and burst, per_person and per_address")
+	}
+	return nil
 }
 
 // The values of role.
@@ -337,6 +415,9 @@ func (c *Config) defaults() {
 	if c.Auth.RateLimit.Burst <= 0 {
 		c.Auth.RateLimit.Burst = 60
 	}
+	if c.HTTP.PortalInventory != nil {
+		c.HTTP.PortalInventory.defaults()
+	}
 	if c.MCP.GraphRefresh <= 0 {
 		c.MCP.GraphRefresh = time.Minute
 	}
@@ -395,6 +476,9 @@ func (c *Config) validate() error {
 		if w := c.Web.OIDC; w != nil && w.Bearer == "id_token" {
 			return errors.New("config: web.oidc.bearer id_token does not go with auth.oidc.interactive_clients, which refuses ID tokens: use access_token")
 		}
+	}
+	if err := c.validatePortalInventory(); err != nil {
+		return err
 	}
 	if c.Auth.HumanOnlyDecisions && (c.Auth.OIDC == nil || len(c.Auth.OIDC.InteractiveClients) == 0) {
 		return errors.New("config: auth.human_only_decisions needs auth.oidc.interactive_clients: without one, nobody could decide")

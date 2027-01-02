@@ -74,5 +74,6 @@ trica desk paths --json
 ```
 
 Prints what the [portal listener](security.md#the-portal-listener) serves, as `exact`,
-`prefix` and `deny_prefix`. It reads no definition and no configuration: the list is part of
+`prefix`, `template` (paths with `{name}` segments, the read-only inventory of ADR 0087; a
+proxy that does not know the key publishes none of them) and `deny_prefix`. It reads no definition and no configuration: the list is part of
 the program. A deployment compares the routes of its public name with it.

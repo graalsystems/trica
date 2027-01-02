@@ -401,6 +401,13 @@ what the portal listener serves (ADR 0079).
 `/ui-config.json` carries `"desk": {"portal_only", "console_url"}` when the server has a `desk`
 block, and always on the portal listener (`portal_only: true`); without it there is no `desk` key.
 
+On the portal listener it also carries `"inventory": {"enabled", "acr_values", "max_age"}` (ADR 0087):
+`enabled` is true only when `http.portal_inventory` is set, `acr_values` is the space-separated list
+of accepted values (empty when the proof is read from `amr`), `max_age` is the oldest sign-in
+accepted in seconds (0 when none). It is what a 403 `strong_authentication_required` says, nothing
+secret; on the console there is no `inventory` key. `GET /api/v1/me` says whether the caller holds
+`read`, so the navigation needs no probe.
+
 - On the portal listener every address leads to the portal. The link to the console there is
   `desk.console_url`, for a caller who may read the inventory; without it there is no link.
 - On the main listener a caller with `desk.use` and no `read` is taken to the portal; one with

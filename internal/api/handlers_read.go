@@ -195,6 +195,7 @@ func (c *call) runSearch(q *tql.Query, label string, pp pageParams) error {
 	if err := c.hideViewRefs(views...); err != nil {
 		return err
 	}
+	c.count = res.Total
 	return c.json(200, SearchPage{
 		Summary: SearchSummary{Query: res.Query, Total: res.Total, ByType: res.ByType, Fuzzy: res.Fuzzy, TookMS: res.Took.Milliseconds()},
 		Total:   res.Total, Limit: res.Limit, Offset: res.Offset, Items: items,
@@ -874,6 +875,7 @@ func (s *Server) hRelations(c *call) error {
 	if err := c.hideEndRefs(out); err != nil {
 		return err
 	}
+	c.count = len(out)
 	return c.json(200, pageOf(out, pp, len(rels) >= maxScan))
 }
 

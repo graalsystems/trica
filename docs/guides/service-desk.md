@@ -33,3 +33,26 @@ done is resolved; it can be reopened for seven days.
 
 The definitions that decide who sees and does what are described in the
 [desk definitions reference](../reference/desk-definitions.md).
+
+## The inventory at the portal's address
+
+With `http.portal_inventory` (ADR 0087), the people who handle tickets read the inventory from
+the same address, from anywhere, and reach an object from a ticket and its tickets from the
+object (`GET /desk/tickets?object=<id>`). What is exposed: the read-only paths listed in the
+[security reference](../reference/security.md#the-inventory-on-the-portal-listener), nothing
+that writes. What protects it, on every request: the sign-in through your identity provider,
+the `read` role held globally (a read limited to some types or sites is not enough on this
+listener: those people read on the private console), a second factor proved in the access
+token, a token that lives at most `max_token_lifetime`, limits per person and per address, and
+a journal. Proposing, approving a proposal and administering stay on the private console, and
+the page says so.
+
+To set it up:
+
+- Give `auth.oidc.interactive_clients` (required) and `http.portal_inventory` with the claim
+  your provider puts in the **access token** (`acr` or `amr`) and the values that mean a second
+  factor; make the provider issue access tokens of 15 minutes or less.
+- Set `http.trusted_proxies` to your proxy, or the per-address limit is shared by everybody.
+- Somebody without the role sees the portal exactly as before: the desk routes answer as they
+  did, and every inventory path answers the same refusal whether the object exists or not.
+- To remove it, delete `http.portal_inventory`: the paths answer 404 again.

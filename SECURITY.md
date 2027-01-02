@@ -42,12 +42,18 @@ Only claims enforced by code or CI are listed. A claim moves here with the PR th
 | :-- | :-- |
 | Secrets never enter git: gitleaks is a gate on every pull request | `.github/workflows/ci.yml`, job `secrets` |
 | Every commit certifies the DCO | `ci.yml`, job `dco` |
+| The inventory is read on the public portal listener only by a person signed in through the identity provider to an interactive client (an API token, an administrator's included, is 401), holding `read` globally (one refusal for every path and id), with the configured second factor and a token of bounded life; only the declared read-only paths are served, everything else is 404 (ADR 0087) | `internal/api` `TestPublicInventoryIsTheDeclaredList`, `TestPortalRoutesMatchTheDeclaredPaths`, `TestInventoryNeverServed`, `TestInventoryRefusesTokensAndNonInteractiveCallers`, `TestInventoryWithoutTheRoleRevealsNothing`, `TestInventoryStrongAuthentication`; `internal/wiring` `TestPortalInventoryListener` |
+| Search and listing on the public listener are limited per person and per address, the page size is capped, reads are journaled without the text of a query, and every answer carries the headers of a public site | `internal/api` `TestInventoryLimits`, `TestInventoryClampsTheLimit`, `TestInventoryJournal`, `TestPortalSecurityHeaders` |
 | The inventory is only written by the reconciliation engine, and every value keeps its source, confidence and history | `internal/reconcile`, `internal/store/migrations` |
 
 ## What we do **not** guarantee yet, stated rather than discovered
 
 - **No release exists.** Image signing, SBOM and provenance are planned for the first tag;
   nothing is published yet.
+- **The inventory is readable from the Internet when `http.portal_inventory` is set.** A stolen
+  session reads it for at most `max_token_lifetime`, at the limited rate, and leaves a journal;
+  it cannot write. It depends on the identity provider putting the second-factor claim in the
+  access token, and on `http.trusted_proxies` for the per-address limit.
 - **There is no authentication yet**: no API, no MCP server, no agent transport is shipped.
   Do not expose a development build to a network.
 - **The audit log is not tamper-evident yet.** The table carries a hash chain column; no code

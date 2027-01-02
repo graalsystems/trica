@@ -17,6 +17,9 @@ type TicketFilter struct {
 	Mine bool
 	// State, when set, keeps the tickets in it.
 	State string
+	// Object, when set, keeps the tickets whose answers hold this id in any field: a whole
+	// value of the form, at any depth (the link from an object to its tickets, ADR 0087).
+	Object string
 }
 
 // ticketStates are the states a list filters on.
@@ -35,13 +38,14 @@ func (s *Store) ListTickets(ctx context.Context, by Viewer, f TicketFilter, limi
 	}
 	where := ` FROM desk_tickets t WHERE ` + visibleTo + `
 		AND (NOT $4::boolean OR t.requester_email = $1 OR t.filed_by_email = $1 OR t.filed_by_actor = $3)
-		AND ($5 = '' OR t.state = $5)`
+		AND ($5 = '' OR t.state = $5)
+		AND ($6 = '' OR jsonb_path_exists(t.form, '$.** ? (@ == $id)', jsonb_build_object('id', $6::text)))`
 	var total int
-	if err := s.DB.Pool.QueryRow(ctx, `SELECT count(*)`+where, email, by.DeskAdmin, subject, f.Mine, f.State).Scan(&total); err != nil {
+	if err := s.DB.Pool.QueryRow(ctx, `SELECT count(*)`+where, email, by.DeskAdmin, subject, f.Mine, f.State, f.Object).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.DB.Pool.Query(ctx, `SELECT `+ticketCols+where+`
-		ORDER BY t.created_at DESC, t.key DESC LIMIT $6 OFFSET $7`, email, by.DeskAdmin, subject, f.Mine, f.State, limit, offset)
+		ORDER BY t.created_at DESC, t.key DESC LIMIT $7 OFFSET $8`, email, by.DeskAdmin, subject, f.Mine, f.State, f.Object, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
