@@ -284,6 +284,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/desk/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a file, the bytes themselves as the body (10 MiB at most). It is kept as a pending upload of the caller, who then references it when filing or on a ticket; one nobody references is purged after 24 hours. Only PDF, PNG, JPEG and plain text, decided from the content and never from the name or the header. Only a person uploads.
+         * @description Requires the "desk.use" action.
+         */
+        post: operations["uploadDeskAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/desk/tasks": {
         parameters: {
             query?: never;
@@ -382,6 +402,46 @@ export interface paths {
          * @description Requires the "desk.use" action.
          */
         post: operations["decideDeskApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tickets/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach pending uploads of the caller to a ticket they see, as whoever may comment does. A ticket that is over takes none. The approval digest of the ticket changes.
+         * @description Requires the "desk.use" action.
+         */
+        post: operations["addDeskAttachments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/desk/tickets/{id}/attachments/{attachment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an attachment, for whoever sees its ticket: always as a download (Content-Disposition: attachment, X-Content-Type-Options: nosniff), never inline. Anybody else, and an unknown identifier, get the same 404.
+         * @description Requires the "desk.use" action.
+         */
+        get: operations["downloadDeskAttachment"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3850,6 +3910,24 @@ export interface components {
             date: string;
             entity: string;
         };
+        DeskAttach: {
+            uploads: string[];
+        };
+        DeskAttachment: {
+            added_after_approval: boolean;
+            /** Format: date-time */
+            attached_at?: string;
+            author_email?: string;
+            author_name?: string;
+            /** Format: date-time */
+            created_at: string;
+            field?: string;
+            id: string;
+            media_type: string;
+            name: string;
+            sha256: string;
+            size: number;
+        };
         DeskBeneficiary: {
             arrival_date?: string;
             email?: string;
@@ -3903,6 +3981,7 @@ export interface components {
             note?: string;
         };
         DeskDecision: {
+            digest?: string;
             reason?: string;
             verdict: string;
         };
@@ -3933,7 +4012,9 @@ export interface components {
             label: {
                 [key: string]: string;
             };
+            max_files?: number;
             max_length?: number;
+            min_files?: number;
             required: boolean;
             share_with_provider: boolean;
         };
@@ -4056,8 +4137,10 @@ export interface components {
             allowed: string[];
             amount_cents?: number;
             answers: components["schemas"]["DeskAnswer"][];
+            approval_digest: string;
             approvals: components["schemas"]["DeskApproval"][];
             arrival?: components["schemas"]["DeskArrival"];
+            attachments: components["schemas"]["DeskAttachment"][];
             blocked: components["schemas"]["DeskBlocked"][];
             comments: components["schemas"]["DeskComment"][];
             /** Format: date-time */
@@ -5611,6 +5694,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Unsupported media type */
+        Problem415: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Unprocessable content */
         Problem422: {
             headers: {
@@ -6094,6 +6186,45 @@ export interface operations {
             500: components["responses"]["Problem500"];
         };
     };
+    uploadDeskAttachment: {
+        parameters: {
+            query: {
+                /** @description The name of the file, as the person knows it: data, at most 255 characters. */
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+                "application/pdf": string;
+                "image/jpeg": string;
+                "image/png": string;
+                "text/plain": string;
+            };
+        };
+        responses: {
+            /** @description Kept, pending. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskAttachment"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            413: components["responses"]["Problem413"];
+            415: components["responses"]["Problem415"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
     listDeskTasks: {
         parameters: {
             query?: never;
@@ -6293,6 +6424,76 @@ export interface operations {
             409: components["responses"]["Problem409"];
             413: components["responses"]["Problem413"];
             422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    addDeskAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskAttach"];
+            };
+        };
+        responses: {
+            /** @description Attached. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskTicket"];
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
+            409: components["responses"]["Problem409"];
+            413: components["responses"]["Problem413"];
+            422: components["responses"]["Problem422"];
+            429: components["responses"]["Problem429"];
+            500: components["responses"]["Problem500"];
+        };
+    };
+    downloadDeskAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket identifier or key (REQ-000123). */
+                id: string;
+                /** @description Identifier of the attachment. */
+                attachment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "text/plain": string;
+                };
+            };
+            400: components["responses"]["Problem400"];
+            401: components["responses"]["Problem401"];
+            403: components["responses"]["Problem403"];
+            404: components["responses"]["Problem404"];
             429: components["responses"]["Problem429"];
             500: components["responses"]["Problem500"];
         };

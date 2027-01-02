@@ -10,6 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,6 +106,11 @@ type Engine struct {
 	// Ports are the adapters that deliver by themselves, by provider name. A provider
 	// without one is handed to by a person.
 	Ports map[string]provider.Port
+	// AttachmentQuota is how many bytes a person may upload in 24 hours; zero is
+	// DefaultDailyQuota.
+	AttachmentQuota int64
+	// Log, when set, is told what the desk's timers did, never what anybody wrote.
+	Log *slog.Logger
 
 	mu     sync.Mutex
 	parsed map[int]*Definitions // by revision
@@ -173,6 +181,8 @@ func person(p *auth.Principal) (string, error) {
 type draft struct {
 	ticket NewTicket
 	lines  []ApprovalLine
+	// files are the uploads each file field answers with.
+	files map[string][]string
 }
 
 // prepare checks a submission against a set of definitions. It writes nothing.
@@ -214,13 +224,21 @@ func (e *Engine) prepare(d *Definitions, s Submission, p *auth.Principal) (*draf
 	if err != nil {
 		return nil, err
 	}
+	if s.Via == ViaMCP && len(f.files) > 0 {
+		// An assistant has no upload and no bytes to give: it cannot fill a file field.
+		bad := &InvalidForm{}
+		for _, k := range slices.Sorted(maps.Keys(f.files)) {
+			bad.add(k, "files cannot be given through MCP")
+		}
+		return nil, bad
+	}
 	n.Form, n.AmountCents, n.Currency = f.form, f.amount, f.currency
 	if n.FormDigest, err = FormDigest(f.form); err != nil {
 		return nil, err
 	}
 	n.Title = title(t.Title["en"], f.item)
 
-	out := &draft{ticket: n}
+	out := &draft{ticket: n, files: f.files}
 	for i, a := range t.Approvals {
 		if a.When != nil && !a.When.Holds(f.answers) {
 			continue
@@ -409,6 +427,10 @@ func (e *Engine) File(ctx context.Context, s Submission, p *auth.Principal) (*Ti
 			data["work_item"] = s.WorkItem
 		}
 		if _, err := t.AddEvent(ctx, Event{TicketID: got.ID, Actor: p.Subject, Kind: "ticket.created", Data: data}); err != nil {
+			return err
+		}
+		// Before any decision: what is attached at filing is never "added after approval".
+		if err := t.attachAtFiling(ctx, got, dr.ticket.FiledByEmail, p.Subject, dr.files); err != nil {
 			return err
 		}
 		if got.State == StateAwaitingApproval {

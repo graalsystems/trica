@@ -231,7 +231,7 @@ The agent is a member of the groups of the definitions whose `sources` list `mcp
 | `desk_describe_request_type` | `type` | fields, what they accept, short lists of options |
 | `desk_lookup_options` | `type`, `field`, `query`, `limit`, `offset` | options of a choice field |
 | `desk_search_tickets` | `query`, `state`, `type`, `mine`, `limit`, `offset` | the tickets you may see |
-| `desk_get_ticket` | `ticket` (key or identifier) | answers, approvals, tasks, comments |
+| `desk_get_ticket` | `ticket` (key or identifier) | answers, approvals, tasks, comments, `attachment_count` and the first names of the files as untrusted text (never a content, a digest or a link: there is no upload and no download) |
 | `desk_open_ticket` | `type`, `answers`, `confirm`, `action_key`, `work_item_key` | the preview of who approves, or the ticket filed |
 | `desk_add_comment` | `ticket`, `body`, `purpose`, `expected_version`, `action_key`, `work_item_key` | the internal note written |
 

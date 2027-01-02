@@ -5,8 +5,10 @@ package deskapi
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/graalsystems/trica/internal/api"
 	"github.com/graalsystems/trica/internal/auth"
@@ -66,6 +68,11 @@ var deskRefusals = []struct {
 	{desk.ErrNoDefinitions, http.StatusConflict},
 	{desk.ErrReopenClosed, http.StatusConflict},
 	{desk.ErrTasksPending, http.StatusConflict},
+	{desk.ErrAttachmentTooLarge, http.StatusRequestEntityTooLarge},
+	{desk.ErrAttachmentType, http.StatusUnsupportedMediaType},
+	{desk.ErrAttachmentTicketFull, http.StatusUnprocessableEntity},
+	{desk.ErrAttachmentClosed, http.StatusConflict},
+	{desk.ErrDecisionChanged, http.StatusConflict},
 	{desk.ErrNoApprovalRoute, http.StatusUnprocessableEntity},
 	{desk.ErrUnknownType, http.StatusUnprocessableEntity},
 }
@@ -84,12 +91,19 @@ var deskDetails = map[error]string{
 	desk.ErrUnknownType:        "there is no such request type",
 	desk.ErrReopenClosed:       "a ticket is reopened within 7 days of its resolution; file a new one",
 	desk.ErrTasksPending:       "the ticket has tasks that are not finished",
+
+	desk.ErrAttachmentTooLarge:   "a file is at most 10 MiB",
+	desk.ErrAttachmentType:       "only a PDF, a PNG, a JPEG or a plain text file, whatever its name says, is accepted",
+	desk.ErrAttachmentTicketFull: "the files of a ticket hold at most 25 MiB together",
+	desk.ErrAttachmentClosed:     "a ticket that is over takes no new file",
+	desk.ErrDecisionChanged:      "the ticket changed since you read it, a file was added; read it again",
 }
 
 // deskError words an error of the desk for the API. Others are passed on: the API knows
 // "not found", and answers the rest as its own failure without their text.
 func deskError(err error) error {
 	var bad *desk.InvalidForm
+	var quota *desk.QuotaError
 	switch {
 	case err == nil:
 		return nil
@@ -99,6 +113,10 @@ func deskError(err error) error {
 			out.Fields = append(out.Fields, api.ProblemField{Field: f.Field, Message: f.Message})
 		}
 		return out
+	case errors.As(err, &quota):
+		secs := int(math.Ceil(quota.RetryAfter.Seconds()))
+		return &api.DeskError{Status: http.StatusTooManyRequests, Slug: desk.ErrAttachmentQuota.Error(),
+			Detail: "you uploaded your daily quota of bytes; try again later", RetryAfter: max(secs, 1)}
 	case errors.Is(err, desk.ErrIdempotencyReuse):
 		return &api.DeskError{Status: http.StatusConflict, Slug: "idempotency-reuse", Detail: desk.ErrIdempotencyReuse.Error()}
 	}
@@ -169,7 +187,7 @@ func (a *deskAPI) Type(ctx context.Context, by api.DeskCaller, key string) (api.
 		out.Fields = append(out.Fields, api.DeskField{
 			Key: f.Key, Kind: f.Kind, Label: deskText(f.Label), Help: deskText(f.Help), Required: f.Required,
 			Choices: deskChoices(o.Choices[f.Key]), ShareWithProvider: f.ShareWithProvider, MaxLength: f.MaxLength,
-			Currency: f.Currency,
+			Currency: f.Currency, MinFiles: f.MinFiles, MaxFiles: maxFiles(f),
 		})
 	}
 	return out, nil
@@ -199,6 +217,14 @@ func deskChoices(cs []desk.Choice) []api.DeskChoice {
 		out = append(out, api.DeskChoice{Key: c.Key, Label: deskText(c.Label), PriceCents: c.PriceCents, Currency: c.Currency})
 	}
 	return out
+}
+
+// maxFiles is the count a file field takes, nothing for another field.
+func maxFiles(f desk.Field) int {
+	if f.Kind != "file" {
+		return 0
+	}
+	return f.MaxFileCount()
 }
 
 func (a *deskAPI) submission(in api.DeskFiling) desk.Submission {
@@ -329,7 +355,7 @@ func (a *deskAPI) Decide(ctx context.Context, by api.DeskCaller, ref, approval s
 	if _, err := a.engine.Store.TicketFor(ctx, id, v); err != nil {
 		return api.DeskTicket{}, deskError(err)
 	}
-	if _, err := a.engine.Decide(ctx, id, approval, desk.Verdict(in.Verdict), in.Reason, v.Principal); err != nil {
+	if _, err := a.engine.DecideRead(ctx, id, approval, desk.Verdict(in.Verdict), in.Reason, in.Digest, v.Principal); err != nil {
 		return api.DeskTicket{}, deskError(err)
 	}
 	return a.view(ctx, v, id)
@@ -350,6 +376,58 @@ func (a *deskAPI) Cancel(ctx context.Context, by api.DeskCaller, ref string) (ap
 	return a.view(ctx, v, id)
 }
 
+func (a *deskAPI) Upload(ctx context.Context, by api.DeskCaller, name string, content []byte) (api.DeskAttachment, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskAttachment{}, err
+	}
+	got, err := a.engine.Upload(ctx, v.Principal, name, content)
+	if err != nil {
+		return api.DeskAttachment{}, deskError(err)
+	}
+	return attachment(*got, nil), nil
+}
+
+func (a *deskAPI) Attach(ctx context.Context, by api.DeskCaller, ref string, in api.DeskAttach) (api.DeskTicket, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskTicket{}, err
+	}
+	id, err := a.engine.Store.TicketID(ctx, ref)
+	if err != nil {
+		return api.DeskTicket{}, deskError(err)
+	}
+	if _, err := a.engine.AddAttachments(ctx, id, in.Uploads, v); err != nil {
+		return api.DeskTicket{}, deskError(err)
+	}
+	return a.view(ctx, v, id)
+}
+
+func (a *deskAPI) Download(ctx context.Context, by api.DeskCaller, ref, id string) (api.DeskFile, error) {
+	v, err := viewer(by)
+	if err != nil {
+		return api.DeskFile{}, err
+	}
+	ticket, err := a.engine.Store.TicketID(ctx, ref)
+	if err != nil {
+		return api.DeskFile{}, deskError(err)
+	}
+	got, content, err := a.engine.Download(ctx, ticket, id, v)
+	if err != nil {
+		return api.DeskFile{}, deskError(err)
+	}
+	return api.DeskFile{Name: got.Name, Disposition: desk.ContentDisposition(got.Name), MediaType: got.MediaType,
+		Size: got.Size, SHA256: got.SHA256, Content: content}, nil
+}
+
+// attachment is a file as the API says it. first is the time of the first decision of a
+// person on its ticket: a file added after it is marked, one added before, or at filing, is not.
+func attachment(a desk.Attachment, first *time.Time) api.DeskAttachment {
+	return api.DeskAttachment{ID: a.ID, Field: a.Field, Name: a.Name, MediaType: a.MediaType, Size: a.Size, SHA256: a.SHA256,
+		AuthorEmail: a.CreatedByEmail, AuthorName: a.CreatedByName, CreatedAt: a.CreatedAt, AttachedAt: a.AttachedAt,
+		AddedAfterApproval: first != nil && a.AttachedAt != nil && a.AttachedAt.After(*first)}
+}
+
 func ticketSummary(t *desk.Ticket, l desk.Labels) api.DeskTicketSummary {
 	return api.DeskTicketSummary{ID: t.ID, Key: t.Key, Kind: t.Kind, Type: t.TypeKey, Title: t.Title,
 		TitleText: deskText(l.Title), State: t.State,
@@ -361,7 +439,7 @@ func deskTicket(d *desk.Details) api.DeskTicket {
 	t := d.Ticket
 	out := api.DeskTicket{
 		DeskTicketSummary: ticketSummary(t, d.Labels), FiledByEmail: t.FiledByEmail, FiledVia: t.FiledVia,
-		Answers: []api.DeskAnswer{}, Approvals: []api.DeskApproval{}, Tasks: []api.DeskTask{}, Comments: []api.DeskComment{},
+		Answers: []api.DeskAnswer{}, Approvals: []api.DeskApproval{}, Tasks: []api.DeskTask{}, Comments: []api.DeskComment{}, Attachments: []api.DeskAttachment{},
 		Duplicates: deskDuplicates(d.Duplicates), Allowed: d.Allowed, Blocked: []api.DeskBlocked{},
 	}
 	if t.ArrivalDate != "" || t.ArrivalEntity != "" {
@@ -379,6 +457,11 @@ func deskTicket(d *desk.Details) api.DeskTicket {
 	}
 	for _, c := range d.Comments {
 		out.Comments = append(out.Comments, deskComment(c))
+	}
+	first := d.FirstDecision()
+	out.ApprovalDigest = d.ApprovalDigest
+	for _, f := range d.Attachments {
+		out.Attachments = append(out.Attachments, attachment(f, first))
 	}
 	for _, b := range d.Blocked {
 		out.Blocked = append(out.Blocked, api.DeskBlocked{Action: b.Action, Reason: b.Reason})

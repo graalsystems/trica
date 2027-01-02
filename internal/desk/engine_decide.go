@@ -51,6 +51,14 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9
 // of the definitions in force and the verified address of p. It does not say whether p may
 // see the ticket: that is the caller's.
 func (e *Engine) Decide(ctx context.Context, ticketID, lineID string, v Verdict, reason string, p *auth.Principal) (*Ticket, error) {
+	return e.DecideRead(ctx, ticketID, lineID, v, reason, "", p)
+}
+
+// DecideRead is Decide for an approver who says what they read: digest is the
+// approval digest of the ticket they were shown (Details.ApprovalDigest). When it is not
+// what would be decided on now, because an attachment came since, nothing is recorded and the
+// error is ErrDecisionChanged. An empty digest decides on whatever there is.
+func (e *Engine) DecideRead(ctx context.Context, ticketID, lineID string, v Verdict, reason, digest string, p *auth.Principal) (*Ticket, error) {
 	if p == nil || !p.Interactive {
 		return nil, ErrHumanOnly
 	}
@@ -113,6 +121,14 @@ func (e *Engine) Decide(ctx context.Context, ticketID, lineID string, v Verdict,
 		if _, err := t.filedForm(ctx, ticket); err != nil {
 			return err
 		}
+		// Worked out here, under the lock, from the attachments as they are now.
+		decided, err := t.decisionDigest(ctx, ticket)
+		if err != nil {
+			return err
+		}
+		if digest != "" && digest != decided {
+			return ErrDecisionChanged
+		}
 
 		trigger := LineApprove
 		if v == Reject {
@@ -123,9 +139,9 @@ func (e *Engine) Decide(ctx context.Context, ticketID, lineID string, v Verdict,
 			return err
 		}
 		if _, err := t.tx.Exec(ctx, `UPDATE desk_approvals SET state = $2, holder = NULL, blocked = false,
-			decided_at = now(), decided_by_actor = $3, decided_by_email = $4, decided_by_name = $5, comment = $6,
+			decided_at = clock_timestamp(), decided_by_actor = $3, decided_by_email = $4, decided_by_name = $5, comment = $6,
 			form_digest = $7 WHERE id = $1`,
-			line.ID, state, p.Subject, email, nullable(p.Name), nullable(reason), nullable(ticket.FormDigest)); err != nil {
+			line.ID, state, p.Subject, email, nullable(p.Name), nullable(reason), nullable(decided)); err != nil {
 			return err
 		}
 		if _, err := t.AddEvent(ctx, Event{TicketID: ticket.ID, Actor: p.Subject, Kind: "approval." + state,

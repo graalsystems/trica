@@ -19,8 +19,10 @@ import (
 const (
 	ActComment         = "comment"
 	ActCommentInternal = "comment_internal"
-	ActCancel          = "cancel"
-	ActDecide          = "decide"
+	// ActAttach is adding a file to the ticket: whoever may comment, while it is not over.
+	ActAttach = "attach"
+	ActCancel = "cancel"
+	ActDecide = "decide"
 )
 
 // Blocked is something somebody might do on a ticket and may not now, with the reason as
@@ -68,6 +70,12 @@ type Details struct {
 	Comments []Comment
 	// Duplicates is told to who may approve the ticket and to desk administrators.
 	Duplicates []Duplicate
+	// Attachments are the files of the ticket, without their bytes, in the order they were
+	// attached.
+	Attachments []Attachment
+	// ApprovalDigest is what a decision taken now would keep: an approver sends it back to
+	// say what they read (DecideRead).
+	ApprovalDigest string
 	// TaskActions is what the reader may do now on each task, by its identifier.
 	TaskActions map[string][]string
 	// Insider says the reader works the ticket. What a provider was told and its link,
@@ -75,6 +83,18 @@ type Details struct {
 	Insider bool
 	Allowed []string
 	Blocked []Blocked
+}
+
+// FirstDecision is the time of the first decision a person took on the ticket, nil when none
+// was: what an attachment added later was not seen by. A delay that rejects is nobody's decision.
+func (d *Details) FirstDecision() *time.Time {
+	var first *time.Time
+	for _, l := range d.Lines {
+		if l.DecidedAt != nil && l.DecidedByActor != "" && l.DecidedByActor != deskSystem && (first == nil || l.DecidedAt.Before(*first)) {
+			first = l.DecidedAt
+		}
+	}
+	return first
 }
 
 func (d *Details) allow(action string) { d.Allowed = append(d.Allowed, action) }
@@ -146,7 +166,7 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 	if !agent {
 		email = c.member
 	}
-	d := &Details{Ticket: ticket, Answers: []Answer{}, Lines: []LineView{}, Duplicates: []Duplicate{},
+	d := &Details{Ticket: ticket, Answers: []Answer{}, Lines: []LineView{}, Duplicates: []Duplicate{}, Attachments: []Attachment{},
 		Allowed: []string{}, Blocked: []Blocked{},
 		TaskActions: map[string][]string{}}
 	filed, err := e.definitionsAt(ctx, t.tx, ticket.DefinitionRevision)
@@ -168,6 +188,10 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 		}
 		d.Answers = filed.Bundle.answersInWords(d.Type, form)
 	}
+	if d.Attachments, err = t.attachments(ctx, ticket.ID); err != nil {
+		return nil, err
+	}
+	d.ApprovalDigest = DecisionDigest(ticket.FormDigest, refsOf(d.Attachments))
 	lines, err := t.lines(ctx, ticket.ID)
 	if err != nil {
 		return nil, err
@@ -222,6 +246,9 @@ func (e *Engine) details(ctx context.Context, t *Tx, ticket *Ticket, by Viewer, 
 	}
 	if !agent {
 		d.allow(ActComment)
+		if !attachmentsClosed(ticket.State) {
+			d.allow(ActAttach)
+		}
 	}
 	if d.Insider {
 		d.allow(ActCommentInternal)

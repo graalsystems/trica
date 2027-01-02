@@ -26,6 +26,15 @@ type Desk interface {
 	Approvals(ctx context.Context, by DeskCaller) ([]DeskWaiting, error)
 	Decide(ctx context.Context, by DeskCaller, ref, approval string, in DeskDecision) (DeskTicket, error)
 	Cancel(ctx context.Context, by DeskCaller, ref string) (DeskTicket, error)
+
+	// Upload keeps a file as a pending upload of the caller. What it is, is decided from
+	// its content (ADR 0088).
+	Upload(ctx context.Context, by DeskCaller, name string, content []byte) (DeskAttachment, error)
+	// Attach makes pending uploads of the caller the attachments of a ticket they see.
+	Attach(ctx context.Context, by DeskCaller, ref string, in DeskAttach) (DeskTicket, error)
+	// Download returns an attachment to somebody who sees its ticket; anybody else, and
+	// an unknown one, is told "not found" the same way.
+	Download(ctx context.Context, by DeskCaller, ref, attachment string) (DeskFile, error)
 	// Membership is what GET /me says of the desk, nil when the caller has no identity
 	// the desk knows.
 	Membership(ctx context.Context, by DeskCaller) (*DeskMembership, error)
@@ -63,6 +72,8 @@ type DeskError struct {
 	Detail string
 	// Fields says what is wrong with each answer of a form.
 	Fields []ProblemField
+	// RetryAfter, when positive, is the delay in seconds before the caller may try again.
+	RetryAfter int
 }
 
 func (e *DeskError) Error() string { return "api: desk: " + e.Slug + ": " + e.Detail }
@@ -139,6 +150,11 @@ type DeskField struct {
 	ShareWithProvider bool   `json:"share_with_provider"`
 	MaxLength         int    `json:"max_length,omitempty"`
 	Currency          string `json:"currency,omitempty"`
+	// MinFiles and MaxFiles are the counts of a file field: the fewest it takes whatever
+	// the answers (more may be asked, the server says so) and the most, 1 when the
+	// definition says none.
+	MinFiles int `json:"min_files,omitempty"`
+	MaxFiles int `json:"max_files,omitempty"`
 }
 
 // DeskChoice is one value of a choice field. A price is in cents, without tax.
@@ -238,6 +254,11 @@ type DeskTicket struct {
 	// Duplicates are other tickets for the same catalogue item and the same person, told
 	// to who may approve this one.
 	Duplicates []DeskDuplicate `json:"duplicates"`
+	// Attachments are the files of the ticket, in the order they were attached.
+	Attachments []DeskAttachment `json:"attachments"`
+	// ApprovalDigest names what a decision taken now would approve: the form and the
+	// attachments. An approver sends it back as the digest of the decision.
+	ApprovalDigest string `json:"approval_digest"`
 	// Allowed are the actions the caller may take now, blocked those they may not, with
 	// the reason as a code.
 	Allowed []string      `json:"allowed"`
@@ -356,6 +377,47 @@ type DeskDecision struct {
 	// Verdict is approve or reject.
 	Verdict string `json:"verdict"`
 	Reason  string `json:"reason,omitempty"`
+	// Digest is the approval_digest of the ticket the person read. When it is not what
+	// would be approved now, because a file was added since, the decision is refused (409)
+	// and nothing is recorded. Without it the decision is taken on what there is.
+	Digest string `json:"digest,omitempty"`
+}
+
+// DeskAttachment is a file of a ticket, or a pending upload, without its bytes. Its name is
+// data written by somebody: show it as text.
+type DeskAttachment struct {
+	ID string `json:"id"`
+	// Field is the file field it answers; empty when it was added to the ticket.
+	Field string `json:"field,omitempty"`
+	Name  string `json:"name"`
+	// MediaType is what the content was found to be, not what the client said.
+	MediaType   string    `json:"media_type"`
+	Size        int       `json:"size"`
+	SHA256      string    `json:"sha256"`
+	AuthorEmail string    `json:"author_email,omitempty"`
+	AuthorName  string    `json:"author_name,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	// AttachedAt is absent for a pending upload.
+	AttachedAt *time.Time `json:"attached_at,omitempty"`
+	// AddedAfterApproval says it was added to the ticket after the first decision of a
+	// person on it: that decision did not see it.
+	AddedAfterApproval bool `json:"added_after_approval"`
+}
+
+// DeskAttach is the list of pending uploads to attach to a ticket.
+type DeskAttach struct {
+	Uploads []string `json:"uploads"`
+}
+
+// DeskFile is an attachment with its bytes, for a download.
+type DeskFile struct {
+	Name string
+	// Disposition is the Content-Disposition header that makes a browser save the file.
+	Disposition string
+	MediaType   string
+	Size        int
+	SHA256      string
+	Content     []byte
 }
 
 // DeskWork is one unfinished task of the caller's groups.

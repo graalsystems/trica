@@ -61,6 +61,16 @@
         },
         "description": "Request too large"
       },
+      "Problem415": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "description": "Unsupported media type"
+      },
       "Problem422": {
         "content": {
           "application/problem+json": {
@@ -5630,6 +5640,69 @@
         ],
         "type": "object"
       },
+      "DeskAttach": {
+        "properties": {
+          "uploads": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "uploads"
+        ],
+        "type": "object"
+      },
+      "DeskAttachment": {
+        "properties": {
+          "added_after_approval": {
+            "type": "boolean"
+          },
+          "attached_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "author_email": {
+            "type": "string"
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added_after_approval",
+          "created_at",
+          "id",
+          "media_type",
+          "name",
+          "sha256",
+          "size"
+        ],
+        "type": "object"
+      },
       "DeskBeneficiary": {
         "properties": {
           "arrival_date": {
@@ -5805,6 +5878,9 @@
       },
       "DeskDecision": {
         "properties": {
+          "digest": {
+            "type": "string"
+          },
           "reason": {
             "type": "string"
           },
@@ -5900,7 +5976,13 @@
             },
             "type": "object"
           },
+          "max_files": {
+            "type": "integer"
+          },
           "max_length": {
+            "type": "integer"
+          },
+          "min_files": {
             "type": "integer"
           },
           "required": {
@@ -6335,6 +6417,9 @@
             },
             "type": "array"
           },
+          "approval_digest": {
+            "type": "string"
+          },
           "approvals": {
             "items": {
               "$ref": "#/components/schemas/DeskApproval"
@@ -6343,6 +6428,12 @@
           },
           "arrival": {
             "$ref": "#/components/schemas/DeskArrival"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/DeskAttachment"
+            },
+            "type": "array"
           },
           "blocked": {
             "items": {
@@ -6422,7 +6513,9 @@
         "required": [
           "allowed",
           "answers",
+          "approval_digest",
           "approvals",
+          "attachments",
           "blocked",
           "comments",
           "created_at",
@@ -11690,6 +11783,100 @@
         "x-trica-action": "desk.use"
       }
     },
+    "/desk/attachments": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "uploadDeskAttachment",
+        "parameters": [
+          {
+            "description": "The name of the file, as the person knows it: data, at most 255 characters.",
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "application/pdf": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskAttachment"
+                }
+              }
+            },
+            "description": "Kept, pending."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Upload a file, the bytes themselves as the body (10 MiB at most). It is kept as a pending upload of the caller, who then references it when filing or on a ticket; one nobody references is purged after 24 hours. Only PDF, PNG, JPEG and plain text, decided from the content and never from the name or the header. Only a person uploads.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
     "/desk/tasks": {
       "get": {
         "description": "Requires the \"desk.use\" action.",
@@ -12090,6 +12277,159 @@
         ],
         "x-trica-action": "desk.use",
         "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/attachments": {
+      "post": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "addDeskAttachments",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskAttach"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description": "Attached."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Attach pending uploads of the caller to a ticket they see, as whoever may comment does. A ticket that is over takes none. The approval digest of the ticket changes.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use",
+        "x-trica-audited": true
+      }
+    },
+    "/desk/tickets/{id}/attachments/{attachment}": {
+      "get": {
+        "description": "Requires the \"desk.use\" action.",
+        "operationId": "downloadDeskAttachment",
+        "parameters": [
+          {
+            "description": "Ticket identifier or key (REQ-000123).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier of the attachment.",
+            "in": "path",
+            "name": "attachment",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          }
+        },
+        "summary": "Download an attachment, for whoever sees its ticket: always as a download (Content-Disposition: attachment, X-Content-Type-Options: nosniff), never inline. Anybody else, and an unknown identifier, get the same 404.",
+        "tags": [
+          "desk"
+        ],
+        "x-trica-action": "desk.use"
       }
     },
     "/desk/tickets/{id}/cancel": {

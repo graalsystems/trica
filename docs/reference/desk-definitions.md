@@ -58,6 +58,14 @@ A `text` answer holds at most `max_length` characters, 500 when the field sets n
 `long_text` one 4000. Texts are trimmed, and only `long_text` takes line breaks. A
 `multi_choice` answer is stored in the order the field declares its choices.
 
+A `file` answer is a list of identifiers of uploads the filer made first (`POST
+/api/v1/desk/attachments`), and holds at most `max_files` of them: 1 when the field says none or 0, at
+most 20. It needs at least `min_files`, and at least 1 when the field is `required`. `min_files_if` is a
+list of `{when, min}`: the minimum is the largest of `min_files` and the `min` of each entry whose
+condition (the closed conditions of the next section, read on the other answers) holds. Only PDF, PNG,
+JPEG and plain text are accepted, at most 10 MiB each and 25 MiB per ticket. The files are not part of the form
+digest; the SHA-256 of each enters the digest a decision keeps ([ADR 0088](../adr/0088-desk-attachments.md)).
+
 ## Conditions
 
 A condition is a mapping with exactly one operator. A value is a string, a boolean or an
@@ -113,15 +121,16 @@ digests `categories` as one ordered list: a reorder changes it.
 ## Since which release
 
 A key or value of a later release is refused with `not supported by this version`, even when
-empty. Releases are the planned ones.
+empty. Releases are the planned ones. This build serves 0.2.0, 0.2.3 and 0.3.0; `retention` is planned
+for 0.3.0 but stays refused until its own story.
 
 | Since | Keys and values |
 |---|---|
 | 0.2.0 | everything not listed below |
 | 0.2.3 | `categories`, `categories[].key`, `categories[].title`, `categories[].description`, `categories[].icon`, `types[].category`, `types[].keywords`, `types[].general` |
-| 0.3.0 | `types[].retention`, `types[].fields[].min_files`, `types[].fields[].max_files`, `types[].fields[].min_files_if`, `types[].fields[].min_files_if[].when`, `types[].fields[].min_files_if[].min`, `types[].retention.keep_days`, `types[].fields[].kind: file` |
+| 0.3.0 | `types[].fields[].min_files`, `types[].fields[].max_files`, `types[].fields[].min_files_if`, `types[].fields[].min_files_if[].when`, `types[].fields[].min_files_if[].min`, `types[].fields[].kind: file` |
 | 0.4.0 | `types[].restricted`, `types[].restricted_to`, `types[].sla`, `types[].fields[].source`, `types[].fields[].filter`, `types[].fields[].options[].days`, `types[].fields[].filter.hosting`, `types[].tasks[].after_days_of`, `types[].routing.from_object_owner`, `types[].sla.respond_hours`, `types[].sla.resolve_days`, `types[].fields[].kind: object` |
-| later | `types[].tasks[].send: after_approval` |
+| later | `types[].tasks[].send: after_approval`, `types[].retention`, `types[].retention.keep_days` |
 
 ## What is refused
 
@@ -134,7 +143,7 @@ All problems are reported together.
 | providers | no `adapter`; `glpi` without `url`; a URL that is not http(s); a `link_template` without `{ref}`; a `ref_pattern` that does not compile |
 | catalogs | an empty catalog; a price out of range or without a three-letter `currency`; a currency without a price |
 | types | no type at all; no `kind`, `title` or `filing.by`; an unknown group (`everyone` is allowed in `filing` only); an incident without `routing.group`, or whose group holds fewer than two people |
-| fields | no `kind`; a choice without exactly one of `catalog` and `options`; `max_length` outside text fields; an amount field without `currency`; a field named `amount` that `amount_from` does not read |
+| fields | `min_files`, `max_files` or `min_files_if` on a field that is not a file; a negative count; `min_files` above `max_files`; a `min_files_if` without `when` or with a `min` above `max_files`; no `kind`; a choice without exactly one of `catalog` and `options`; `max_length` outside text fields; an amount field without `currency`; a field named `amount` that `amount_from` does not read |
 | `amount_from` | an unknown or optional field; a field that is neither an amount nor a choice in a catalog; an item without a price; prices in several currencies |
 | approvals | no `stage` (from 1) or `group`; a group named twice; a group and its fallbacks holding fewer than two people; a group with machine sources; `on_timeout` without `due_days` |
 | tasks | no `kind` or `group`; a provider or `send` on an internal task; an unknown provider or no `send` on an external one; `send: on_filing` on a type with approvals |

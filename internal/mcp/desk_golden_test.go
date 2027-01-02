@@ -95,3 +95,51 @@ func TestDeskToolDefinitionsAreCurrent(t *testing.T) {
 		t.Error("desk_list_request_types is not defined")
 	}
 }
+
+// No tool of the desk takes a file, bytes or a name of an upload, and none is about attachments:
+// a person uploads in the portal, and what an assistant may know of a file is its name.
+func TestNoDeskToolTakesAFile(t *testing.T) {
+	raw, err := mcp.DeskToolDefinitions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Tools []struct {
+			Name  string         `json:"name"`
+			Input map[string]any `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var walk func(tool string, v any)
+	walk = func(tool string, v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, child := range x {
+				low := strings.ToLower(k)
+				for _, bad := range []string{"file", "bytes", "upload", "attachment", "content", "base64", "blob"} {
+					if strings.Contains(low, bad) {
+						t.Errorf("%s: an input called %q", tool, k)
+					}
+				}
+				if k == "contentEncoding" || k == "contentMediaType" || (k == "format" && (child == "binary" || child == "byte")) {
+					t.Errorf("%s: an input of binary content", tool)
+				}
+				walk(tool, child)
+			}
+		case []any:
+			for _, child := range x {
+				walk(tool, child)
+			}
+		}
+	}
+	for _, tool := range doc.Tools {
+		for _, bad := range []string{"upload", "attach", "download", "file"} {
+			if strings.Contains(tool.Name, bad) {
+				t.Errorf("tool %q is about files", tool.Name)
+			}
+		}
+		walk(tool.Name, tool.Input)
+	}
+}

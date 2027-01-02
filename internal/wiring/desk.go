@@ -47,7 +47,9 @@ func newDeskMetrics(reg prometheus.Registerer) *deskMetrics {
 
 // deskEngine is the engine of the desk of this server, built once.
 func (w *Wiring) deskEngine(d server.Deps) *desk.Engine {
-	w.deskOnce.Do(func() { w.desk = &desk.Engine{Store: &desk.Store{DB: d.Store}} })
+	w.deskOnce.Do(func() {
+		w.desk = &desk.Engine{Store: &desk.Store{DB: d.Store}, AttachmentQuota: w.cfg.Desk.DailyQuota(), Log: d.Log}
+	})
 	return w.desk
 }
 

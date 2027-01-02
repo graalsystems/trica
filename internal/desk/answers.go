@@ -56,17 +56,31 @@ type filled struct {
 	currency string
 	// item is the label of what was chosen, when the amount comes from a catalog.
 	item string
+	// files are the identifiers of the uploads each file field answers with. They are no
+	// part of the form: what enters a digest is their content (DecisionDigest).
+	files map[string][]string
 }
 
 // fill checks the answers to a type against its fields.
 func (b *Bundle) fill(t *RequestType, given map[string]any) (*filled, error) {
-	f := &filled{form: map[string]any{}, answers: Answers{Values: map[string]any{}, Tags: map[string][]string{}}}
+	f := &filled{form: map[string]any{}, answers: Answers{Values: map[string]any{}, Tags: map[string][]string{}},
+		files: map[string][]string{}}
 	bad := &InvalidForm{}
 	left := maps.Clone(given)
 	for i := range t.Fields {
 		field := &t.Fields[i]
 		raw := left[field.Key]
 		delete(left, field.Key)
+		if field.Kind == "file" {
+			ids, err := uploadIDs(raw)
+			if err != nil {
+				bad.add(field.Key, "%s", err)
+			} else if len(ids) > 0 {
+				f.files[field.Key] = ids
+				f.answers.Values[field.Key] = int64(len(ids))
+			}
+			continue
+		}
 		value, chosen, err := b.value(field, raw)
 		if err != nil {
 			bad.add(field.Key, "%s", err)
@@ -102,10 +116,53 @@ func (b *Bundle) fill(t *RequestType, given map[string]any) (*filled, error) {
 	for _, k := range slices.Sorted(maps.Keys(left)) {
 		bad.add(k, "the type has no such field")
 	}
+	// The counts read the other answers, so they are checked when all are known.
+	for i := range t.Fields {
+		field := &t.Fields[i]
+		if field.Kind != "file" || slices.ContainsFunc(bad.Errors, func(e FieldError) bool { return e.Field == field.Key }) {
+			continue
+		}
+		n, least, most := len(f.files[field.Key]), field.MinFileCount(f.answers), field.MaxFileCount()
+		switch {
+		case n < least:
+			bad.add(field.Key, "needs at least %d file(s), %d given", least, n)
+		case n > most:
+			bad.add(field.Key, "takes at most %d file(s), %d given", most, n)
+		}
+	}
 	if len(bad.Errors) > 0 {
 		return nil, bad
 	}
 	return f, nil
+}
+
+// uploadIDs reads the answer of a file field: a list of identifiers of uploads, each once.
+func uploadIDs(raw any) ([]string, error) {
+	var items []any
+	switch v := raw.(type) {
+	case nil:
+		return nil, nil
+	case []any:
+		items = v
+	case []string:
+		for _, s := range v {
+			items = append(items, s)
+		}
+	default:
+		return nil, fmt.Errorf("wants a list of uploads")
+	}
+	var out []string
+	for _, it := range items {
+		s, ok := it.(string)
+		if !ok || !uuidPattern.MatchString(s) {
+			return nil, fmt.Errorf("wants the identifiers of uploads")
+		}
+		if s = strings.ToLower(s); slices.Contains(out, s) {
+			return nil, fmt.Errorf("names an upload twice")
+		}
+		out = append(out, s)
+	}
+	return out, nil
 }
 
 // value reads one answer as decoded from JSON. It returns nil when there is no answer.

@@ -32,6 +32,7 @@ func (e *Engine) Tick(ctx context.Context) error {
 		e.each(ctx, `SELECT id::text, ''::text FROM desk_tickets
 			WHERE state = 'resolved' AND resolved_at <= now() - make_interval(days => $1) ORDER BY resolved_at`,
 			[]any{closeAfterDays}, e.autoClose),
+		e.purgeUploads(ctx),
 		e.each(ctx, `SELECT a.ticket_id::text, a.id::text FROM desk_approvals a JOIN desk_tickets t ON t.id = a.ticket_id
 			WHERE a.state = 'requested' AND t.state = 'awaiting_approval' AND a.due_at IS NOT NULL AND (
 				(a.reminded_at IS NULL AND now() >= a.requested_at + (a.due_at - a.requested_at) / 2)
@@ -136,9 +137,13 @@ func (e *Engine) rejectLate(ctx context.Context, t *Tx, ticket *Ticket, lines []
 	if err != nil {
 		return err
 	}
+	decided, err := t.decisionDigest(ctx, ticket)
+	if err != nil {
+		return err
+	}
 	if _, err := t.tx.Exec(ctx, `UPDATE desk_approvals SET state = $2, holder = NULL, blocked = false, decided_at = now(),
 		decided_by_actor = $3, form_digest = $4 WHERE id = $1`,
-		line.ID, state, deskSystem, nullable(ticket.FormDigest)); err != nil {
+		line.ID, state, deskSystem, nullable(decided)); err != nil {
 		return err
 	}
 	if _, err := t.AddEvent(ctx, Event{TicketID: ticket.ID, Actor: deskSystem, Kind: "approval." + state,

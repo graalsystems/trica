@@ -28,6 +28,7 @@ type deskEnv struct {
 	*env
 	// dir is the definitions directory, which the administration reads.
 	dir      string
+	engine   *desk.Engine
 	validate func(method, path, token, body string, r resp)
 }
 
@@ -46,7 +47,7 @@ func (e *deskEnv) person(name string, edit ...func(*auth.Principal, *api.Grant))
 	return tok
 }
 
-func newDeskEnv(t *testing.T) *deskEnv {
+func newDeskEnv(t *testing.T, edits ...[3]string) *deskEnv {
 	t.Helper()
 	var engine *desk.Engine
 	dir := t.TempDir()
@@ -60,10 +61,16 @@ func newDeskEnv(t *testing.T) *deskEnv {
 		if err != nil {
 			t.Fatal(err)
 		}
+		for _, edit := range edits {
+			if edit[0] == name {
+				raw = []byte(strings.Replace(string(raw), edit[1], edit[2], 1))
+			}
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	e.engine = engine
 	l := &desk.Loader{Store: engine.Store, Dir: dir, Audit: &audit.Log{Store: e.st}}
 	if _, err := l.Load(context.Background(), "system:test"); err != nil {
 		t.Fatal(err)

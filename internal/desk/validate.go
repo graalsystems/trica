@@ -339,6 +339,9 @@ func (c *checker) requestType(t *RequestType) {
 		fields[f.Key] = f
 		c.field(where+", field "+f.Key, f)
 	}
+	for i := range t.Fields {
+		c.files(where+", field "+t.Fields[i].Key, &t.Fields[i], t, fields)
+	}
 	c.amount(where, t, fields)
 	for i, a := range t.Approvals {
 		at := fmt.Sprintf("%s, approval %d", where, i+1)
@@ -382,6 +385,41 @@ func (c *checker) field(where string, f *Field) {
 		c.failf(where, "an amount field needs a currency of three capital letters")
 	case f.Kind != "amount" && f.Currency != "":
 		c.failf(where, "only an amount field takes a currency")
+	}
+}
+
+// maxFilesPerField bounds max_files: a ticket holds 25 MiB whatever the fields say.
+const maxFilesPerField = 20
+
+// files checks the counts of a file field, and that no other field has any. The conditions of
+// min_files_if are read against the fields of the type, as elsewhere.
+func (c *checker) files(where string, f *Field, t *RequestType, fields map[string]*Field) {
+	if f.Kind != "file" {
+		if f.MinFiles != 0 || f.MaxFiles != 0 || len(f.MinFilesIf) > 0 {
+			c.failf(where, "min_files, max_files and min_files_if belong to a file field")
+		}
+		return
+	}
+	limit := f.MaxFileCount()
+	switch {
+	case f.MinFiles < 0 || f.MaxFiles < 0:
+		c.failf(where, "min_files and max_files cannot be negative")
+	case f.MaxFiles > maxFilesPerField:
+		c.failf(where, "max_files is at most %d", maxFilesPerField)
+	case f.MinFiles > limit:
+		c.failf(where, "min_files %d is above max_files %d (max_files is 1 when absent)", f.MinFiles, limit)
+	}
+	for i, m := range f.MinFilesIf {
+		at := fmt.Sprintf("%s, min_files_if %d", where, i+1)
+		switch {
+		case m.When == nil:
+			c.failf(at, "needs a when")
+		default:
+			c.condition(at, *m.When, t, fields)
+		}
+		if m.Min < 0 || m.Min > limit {
+			c.failf(at, "min is between 0 and max_files (%d)", limit)
+		}
 	}
 }
 

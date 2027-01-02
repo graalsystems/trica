@@ -1,6 +1,7 @@
 package api
 
 import (
+	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -189,6 +190,71 @@ func (s *Server) hDeskDecide(c *call) error {
 	c.audited("desk.approval.decide", "desk/tickets/"+out.Key, map[string]any{"ticket": out.ID, "approval": approval,
 		"verdict": in.Verdict, "state": out.State})
 	return c.json(http.StatusOK, out)
+}
+
+func (s *Server) hDeskUpload(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	// The name is data and is in no record: the size is.
+	content, err := io.ReadAll(c.r.Body)
+	if err != nil {
+		return err // a body over the limit is a 413 (see classify)
+	}
+	c.audited("desk.attachment.upload", c.r.URL.Path, map[string]any{"size": len(content)})
+	out, err := s.desk.Upload(c.ctx(), by, c.r.URL.Query().Get("name"), content)
+	if err != nil {
+		return err
+	}
+	c.audited("desk.attachment.upload", "desk/attachments/"+out.ID, map[string]any{"attachment": out.ID, "size": out.Size, "sha256": out.SHA256})
+	return c.json(http.StatusCreated, out)
+}
+
+func (s *Server) hDeskAttach(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	var in DeskAttach
+	if err := decodeStrict(c.r.Body, &in); err != nil {
+		return err
+	}
+	c.audited("desk.ticket.attachment", c.r.URL.Path, map[string]any{"uploads": len(in.Uploads)})
+	out, err := s.desk.Attach(c.ctx(), by, c.r.PathValue("id"), in)
+	if err != nil {
+		return err
+	}
+	c.audited("desk.ticket.attachment", "desk/tickets/"+out.Key, map[string]any{"ticket": out.ID, "uploads": len(in.Uploads)})
+	return c.json(http.StatusCreated, out)
+}
+
+// hDeskDownload serves bytes somebody else wrote to a browser: as a download, of the type
+// the content was found to be, which the browser is told not to second-guess.
+func (s *Server) hDeskDownload(c *call) error {
+	by, err := s.deskCaller(c)
+	if err != nil {
+		return err
+	}
+	attachment, err := parseUUID(c.r.PathValue("attachment"), "attachment")
+	if err != nil {
+		return err
+	}
+	f, err := s.desk.Download(c.ctx(), by, c.r.PathValue("id"), attachment)
+	if err != nil {
+		return err
+	}
+	h := c.w.Header()
+	h.Set("Content-Type", f.MediaType)
+	h.Set("Content-Disposition", f.Disposition)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("ETag", `"sha256-`+f.SHA256+`"`)
+	h.Set("Content-Length", strconv.Itoa(len(f.Content)))
+	c.w.WriteHeader(http.StatusOK)
+	_, _ = c.w.Write(f.Content)
+	return nil
 }
 
 func (s *Server) hDeskQueue(c *call) error {

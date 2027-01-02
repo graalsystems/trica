@@ -92,7 +92,6 @@ func TestParseRefuses(t *testing.T) {
 		"present not a string":  {when("{present: [a]}"), "wants a field key"},
 		"retention":             {typed("    retention: {keep_days: 30}\n"), "types[].retention: not supported by this version"},
 		"restricted":            {typed("    restricted: false\n"), "types[].restricted: not supported"},
-		"file field":            {field("{key: a, kind: file}"), "file: not supported by this version"},
 		"object field":          {field("{key: a, kind: object}"), "object: not supported by this version"},
 		"send after approval":   {typed("    tasks: [{key: a, send: after_approval}]\n"), "after_approval: not supported"},
 		"unknown field kind":    {field("{key: a, kind: colour}"), `"colour" is not one of`},
@@ -241,14 +240,21 @@ types:
 	}
 }
 
-// Serving 0.2.3 does not open the keys of the later releases.
-func TestParseStillRefusesLaterKeys(t *testing.T) {
-	doc := typed("    fields: [{key: f, kind: file, label: {en: F}}]\n")
-	if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), "not supported by this version") {
-		t.Errorf("a file field: %v", err)
+// Serving 0.3.0 opens the file field and its counts, and nothing else of that release:
+// retention waits for its own story.
+func TestParseServesFilesButNotRetention(t *testing.T) {
+	doc := typed("    fields: [{key: f, kind: file, label: {en: F}, min_files: 1, max_files: 3, min_files_if: [{when: {present: g}, min: 2}]}, {key: g, kind: text, label: {en: G}}]\n")
+	f, err := Parse([]byte(doc))
+	if err != nil {
+		t.Fatalf("a file field: %v", err)
 	}
-	if _, err := Parse([]byte(typed("    retention: {keep_days: 1}\n"))); err == nil || !strings.Contains(err.Error(), "types[].retention: not supported") {
-		t.Errorf("retention: %v", err)
+	if got := f.Types[0].Fields[0]; got.MinFiles != 1 || got.MaxFiles != 3 || len(got.MinFilesIf) != 1 || got.MinFilesIf[0].Min != 2 {
+		t.Errorf("the counts were not read: %+v", got)
+	}
+	for _, retention := range []string{"    retention: {keep_days: 1}\n", "    retention: {}\n"} {
+		if _, err := Parse([]byte(typed(retention))); err == nil || !strings.Contains(err.Error(), "types[].retention: not supported") {
+			t.Errorf("retention %q: %v", retention, err)
+		}
 	}
 }
 

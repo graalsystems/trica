@@ -214,6 +214,10 @@ type deskTicket struct {
 	Comments        []deskComment   `json:"comments" jsonschema:"oldest first; internal notes are there for the people and agents who work the ticket"`
 	CommentsOmitted int             `json:"comments_omitted" jsonschema:"older comments left out to keep the answer small"`
 	Duplicates      []deskDuplicate `json:"duplicates" jsonschema:"other tickets asking the same item for the same person, told to who may approve"`
+	// AttachmentCount is how many files the ticket holds; their names, the first ones, are
+	// text somebody wrote. Their content is never sent, and there is no way to add one.
+	AttachmentCount int          `json:"attachment_count" jsonschema:"how many files the ticket holds; their content is not available here"`
+	AttachmentNames []*Untrusted `json:"attachment_names" jsonschema:"the names of the first files, as text somebody wrote"`
 }
 
 type deskPlanLine struct {

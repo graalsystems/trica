@@ -21,6 +21,7 @@ export type Decision = S["DeskDecision"];
 export type Task = S["DeskTask"];
 export type Work = S["DeskWork"];
 export type Handoff = S["DeskHandoff"];
+export type Attachment = S["DeskAttachment"];
 export interface TicketPage {
   items: TicketSummary[];
   total: number;
@@ -38,6 +39,12 @@ export const deskApi = {
   file: (filing: Filing) => request<Ticket>("/desk/tickets", { method: "POST", body: filing }),
   ticket: (ref: string, signal?: AbortSignal) => request<Ticket>(at(ref), { signal }),
   comment: (ref: string, comment: CommentInput) => request<S["DeskComment"]>(`${at(ref)}/comments`, { method: "POST", body: comment }),
+  /** The bytes themselves: what the file is, is decided by the server from its content. */
+  upload: (file: File) =>
+    request<Attachment>("/desk/attachments", { method: "POST", query: { name: file.name }, raw: { body: file, type: "application/octet-stream" } }),
+  attach: (ref: string, uploads: string[]) => request<Ticket>(`${at(ref)}/attachments`, { method: "POST", body: { uploads } }),
+  download: (ref: string, attachment: string) =>
+    request<Blob>(`${at(ref)}/attachments/${encodeURIComponent(attachment)}`, { blob: true }),
   cancel: (ref: string) => request<Ticket>(`${at(ref)}/cancel`, { method: "POST" }),
   approvals: (signal?: AbortSignal) => request<Inbox>("/desk/approvals", { signal }),
   decide: (ref: string, approval: string, decision: Decision) =>

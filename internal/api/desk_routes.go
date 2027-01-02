@@ -10,6 +10,14 @@ var deskTicketStates = []string{"awaiting_approval", "open", "in_progress", "on_
 // maxDeskBody bounds what a desk route reads: forms and notes are short.
 const maxDeskBody = 128 << 10
 
+// MaxDeskUpload bounds the body of an upload: a file of 10 MiB and a little slack, so that a
+// file one byte over is refused by the desk with its own problem and a body far over is cut
+// off by the reader, never held in memory. The limit of the other routes is not touched.
+const MaxDeskUpload = 10<<20 + 64<<10
+
+// deskFileTypes are the media types of the files the desk keeps, as they are served.
+var deskFileTypes = []string{"application/pdf", "image/png", "image/jpeg", "text/plain"}
+
 // deskRoutes are the routes of the service desk. All of them but those under /desk/admin/
 // are served on the portal listener too (ADR 0079). A server without a desk answers them
 // with 404.
@@ -57,6 +65,25 @@ func (s *Server) deskRoutes() []route {
 			Mutating: true, Audit: "desk.ticket.cancel",
 			Summary: "Withdraw a ticket: its requester only.",
 			Params:  []param{ticket}, Responses: ok(DeskTicket{}), Errors: write, H: s.hDeskCancel},
+		{Method: "POST", Path: "/desk/attachments", ID: "uploadDeskAttachment", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Mutating: true, Audit: "desk.attachment.upload",
+			Summary:    "Upload a file, the bytes themselves as the body (10 MiB at most). It is kept as a pending upload of the caller, who then references it when filing or on a ticket; one nobody references is purged after 24 hours. Only PDF, PNG, JPEG and plain text, decided from the content and never from the name or the header. Only a person uploads.",
+			Params:     []param{qStr("name", "The name of the file, as the person knows it: data, at most 255 characters.", true)},
+			BodyBinary: append([]string{"application/octet-stream"}, deskFileTypes...), MaxBody: MaxDeskUpload,
+			Responses: []response{{Status: http.StatusCreated, Desc: "Kept, pending.", Body: DeskAttachment{}}},
+			Errors: []int{http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType,
+				http.StatusUnprocessableEntity, http.StatusTooManyRequests}, H: s.hDeskUpload},
+		{Method: "POST", Path: "/desk/tickets/{id}/attachments", ID: "addDeskAttachments", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Mutating: true, Audit: "desk.ticket.attachment",
+			Summary: "Attach pending uploads of the caller to a ticket they see, as whoever may comment does. A ticket that is over takes none. The approval digest of the ticket changes.",
+			Params:  []param{ticket}, Body: DeskAttach{}, MaxBody: maxDeskBody,
+			Responses: []response{{Status: http.StatusCreated, Desc: "Attached.", Body: DeskTicket{}}},
+			Errors:    write, H: s.hDeskAttach},
+		{Method: "GET", Path: "/desk/tickets/{id}/attachments/{attachment}", ID: "downloadDeskAttachment", Tag: tDesk, Action: ActionDeskUse, Portal: true,
+			Summary:   "Download an attachment, for whoever sees its ticket: always as a download (Content-Disposition: attachment, X-Content-Type-Options: nosniff), never inline. Anybody else, and an unknown identifier, get the same 404.",
+			Params:    []param{ticket, pathUUID("attachment", "Identifier of the attachment.")},
+			Responses: []response{{Status: http.StatusOK, Desc: "The file.", Binary: deskFileTypes}},
+			Errors:    read, H: s.hDeskDownload},
 		{Method: "GET", Path: "/desk/approvals", ID: "listDeskApprovals", Tag: tDesk, Action: ActionDeskUse, Portal: true,
 			Summary:   "The inbox: the approval lines the caller may decide now.",
 			Responses: ok(DeskInbox{}), Errors: read, H: s.hDeskApprovals},

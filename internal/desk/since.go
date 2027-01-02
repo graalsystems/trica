@@ -21,7 +21,7 @@ const (
 )
 
 // served lists the releases whose keys this build accepts.
-var served = []string{rel020, rel023}
+var served = []string{rel020, rel023, rel030}
 
 // rule describes one key of the grammar: the release that serves it, and the closed set of
 // its values when it has one, each with the release that serves it.
@@ -92,7 +92,7 @@ var grammar = map[string]rule{
 	"types[].restricted_to": key(rel040),
 	"types[].sla":           key(rel040),
 	"types[].agents":        key(rel020),
-	"types[].retention":     key(rel030),
+	"types[].retention":     key(relLater),
 
 	"types[].filing.by":        key(rel020),
 	"types[].filing.on_behalf": key(rel020),
@@ -146,7 +146,7 @@ var grammar = map[string]rule{
 	"types[].agents.mode":                  enum(rel020, map[string]string{"none": rel020, "analysis": rel020, "act": rel020}),
 	"types[].agents.groups":                key(rel020),
 	"types[].agents.may_resolve":           key(rel020),
-	"types[].retention.keep_days":          key(rel030),
+	"types[].retention.keep_days":          key(relLater),
 }
 
 // checkSupport walks a decoded file, whose keys are all known, and reports what this

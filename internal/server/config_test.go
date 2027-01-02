@@ -301,3 +301,28 @@ func TestDeskBlock(t *testing.T) {
 		})
 	}
 }
+
+// The daily upload quota of the desk: 50 MiB when nothing is said, never zero or negative.
+func TestConfigDeskAttachmentsQuota(t *testing.T) {
+	t.Setenv("TRICA_OIDC_ISSUER", "")
+	const oidc = "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\n"
+	load := func(body string) (*Config, error) { return LoadConfig(writeFile(t, "c.yaml", body)) }
+
+	c, err := load(oidc + "desk: {}\n")
+	if err != nil || c.Desk.DailyQuota() != 50<<20 {
+		t.Fatalf("default: %v %v", c.Desk, err)
+	}
+	c, err = load(oidc + "desk: {attachments: {daily_quota_bytes: 1048576}}\n")
+	if err != nil || c.Desk.DailyQuota() != 1<<20 {
+		t.Fatalf("set: %v %v", c.Desk, err)
+	}
+	for _, v := range []string{"0", "-5"} {
+		if _, err := load(oidc + "desk: {attachments: {daily_quota_bytes: " + v + "}}\n"); err == nil ||
+			!strings.Contains(err.Error(), "daily_quota_bytes") {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+	if _, err := load(oidc + "desk: {attachments: {quota: 1}}\n"); err == nil {
+		t.Error("an unknown key was accepted")
+	}
+}

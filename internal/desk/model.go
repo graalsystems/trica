@@ -232,3 +232,27 @@ func (t *RequestType) AgentMode() string {
 type Retention struct {
 	KeepDays int `yaml:"keep_days"`
 }
+
+// MaxFileCount is how many files a file field takes: max_files, or one when it says none.
+func (f *Field) MaxFileCount() int {
+	if f.MaxFiles <= 0 {
+		return 1
+	}
+	return f.MaxFiles
+}
+
+// MinFileCount is how many files a file field asks for, given the answers: the largest of
+// min_files, one when the field is required, and the min of each min_files_if whose condition
+// holds.
+func (f *Field) MinFileCount(a Answers) int {
+	n := f.MinFiles
+	if f.Required {
+		n = max(n, 1)
+	}
+	for _, m := range f.MinFilesIf {
+		if m.When != nil && m.When.Holds(a) {
+			n = max(n, m.Min)
+		}
+	}
+	return n
+}

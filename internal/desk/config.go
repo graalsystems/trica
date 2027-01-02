@@ -25,10 +25,30 @@ type Config struct {
 	Secrets any `yaml:"secrets"`
 	// Notify configures the messages sent to people.
 	Notify *notify.Config `yaml:"notify"`
+	// Attachments bounds what people may upload (ADR 0088).
+	Attachments *AttachmentsConfig `yaml:"attachments"`
+}
+
+// AttachmentsConfig is the "desk.attachments" section.
+type AttachmentsConfig struct {
+	// DailyQuotaBytes is how many bytes one person may upload in a rolling 24 hours; the
+	// default is DefaultDailyQuota.
+	DailyQuotaBytes *int64 `yaml:"daily_quota_bytes"`
+}
+
+// DailyQuota is the bytes a person may upload in 24 hours.
+func (c *Config) DailyQuota() int64 {
+	if c == nil || c.Attachments == nil || c.Attachments.DailyQuotaBytes == nil {
+		return DefaultDailyQuota
+	}
+	return *c.Attachments.DailyQuotaBytes
 }
 
 // Validate checks what the desk reads of the section.
 func (c *Config) Validate() error {
+	if c.DailyQuota() <= 0 {
+		return errors.New("desk.attachments.daily_quota_bytes must be a positive number of bytes")
+	}
 	if err := notify.ValidateWebhooks(c.Webhooks); err != nil {
 		return err
 	}

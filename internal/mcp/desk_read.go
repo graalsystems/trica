@@ -298,6 +298,9 @@ func boundedTicket(d *desk.Details, by desk.Viewer) deskTicket {
 	}
 }
 
+// maxAttachmentNames is how many names of files an answer carries.
+const maxAttachmentNames = 20
+
 func ticketOf(d *desk.Details, by desk.Viewer, limit, omitted int) deskTicket {
 	k := d.Ticket
 	out := deskTicket{
@@ -306,6 +309,10 @@ func ticketOf(d *desk.Details, by desk.Viewer, limit, omitted int) deskTicket {
 		FiledByEmail: k.FiledByEmail, FiledVia: k.FiledVia,
 		Answers: []deskAnswer{}, Approvals: []deskApproval{}, Tasks: []deskTask{}, Comments: []deskComment{},
 		CommentsOmitted: omitted, Duplicates: []deskDuplicate{},
+		AttachmentCount: len(d.Attachments), AttachmentNames: []*Untrusted{},
+	}
+	for _, a := range d.Attachments[:min(len(d.Attachments), maxAttachmentNames)] {
+		out.AttachmentNames = append(out.AttachmentNames, untrusted(a.Name, authorUser, limit))
 	}
 	for _, a := range d.Answers {
 		got := deskAnswer{Field: a.Key, Kind: a.Kind, Label: labels(a.Label), Currency: a.Currency}

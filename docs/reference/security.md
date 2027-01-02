@@ -233,6 +233,27 @@ migration and is ready once the server has.
 It still holds the database URL, the same as the server's: a portal taken over reads and
 writes the whole database, though it holds no CA key, collector credential or cluster token.
 
+## Desk attachments
+
+A file uploaded to the desk is bytes written by one person and served to others, so none of it is
+believed ([ADR 0088](../adr/0088-desk-attachments.md)).
+
+- **Type** is decided from the content (PDF, PNG, JPEG, or text that is valid UTF-8 without NUL or
+  control bytes): never from the name or the `Content-Type`. The stored type is the one found.
+- **Served only as a download**: `Content-Disposition: attachment` with the name encoded, `X-Content-Type-Options: nosniff`,
+  a `Content-Security-Policy: default-src 'none'; sandbox`, and never inline. The portal's policy is
+  unchanged: a plain link, no `blob:`. The name is data, at most 255 characters, shown as text.
+- **Who**: only a person uploads, only the uploader references an upload, once; whoever sees a ticket
+  downloads its files, and anybody else, or an unknown id, gets the same 404.
+- **Bounds**: 10 MiB per file, 25 MiB per ticket, and a daily quota per person; the body of an upload is
+  read through a 10 MiB plus 64 KiB limit and the other routes' limit is unchanged.
+- **No text in records**: the audit log, events, logs, mails and webhooks hold identifiers, sizes and
+  digests; never a name or a byte. The MCP endpoint reports a count and the names as untrusted text, never
+  bytes, and has no upload.
+- **Decisions**: the SHA-256 of every file enters the digest a decision keeps; a file added after the
+  first decision of a person is marked. Attached files are never deleted or changed (a trigger refuses);
+  only pending uploads older than 24 hours are purged. There is no antivirus and no preview.
+
 ## Rate limiting
 
 A token bucket per principal (per client address for an unauthenticated request): `burst`

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/graalsystems/trica/internal/reconcile"
 	"github.com/graalsystems/trica/internal/search"
@@ -46,6 +47,8 @@ type httpError struct {
 	title string
 	// fields are those of a refused form.
 	fields []ProblemField
+	// retryAfter, when positive, is the delay in seconds a client is told to wait.
+	retryAfter int
 }
 
 func (e *httpError) Error() string { return fmt.Sprintf("%d %s: %s", e.status, e.slug, e.detail) }
@@ -74,6 +77,7 @@ var titles = map[int]string{
 	http.StatusMethodNotAllowed:      "Method not allowed",
 	http.StatusConflict:              "Conflict",
 	http.StatusRequestEntityTooLarge: "Request too large",
+	http.StatusUnsupportedMediaType:  "Unsupported media type",
 	http.StatusUnprocessableEntity:   "Unprocessable content",
 	http.StatusTooManyRequests:       "Too many requests",
 	http.StatusInternalServerError:   "Internal error",
@@ -93,7 +97,7 @@ func classify(err error) (*httpError, bool) {
 		return he, false
 	case errors.As(err, &desk):
 		he := newErr(desk.Status, desk.Slug, "%s", desk.Detail)
-		he.fields = desk.Fields
+		he.fields, he.retryAfter = desk.Fields, desk.RetryAfter
 		return he, false
 	case errors.As(err, &tooBig):
 		return newErr(http.StatusRequestEntityTooLarge, "too-large", "the request body exceeds %d bytes", tooBig.Limit), false
@@ -135,6 +139,9 @@ func writeProblem(w http.ResponseWriter, r *http.Request, he *httpError) {
 	}
 	p := Problem{Type: "urn:trica:problem:" + he.slug, Title: title, Status: he.status, Detail: he.detail, Instance: r.URL.Path, Errors: he.fields}
 	w.Header().Set("Content-Type", ProblemContentType)
+	if he.retryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(he.retryAfter))
+	}
 	if he.status == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 	}

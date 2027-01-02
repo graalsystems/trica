@@ -324,3 +324,37 @@ func TestCategoryIconsAreTheOnesTheUIShips(t *testing.T) {
 		t.Errorf("the UI draws %v, the definitions accept %v", ui, CategoryIcons)
 	}
 }
+
+// A file field and its counts (SUPPORT-7): what is accepted, and what is refused with where.
+func TestValidateFileFields(t *testing.T) {
+	const note = "- {key: note, kind: text, label: {en: Note}}"
+	with := func(field string) string { return strings.Replace(sound, note, field, 1) }
+	for name, field := range map[string]string{
+		"a file field":       "- {key: note, kind: file, label: {en: Note}}",
+		"counts":             "- {key: note, kind: file, min_files: 1, max_files: 3, label: {en: Note}}",
+		"conditional":        "- {key: note, kind: file, max_files: 2, min_files_if: [{when: {equals: {entity: fr}}, min: 2}], label: {en: Note}}",
+		"compound condition": "- {key: note, kind: file, max_files: 2, min_files_if: [{when: {all: [{equals: {entity: fr}}, {present: count}]}, min: 2}], label: {en: Note}}",
+	} {
+		if err := validate(t, with(field)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, c := range map[string]struct{ field, want string }{
+		"min above max":       {"- {key: note, kind: file, min_files: 3, max_files: 2, label: {en: Note}}", "min_files 3 is above max_files 2"},
+		"min above default":   {"- {key: note, kind: file, min_files: 2, label: {en: Note}}", "min_files 2 is above max_files 1"},
+		"negative min":        {"- {key: note, kind: file, min_files: -1, label: {en: Note}}", "cannot be negative"},
+		"negative max":        {"- {key: note, kind: file, max_files: -1, label: {en: Note}}", "cannot be negative"},
+		"too many":            {"- {key: note, kind: file, max_files: 21, label: {en: Note}}", "max_files is at most 20"},
+		"min_files on text":   {"- {key: note, kind: text, min_files: 1, label: {en: Note}}", "belong to a file field"},
+		"max_files on text":   {"- {key: note, kind: text, max_files: 1, label: {en: Note}}", "belong to a file field"},
+		"min_files_if text":   {"- {key: note, kind: text, min_files_if: [{when: {present: count}, min: 1}], label: {en: Note}}", "belong to a file field"},
+		"unknown field":       {"- {key: note, kind: file, min_files_if: [{when: {present: ghost}, min: 1}], label: {en: Note}}", `unknown field "ghost"`},
+		"conditional too big": {"- {key: note, kind: file, min_files_if: [{when: {equals: {entity: fr}}, min: 2}], label: {en: Note}}", "min is between 0 and max_files (1)"},
+		"no condition":        {"- {key: note, kind: file, min_files_if: [{min: 1}], label: {en: Note}}", "needs a when"},
+	} {
+		err := validate(t, with(c.field))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", name, err, c.want)
+		}
+	}
+}

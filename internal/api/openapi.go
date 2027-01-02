@@ -65,7 +65,7 @@ func (s *Server) OpenAPI() (map[string]any, error) {
 		components[name] = sc
 	}
 	problemRefs := map[string]any{}
-	for _, status := range []int{400, 401, 403, 404, 409, 413, 422, 429, 500, 503} {
+	for _, status := range []int{400, 401, 403, 404, 409, 413, 415, 422, 429, 500, 503} {
 		problemRefs["Problem"+strconv.Itoa(status)] = map[string]any{
 			"description": titles[status],
 			"content":     map[string]any{ProblemContentType: map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/Problem"}}},
