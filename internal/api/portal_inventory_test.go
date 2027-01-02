@@ -46,7 +46,7 @@ func TestPublicInventoryIsTheDeclaredList(t *testing.T) {
 	for _, rt := range s.routeTable() {
 		if rt.Inventory {
 			marked = append(marked, rt.ID)
-			if !rt.Portal || rt.Method != "GET" || rt.Action != ActionRead || rt.Mutating || rt.Body != nil {
+			if !rt.Portal || rt.Method != http.MethodGet || rt.Action != ActionRead || rt.Mutating || rt.Body != nil {
 				t.Errorf("%s: an inventory route is a read-only GET that needs read and is Portal", rt.ID)
 			}
 		}
@@ -117,10 +117,8 @@ func newInventoryFixture(t *testing.T, inv *PortalInventory, people map[string]G
 
 func (f *inventoryFixture) do(method, path, token string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "http://portal.example.com/", nil)
-	r.URL.Path, r.RemoteAddr = path, "192.0.2.10:4000"
-	if i := strings.Index(path, "?"); i >= 0 {
-		r.URL.Path, r.URL.RawQuery = path[:i], path[i+1:]
-	}
+	r.RemoteAddr = "192.0.2.10:4000"
+	r.URL.Path, r.URL.RawQuery, _ = strings.Cut(path, "?")
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -453,7 +451,7 @@ func TestInventoryAddressFromAnUntrustedForwardedFor(t *testing.T) {
 	cfg.PerPerson, cfg.PerAddress = LimitBucket{Rate: 1, Burst: 10}, LimitBucket{Rate: 1, Burst: 1}
 	f := newInventoryFixture(t, &cfg, map[string]Grant{"a": strong("ann", ActionRead), "b": strong("bob", ActionRead)})
 	get := func(tok, xff string) int {
-		r := httptest.NewRequest("GET", "/api/v1/search?q=x", nil)
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/search?q=x", nil)
 		r.RemoteAddr = "192.0.2.10:1"
 		r.Header.Set("X-Forwarded-For", xff)
 		r.Header.Set("Authorization", "Bearer "+tok)
@@ -554,7 +552,7 @@ func TestPortalGraphIsPolled(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c := &call{s: srv, r: httptest.NewRequest("GET", "/", nil)}
+		c := &call{s: srv, r: httptest.NewRequest(http.MethodGet, "/", nil)}
 		for _, step := range []time.Duration{0, 5 * time.Second, 6 * time.Second, time.Second, 20 * time.Second} {
 			now = now.Add(step)
 			if _, err := srv.mapSnapshot(c); err != nil {
@@ -587,7 +585,7 @@ func TestPortalSecurityHeaders(t *testing.T) {
 	const csp = "default-src 'none'; frame-ancestors 'none'"
 	h := PortalSecurity(csp, PortalGate(f.srv.PortalHandler(), ui))
 	get := func(path, token string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", path, nil)
+		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.RemoteAddr = "192.0.2.10:1"
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
@@ -765,7 +763,7 @@ func TestPortalGraphPollIsOneReloadUnderConcurrency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &call{s: srv, r: httptest.NewRequest("GET", "/", nil)}
+	c := &call{s: srv, r: httptest.NewRequest(http.MethodGet, "/", nil)}
 	if _, err := srv.mapSnapshot(c); err != nil { // first load
 		t.Fatal(err)
 	}
@@ -778,7 +776,7 @@ func TestPortalGraphPollIsOneReloadUnderConcurrency(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if snap, err := srv.mapSnapshot(&call{s: srv, r: httptest.NewRequest("GET", "/", nil)}); err != nil || snap == nil {
+			if snap, err := srv.mapSnapshot(&call{s: srv, r: httptest.NewRequest(http.MethodGet, "/", nil)}); err != nil || snap == nil {
 				t.Errorf("snapshot %v, %v", snap, err)
 			}
 		}()
