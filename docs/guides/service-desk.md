@@ -5,7 +5,9 @@ opens nothing there. An account with no right on the desk is told so.
 
 ## Asking for something
 
-1. **New request** lists the types you may file. Open one and answer its questions. Where the type
+1. **New request** lists the types you may file, under categories. Press `/` to search by title,
+   description, category or keyword; your open requests, approvals and tasks waiting are shown
+   above the list. Open one and answer its questions. Where the type
    allows it, you can file for a colleague, including one who has not arrived yet.
 2. **Check who will approve** shows the amount and the approval steps before anything is sent.
 3. **Send the request.** It opens on its own page, which follows it from then on: approvals, work,

@@ -57,7 +57,7 @@ func (s *Server) toolDeskTypes(t *tc, _ deskNoArgs) (deskTypes, error) {
 
 func deskTypeOf(o desk.Offered) deskType {
 	return deskType{Key: o.Type.Key, Kind: o.Type.Kind, Title: labels(o.Type.Title), Description: labels(o.Type.Description),
-		MayFile: o.MayFile, MayFileForOthers: o.MayFileForOthers, AgentMode: o.Type.AgentMode()}
+		Category: o.Type.Category, MayFile: o.MayFile, MayFileForOthers: o.MayFileForOthers, AgentMode: o.Type.AgentMode()}
 }
 
 func labels(t desk.Text) map[string]string {

@@ -125,6 +125,13 @@ func digest(into map[string]string, data []byte) error {
 			}
 		}
 	}
+	// The categories are a list whose order is the display order: one entry, so that a
+	// reorder changes the lock as an edit does.
+	if cats, ok := doc["categories"].([]any); ok {
+		if err := put("categories", cats); err != nil {
+			return err
+		}
+	}
 	types, _ := doc["types"].([]any)
 	for _, v := range types {
 		t, _ := v.(map[string]any)

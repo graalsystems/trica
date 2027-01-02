@@ -415,6 +415,19 @@ secret; on the console there is no `inventory` key. `GET /api/v1/me` says whethe
 - A caller without `desk.use` is told once, at `/portal`, that they have no access.
 - The portal is single sign-on only: its sign-in page has no field for a token.
 
+**The home** (`/portal`) is a search field, what is going on and the types under their
+categories (ADR 0085). The search filters per keystroke, client-side, over the list the server gave
+(so over what the caller may file): title, description, category title and keywords in every
+language, ignoring case and accents, every word having to be found. `/` focuses the field
+(never on load); a polite status line announces the number of results. With no result the page says
+so and links the `general` type when it is in the list. A card is one link stretched over the
+card, with the kind (request or incident) in words. "What is going on" lists the five latest open
+requests with their state and a link to all of them, and the numbers of approvals and tasks
+waiting, from the existing `GET /desk/tickets`, `/desk/approvals` and `/desk/tasks`; each part
+disappears when empty or when its call fails, and with nothing the block is absent. The block
+is hidden while a search is typed. The order is title, search, what is going on, categories. A
+reply of `GET /desk/types` without `categories` is read as an empty list.
+
 **Filing** (`/portal/new/<type>`) draws the form of the type from `GET /desk/types/{type}`. The
 grammar of the definitions has no condition on a question, so every question is asked. Amounts are
 typed in units and sent in cents. **Check who will approve** asks `POST /desk/tickets/preview`,

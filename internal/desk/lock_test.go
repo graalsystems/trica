@@ -93,3 +93,41 @@ func TestLock(t *testing.T) {
 		}
 	}
 }
+
+// The categories are one ordered list in the lock: an edit and a reorder both change it.
+func TestLockDigestsCategories(t *testing.T) {
+	read := func(doc string) Lock {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "a.yaml")
+		if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		b, _, err := ReadPath(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Lock()
+	}
+	locked := read(withCategories())
+	if locked.Entries["categories"] == "" {
+		t.Fatalf("no categories entry: %v", locked.Entries)
+	}
+	if got := read(sound).Entries["categories"]; got != "" {
+		t.Errorf("a file without categories has an entry: %q", got)
+	}
+	hw := "  - {key: hw, title: {en: Hardware}, description: {en: Devices}, icon: laptop}\n"
+	help := "  - {key: help, title: {en: Help}, icon: question}\n"
+	for name, doc := range map[string]string{
+		"an edit":    strings.Replace(withCategories(), "icon: question", "icon: star", 1),
+		"a reorder":  strings.Replace(withCategories(), hw+help, help+hw, 1),
+		"a deletion": strings.Replace(withCategories(), help, "", 1),
+	} {
+		if doc == withCategories() {
+			t.Fatalf("%s: nothing changed in the document", name)
+		}
+		err := read(doc).Follows(locked)
+		if err == nil || !strings.HasSuffix(err.Error(), ": categories") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

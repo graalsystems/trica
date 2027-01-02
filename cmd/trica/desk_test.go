@@ -162,3 +162,30 @@ func TestDeskPathsPrintsThePortalContract(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+// A category or an icon the definitions do not declare is refused, with the key at fault.
+func TestDeskCheckRefusesABadCategoryOrIcon(t *testing.T) {
+	for name, c := range map[string]struct{ old, new, want string }{
+		"category": {"  - key: standard-hardware\n    kind: request\n", "  - key: standard-hardware\n    kind: request\n    category: nope\n", `types[].category: "nope"`},
+		"icon":     {"types:\n", "categories:\n  - {key: hw, title: {en: Hardware}, icon: nope}\ntypes:\n", `categories[].icon: "nope"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := copyDesk(t)
+			rewrite(t, filepath.Join(dir, "types.yaml"), c.old, c.new)
+			out, err := runCmd(t, "desk", "check", dir)
+			if err == nil || !strings.Contains(out+err.Error(), c.want) {
+				t.Fatalf("check: %q %v, want an error with %q", out, err, c.want)
+			}
+		})
+	}
+}
+
+// The new keys pass the check once they are declared.
+func TestDeskCheckAcceptsCategories(t *testing.T) {
+	dir := copyDesk(t)
+	rewrite(t, filepath.Join(dir, "types.yaml"), "types:\n", "categories:\n  - {key: hw, title: {en: Hardware}, icon: laptop}\ntypes:\n")
+	rewrite(t, filepath.Join(dir, "types.yaml"), "  - key: standard-hardware\n    kind: request\n", "  - key: standard-hardware\n    kind: request\n    category: hw\n    keywords: {fr: [ordinateur]}\n")
+	if out, err := runCmd(t, "desk", "check", dir); err != nil {
+		t.Fatalf("check: %q %v", out, err)
+	}
+}

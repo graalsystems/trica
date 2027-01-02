@@ -53,27 +53,45 @@ func (b *Bundle) offeredChoices(f *Field) []Choice {
 	return out
 }
 
+// Listing is the home of the portal for one caller: the types they may file and the
+// categories the definitions declare.
+type Listing struct {
+	// Revision is that of the definitions in force: 0 while none ever was.
+	Revision int
+	Types    []Offered
+	// Categories are all the declared ones, in display order, whatever the caller may file:
+	// they carry no type.
+	Categories []Category
+}
+
 // Catalogue returns the types of the definitions in force that p may file, in the order
 // they are declared, with the revision in force: 0 and nothing while none ever was.
 func (e *Engine) Catalogue(ctx context.Context, p *auth.Principal) (int, []Offered, error) {
+	l, err := e.Listing(ctx, p)
+	return l.Revision, l.Types, err
+}
+
+// Listing is Catalogue with the declared categories.
+func (e *Engine) Listing(ctx context.Context, p *auth.Principal) (Listing, error) {
+	none := Listing{Types: []Offered{}, Categories: []Category{}}
 	email, err := e.Store.identify(ctx, p)
 	if err != nil {
-		return 0, nil, err
+		return none, err
 	}
 	d, err := e.definitions(ctx, e.Store.DB.Pool)
 	if errors.Is(err, ErrNoDefinitions) {
-		return 0, []Offered{}, nil
+		return none, nil
 	}
 	if err != nil {
-		return 0, nil, err
+		return none, err
 	}
-	out := []Offered{}
+	out := Listing{Revision: d.Revision, Types: []Offered{}, Categories: append([]Category{}, d.Bundle.Categories...)}
 	for i := range d.Bundle.Types {
 		if o := d.Bundle.offered(&d.Bundle.Types[i], email); o.MayFile || o.MayFileForOthers {
-			out = append(out, o)
+			out.Types = append(out.Types, o)
 		}
 	}
-	return d.Revision, out, nil
+	return out, nil
 }
 
 // Describe returns one type of the catalogue of p, store.ErrNotFound for one that does not
