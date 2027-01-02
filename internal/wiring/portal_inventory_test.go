@@ -56,6 +56,7 @@ http:
     max_token_lifetime: 15m
     rate_limit: {per_person: {rate: 0.001, burst: 8}}
 auth:
+  rate_limit: {rate: 1000, burst: 1000}
   group_roles: {staff: [viewer], clerks: [requester]}
   oidc:
     issuer: "`+issuer.URL+`"
