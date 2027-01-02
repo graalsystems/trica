@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -738,5 +740,51 @@ func TestInventoryJournalHashCoversTheWholeQuery(t *testing.T) {
 	}
 	if len(hashes) != 3 || hashes[0] == hashes[1] || hashes[1] != hashes[2] {
 		t.Errorf("hashes: %v", hashes)
+	}
+}
+
+type atomicLoader struct{ loads atomic.Int32 }
+
+func (l *atomicLoader) PresentObjects(context.Context) ([]*store.Object, error) {
+	l.loads.Add(1)
+	time.Sleep(20 * time.Millisecond) // long enough for the others to arrive during the reload
+	return nil, nil
+}
+func (l *atomicLoader) PresentRelations(context.Context) ([]store.Relation, error) { return nil, nil }
+
+// Requests that arrive while a poll reloads the graph keep the previous snapshot: the graph is
+// read once, not once per request.
+func TestPortalGraphPollIsOneReloadUnderConcurrency(t *testing.T) {
+	ld := &atomicLoader{}
+	var mu sync.Mutex
+	now := t1
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	srv, err := New(Config{Engine: &reconcile.Engine{Store: &store.Store{}, Schema: schema.Builtin},
+		Authorizer: &StaticAuthorizer{}, Auditor: &MemoryAuditor{}, Now: clock,
+		Graph: graph.NewCache(ld, schema.Builtin), GraphPolled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &call{s: srv, r: httptest.NewRequest("GET", "/", nil)}
+	if _, err := srv.mapSnapshot(c); err != nil { // first load
+		t.Fatal(err)
+	}
+	before := ld.loads.Load()
+	mu.Lock()
+	now = now.Add(11 * time.Second)
+	mu.Unlock()
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if snap, err := srv.mapSnapshot(&call{s: srv, r: httptest.NewRequest("GET", "/", nil)}); err != nil || snap == nil {
+				t.Errorf("snapshot %v, %v", snap, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := ld.loads.Load() - before; n != 1 {
+		t.Errorf("%d reloads for one poll, want 1", n)
 	}
 }
