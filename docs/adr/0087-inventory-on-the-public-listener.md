@@ -78,7 +78,8 @@ the portal's address, for signed-in people who hold a role that reads it.
   and leaves a journal. It cannot write.
 - A ticket can be filtered by an object id (`GET /desk/tickets?object=`), answered 403 without
   `read`. The filter scans `desk_tickets.form` inside the caller's visibility clause; an index
-  is a follow-up if it measures slow.
+  is a follow-up if it measures slow. The filter needs `read` but not the strong proof: it
+  reveals only tickets the caller can already see (D2: desk pages do not require the proof).
 - **A tab in a chat application, later**, needs `frame-ancestors` for the chat host (today
   `'none'`), a sign-in in a pop-up rather than a redirect, and storage that works in a
   partitioned frame. Nothing here prevents it.

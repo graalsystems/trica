@@ -79,6 +79,9 @@ type PortalInventory struct {
 	MaxPage               int
 }
 
+// authTimeSkew is how far ahead of the server's clock an auth_time may be.
+const authTimeSkew = time.Minute
+
 // CodeStrongAuthentication is the problem code that tells a page to ask the person for a
 // stronger proof.
 const CodeStrongAuthentication = "strong_authentication_required"
@@ -157,11 +160,16 @@ func (s *Server) inventoryGate(c *call, mark inventoryMark) error {
 		return s.refusal(c, he, reason)
 	}
 	if mark.limited {
-		for _, l := range []struct {
+		person, addr := p.Subject, auth.ClientAddr(c.r)
+		for i, l := range []struct {
 			lim *auth.RateLimiter
 			key string
-		}{{inv.perPerson, p.Subject}, {inv.perAddr, auth.ClientAddr(c.r)}} {
+		}{{inv.perPerson, person}, {inv.perAddr, addr}} {
 			if ok, wait := l.lim.Allow(l.key); !ok {
+				if i == 1 {
+					// The address refused: the person's token was not spent on a request that did not run.
+					inv.perPerson.Refund(person)
+				}
 				c.w.Header().Set("Retry-After", strconv.Itoa(max(int(math.Ceil(wait.Seconds())), 1)))
 				he := newErr(http.StatusTooManyRequests, "rate-limited", "rate limit exceeded; retry after the Retry-After delay")
 				he.code = "rate_limited"
@@ -195,7 +203,7 @@ func (inv *inventoryState) proofFault(pr Proof, now time.Time) string {
 	switch {
 	case !proved:
 		return "no accepted " + cfg.Claim
-	case cfg.MaxAge > 0 && (pr.AuthTime.IsZero() || now.Sub(pr.AuthTime) > cfg.MaxAge || pr.AuthTime.Sub(now) > time.Minute):
+	case cfg.MaxAge > 0 && (pr.AuthTime.IsZero() || now.Sub(pr.AuthTime) > cfg.MaxAge || pr.AuthTime.Sub(now) > authTimeSkew):
 		return "sign-in too old, or auth_time missing"
 	case pr.IssuedAt.IsZero() || pr.ExpiresAt.IsZero() || pr.ExpiresAt.Sub(pr.IssuedAt) > cfg.MaxTokenLifetime:
 		return "token lives longer than max_token_lifetime, or has no iat"
@@ -230,8 +238,8 @@ func (s *Server) journalRead(c *call, mark inventoryMark) {
 	if mark.journal == journalSearch {
 		// The text of a query can name anything: only a prefix of its hash is kept.
 		q := c.r.URL.Query()
-		text := q.Get("q") + "|" + q.Get("type") + "|" + q.Get("objects")
-		sum := sha256.Sum256([]byte(text))
+		// The whole canonical query (sorted keys), so that two different listings differ.
+		sum := sha256.Sum256([]byte(c.r.URL.Path + "?" + q.Encode()))
 		d["query_sha256"] = hex.EncodeToString(sum[:])[:16]
 		if c.count >= 0 {
 			d["count"] = c.count

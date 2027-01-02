@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -13,6 +14,9 @@ import (
 // shared graph was invalidated and not yet reloaded (ADR 0051).
 // default of Config.MapMaxStale.
 const mapMaxStale = 10 * time.Second
+
+// pollTimeout bounds a graph reload started by a request.
+const pollTimeout = 30 * time.Second
 
 // mapSnapshot is the inventory graph the map is computed from: the shared
 // cache when wired, else one loaded for the request.
@@ -47,9 +51,18 @@ func (s *Server) pollGraph(c *call) {
 	if !due {
 		return
 	}
+	// The reload outlives the request that triggered it: that client leaving must not fail it
+	// for everybody else. Only the request that found the poll due gets here, so one reload
+	// runs at a time.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx()), pollTimeout)
+	defer cancel()
 	s.graph.Invalidate()
-	if _, err := s.graph.Refresh(c.ctx()); err != nil {
+	if _, err := s.graph.Refresh(ctx); err != nil {
 		s.log.Error("api: graph reload", "error", err.Error())
+		// Not loaded: the next request tries again instead of waiting out mapStale.
+		s.pollMu.Lock()
+		s.lastPoll = time.Time{}
+		s.pollMu.Unlock()
 	}
 }
 

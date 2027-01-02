@@ -708,3 +708,35 @@ func TestMeAndTheTicketsOfAnObject(t *testing.T) {
 		t.Errorf("without the filter: %d, query %+v", w.Code, d.got)
 	}
 }
+
+func TestInventoryAddressRefusalKeepsThePersonsToken(t *testing.T) {
+	cfg := *mfa
+	cfg.PerPerson, cfg.PerAddress = LimitBucket{Rate: 0.001, Burst: 2}, LimitBucket{Rate: 1, Burst: 1}
+	f := newInventoryFixture(t, &cfg, map[string]Grant{"a": strong("ann", ActionRead)})
+	if w := f.do("GET", "/api/v1/search?q=x", "a"); w.Code != 200 {
+		t.Fatalf("first: %d", w.Code)
+	}
+	if w := f.do("GET", "/api/v1/search?q=x", "a"); w.Code != 429 {
+		t.Fatalf("address bucket: %d", w.Code)
+	}
+	f.now = f.now.Add(2 * time.Second)
+	if w := f.do("GET", "/api/v1/search?q=x", "a"); w.Code != 200 {
+		t.Errorf("the refused request spent the person's token: %d", w.Code)
+	}
+}
+
+func TestInventoryJournalHashCoversTheWholeQuery(t *testing.T) {
+	f := newInventoryFixture(t, mfa, map[string]Grant{"a": strong("ann", ActionRead)})
+	f.do("GET", "/api/v1/objects?type=a", "a")
+	f.do("GET", "/api/v1/objects?type=b", "a")
+	f.do("GET", "/api/v1/objects?type=b", "a")
+	var hashes []string
+	for _, e := range f.audit.Entries() {
+		if e.Action == "inventory.search" {
+			hashes = append(hashes, e.Details["query_sha256"].(string))
+		}
+	}
+	if len(hashes) != 3 || hashes[0] == hashes[1] || hashes[1] != hashes[2] {
+		t.Errorf("hashes: %v", hashes)
+	}
+}
