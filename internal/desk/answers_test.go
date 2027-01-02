@@ -1,6 +1,7 @@
 package desk
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -68,8 +69,8 @@ func TestFillObjectAnswers(t *testing.T) {
 	for name, pc := range refused {
 		t.Run("refuses "+name, func(t *testing.T) {
 			_, err := b.fill(typ, base(pc))
-			bad, _ := err.(*InvalidForm)
-			if bad == nil || len(bad.Errors) != 1 || bad.Errors[0].Field != "pc" {
+			var bad *InvalidForm
+			if !errors.As(err, &bad) || len(bad.Errors) != 1 || bad.Errors[0].Field != "pc" {
 				t.Fatalf("error %v, want one refusal of pc", err)
 			}
 			if strings.Contains(err.Error(), id) {

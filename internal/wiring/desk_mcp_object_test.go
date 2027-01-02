@@ -109,8 +109,8 @@ func TestDeskMCPDeviceField(t *testing.T) {
 		t.Errorf("own address in capitals: %v", same)
 	}
 	theirs, problem := lookup("office", map[string]any{"for": "some.one@example.com"})
-	if problem != "" || len(deviceIDs(t, theirs)) != 1 {
-		t.Errorf("on behalf: %v %s", theirs, problem)
+	if !strings.HasPrefix(problem, "not-allowed") || len(deviceIDs(t, theirs)) != 0 {
+		t.Errorf("an assistant never looks up for somebody else: %v %s", theirs, problem)
 	}
 
 	// The same refusal, whether or not the person exists, as the REST path gives.
@@ -159,7 +159,13 @@ func TestDeskMCPDeviceField(t *testing.T) {
 		t.Fatalf("a refused filing wrote a ticket: %v", found)
 	}
 	filed, problem := file(map[string]any{"id": ids["lap-1"]}, true)
-	if problem != "" || filed["created"] != true || !strings.Contains(asJSON(filed), `"serial":"S1"`) {
+	if problem != "" || filed["created"] != true {
 		t.Fatalf("a device offered: %v %s", filed, problem)
+	}
+	ticket, _ := filed["ticket"].(map[string]any)
+	key, _ := ticket["key"].(string)
+	seen, problem := deskCall(t, plain, "desk_get_ticket", map[string]any{"ticket": key})
+	if problem != "" || !strings.Contains(asJSON(seen), `"serial":"S1"`) {
+		t.Fatalf("the ticket keeps the copy: %v %s", seen, problem)
 	}
 }
