@@ -13,6 +13,7 @@ import (
 // moves supported, or the key's entry, forward.
 const (
 	rel020 = "0.2.0"
+	rel023 = "0.2.3"
 	rel030 = "0.3.0"
 	rel040 = "0.4.0"
 	// relLater is planned for no release yet.
@@ -20,7 +21,7 @@ const (
 )
 
 // served lists the releases whose keys this build accepts.
-var served = []string{rel020}
+var served = []string{rel020, rel023}
 
 // rule describes one key of the grammar: the release that serves it, and the closed set of
 // its values when it has one, each with the release that serves it.
@@ -49,6 +50,13 @@ var grammar = map[string]rule{
 	"catalogs":  key(rel020),
 	"types":     key(rel020),
 
+	"categories": key(rel023),
+
+	"categories[].key":         key(rel023),
+	"categories[].title":       leaf(rel023),
+	"categories[].description": leaf(rel023),
+	"categories[].icon":        key(rel023),
+
 	"groups.*.label":   leaf(rel020),
 	"groups.*.members": key(rel020),
 	"groups.*.sources": key(rel020),
@@ -70,6 +78,9 @@ var grammar = map[string]rule{
 	"types[].kind":          enum(rel020, map[string]string{"request": rel020, "incident": rel020}),
 	"types[].title":         leaf(rel020),
 	"types[].description":   leaf(rel020),
+	"types[].category":      key(rel023),
+	"types[].keywords":      leaf(rel023),
+	"types[].general":       key(rel023),
 	"types[].filing":        key(rel020),
 	"types[].fields":        key(rel020),
 	"types[].amount_from":   key(rel020),

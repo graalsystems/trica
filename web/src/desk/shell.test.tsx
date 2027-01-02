@@ -10,9 +10,10 @@ const config = (desk: object | null) => ({ oidc: SSO, ...(desk ? { desk } : {}) 
 const ON = { portal_only: false, console_url: "" };
 const PORTAL = { portal_only: true, console_url: "" };
 
-const TYPE = { kind: "request", may_file: true, may_file_for_others: false, description: { en: "A computer from the standard list", fr: "Un poste de la liste" } };
+const TYPE = { kind: "request", keywords: {}, general: false, may_file: true, may_file_for_others: false, description: { en: "A computer from the standard list", fr: "Un poste de la liste" } };
 const TYPES = {
   revision: 1,
+  categories: [],
   types: [
     { ...TYPE, key: "standard-hardware", title: { en: "Standard hardware", fr: "Matériel standard" } },
     { ...TYPE, key: "for-others", title: { en: "Onboarding kit", fr: "Kit d’arrivée" }, may_file: false, may_file_for_others: true },
@@ -130,14 +131,14 @@ describe("the portal", () => {
   it("lists what the caller may ask for", async () => {
     server(["desk.use"]);
     renderApp({ at: "/portal" });
-    expect(await screen.findByRole("heading", { level: 2, name: "Standard hardware" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Onboarding kit" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 3, name: "Standard hardware" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Onboarding kit" })).toBeInTheDocument();
     expect(screen.getAllByText("Only on behalf of somebody else.")).toHaveLength(1);
     await expectNoA11yViolations();
   });
 
   it("says so when there is nothing to ask for", async () => {
-    server(["desk.use"], ON, { "GET /desk/types": { revision: 0, types: [] } });
+    server(["desk.use"], ON, { "GET /desk/types": { revision: 0, categories: [], types: [] } });
     renderApp({ at: "/portal" });
     expect(await screen.findByText("There is nothing you may request yet.")).toBeInTheDocument();
   });

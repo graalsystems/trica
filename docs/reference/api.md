@@ -74,7 +74,7 @@ ticket the caller may not see is a 404.
 
 | Method and path | What it does |
 |---|---|
-| `GET /desk/types`, `GET /desk/types/{type}` | The request types the caller may file, for themself or for somebody else; one type with its form and choices |
+| `GET /desk/types`, `GET /desk/types/{type}` | The request types the caller may file, for themself or for somebody else (each with `category`, `keywords` by language and `general`), and `categories`: every declared category in display order, with `key`, `title`, `description`, `icon` and no type data, whatever the caller may file; one type with its form and choices |
 | `POST /desk/tickets/preview` | What filing would do: title, amount, approval plan with who would hold each line. Writes nothing |
 | `POST /desk/tickets` | File a ticket (201; 200 when the `idempotency_key` already filed the same request) |
 | `GET /desk/tickets` | `scope=mine` (default: asked for or filed by the caller) or `visible`; `state` filters |

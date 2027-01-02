@@ -127,7 +127,7 @@ func TestGrammarMatchesTheStructures(t *testing.T) {
 			walk(rt.Elem(), path)
 		case rt.Kind() == reflect.Slice:
 			walk(rt.Elem(), path+"[]")
-		case rt.Kind() == reflect.Map && rt != reflect.TypeOf(Text{}):
+		case rt.Kind() == reflect.Map && rt != reflect.TypeOf(Text{}) && rt != reflect.TypeOf(Keywords{}):
 			walk(rt.Elem(), path+".*")
 		case rt.Kind() == reflect.Struct:
 			for i := range rt.NumField() {
@@ -136,7 +136,7 @@ func TestGrammarMatchesTheStructures(t *testing.T) {
 					p = path + "." + p
 				}
 				seen[p] = true
-				if ft := rt.Field(i).Type; ft == reflect.TypeOf(Text{}) || ft == reflect.TypeOf(&Condition{}) {
+				if ft := rt.Field(i).Type; ft == reflect.TypeOf(Text{}) || ft == reflect.TypeOf(Keywords{}) || ft == reflect.TypeOf(&Condition{}) {
 					leaves[p] = true
 				}
 				walk(rt.Field(i).Type, p)
@@ -212,5 +212,51 @@ func TestReadPathMerges(t *testing.T) {
 	}
 	if _, _, err := ReadPath(filepath.Join(dir, "absent")); err == nil {
 		t.Error("an absent path was read")
+	}
+}
+
+// The new keys load through the real check, whole: the format of 0.2.3.
+func TestParseCategoriesKeywordsAndGeneral(t *testing.T) {
+	doc := header + `categories:
+  - {key: hw, title: {en: Hardware, fr: Matériel}, description: {en: Devices}, icon: laptop}
+types:
+  - key: t
+    category: hw
+    keywords: {en: [laptop, pc], fr: [ordinateur]}
+    general: true
+`
+	f, err := Parse([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Categories) != 1 || f.Categories[0].Icon != "laptop" || f.Categories[0].Title["fr"] != "Matériel" {
+		t.Errorf("categories = %+v", f.Categories)
+	}
+	if ty := f.Types[0]; ty.Category != "hw" || !ty.General || !reflect.DeepEqual(ty.Keywords["fr"], []string{"ordinateur"}) {
+		t.Errorf("type = %+v", ty)
+	}
+	// A file of today, without them, is read as before.
+	if f, err = Parse([]byte(typed("    kind: request\n"))); err != nil || len(f.Categories) != 0 || f.Types[0].Category != "" {
+		t.Errorf("without the new keys: %+v %v", f, err)
+	}
+}
+
+// Serving 0.2.3 does not open the keys of the later releases.
+func TestParseStillRefusesLaterKeys(t *testing.T) {
+	doc := typed("    fields: [{key: f, kind: file, label: {en: F}}]\n")
+	if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), "not supported by this version") {
+		t.Errorf("a file field: %v", err)
+	}
+	if _, err := Parse([]byte(typed("    retention: {keep_days: 1}\n"))); err == nil || !strings.Contains(err.Error(), "types[].retention: not supported") {
+		t.Errorf("retention: %v", err)
+	}
+}
+
+func TestParseRefusesGeneralThatIsNotABoolean(t *testing.T) {
+	for _, v := range []string{"yes please", "[true]", "{a: b}", "'true'"} {
+		_, err := Parse([]byte(typed("    general: " + v + "\n")))
+		if err == nil || !strings.Contains(err.Error(), "types[].general") {
+			t.Errorf("general: %s: %v", v, err)
+		}
 	}
 }

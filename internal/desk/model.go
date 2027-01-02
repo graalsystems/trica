@@ -22,7 +22,9 @@ type Bundle struct {
 	Groups    map[string]Group
 	Providers map[string]Provider
 	Catalogs  map[string][]Item
-	Types     []RequestType
+	// Categories group the request types on the home of the portal, in display order.
+	Categories []Category
+	Types      []RequestType
 	// Digests fingerprints what the files say, entry by entry ("types/<key>",
 	// "groups/<name>"...), whatever the order of the keys and the comments.
 	Digests map[string]string
@@ -37,7 +39,28 @@ type File struct {
 	Groups    map[string]Group    `yaml:"groups"`
 	Providers map[string]Provider `yaml:"providers"`
 	Catalogs  map[string][]Item   `yaml:"catalogs"`
-	Types     []RequestType       `yaml:"types"`
+	// Categories are in display order; the files of a directory add theirs in file-name order.
+	Categories []Category    `yaml:"categories"`
+	Types      []RequestType `yaml:"types"`
+}
+
+// Category is a titled group of request types on the home of the portal. Icon is a name of
+// CategoryIcons.
+type Category struct {
+	Key         string `yaml:"key"`
+	Title       Text   `yaml:"title"`
+	Description Text   `yaml:"description"`
+	Icon        string `yaml:"icon"`
+}
+
+// Keywords are words that lead to a type, by language, besides its title and description.
+type Keywords map[string][]string
+
+// CategoryIcons is the closed list of icons a category may name. The UI ships one drawing
+// for each (web/src/desk/categoryIcons.tsx); a Go test fails when the lists diverge.
+var CategoryIcons = []string{
+	"laptop", "key", "shield", "users", "building", "wallet", "cart", "wrench",
+	"alert", "cloud", "document", "briefcase", "mail", "phone", "question", "star",
 }
 
 // Group is a set of people, by e-mail.
@@ -73,7 +96,13 @@ type RequestType struct {
 	Kind        string `yaml:"kind"`
 	Title       Text   `yaml:"title"`
 	Description Text   `yaml:"description"`
-	Filing      Filing `yaml:"filing"`
+	// Category is the key of a Bundle category; empty puts the type in the last group.
+	Category string   `yaml:"category"`
+	Keywords Keywords `yaml:"keywords"`
+	// General marks the request type the portal proposes when a search finds nothing; at
+	// most one type has it.
+	General bool   `yaml:"general"`
+	Filing  Filing `yaml:"filing"`
 	// Fields are the form, in order.
 	Fields []Field `yaml:"fields"`
 	// AmountFrom names the field the amount of a request is read from.

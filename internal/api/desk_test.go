@@ -361,3 +361,71 @@ func jsonString(t testing.TB, v any) string {
 	}
 	return string(raw)
 }
+
+// The catalogue carries the categories, the keywords and the general type; what a person may
+// file is still decided by the server, whatever the categories declare.
+func TestDeskCatalogueCategories(t *testing.T) {
+	e := newDeskEnv(t)
+	root := e.deskAdmin("root")
+	edit := func(file, old, new string) {
+		t.Helper()
+		path := filepath.Join(e.dir, file)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), old) {
+			t.Fatalf("%s does not hold %q", file, old)
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(raw), old, new, 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit("groups.yaml", "revision: 1", "revision: 2")
+	edit("types.yaml", "types:\n", `categories:
+  - {key: hardware, title: {en: Hardware, fr: Matériel}, description: {en: Devices}, icon: laptop}
+  - {key: software, title: {en: Software}, icon: key}
+  - {key: unused, title: {en: Unused}, icon: star}
+types:
+`)
+	edit("types.yaml", "  - key: standard-hardware\n    kind: request\n", "  - key: standard-hardware\n    kind: request\n    category: hardware\n    keywords: {en: [laptop], fr: [ordinateur]}\n")
+	edit("types.yaml", "  - key: other-purchase\n    kind: request\n", "  - key: other-purchase\n    kind: request\n    general: true\n")
+	// Only the office may file the licences: the category stays declared for everybody.
+	edit("types.yaml", "  - key: software-licence\n    kind: request\n    title: {en: Software licence, fr: Licence logicielle}\n    filing: {by: [everyone], on_behalf: [office-admin]}\n",
+		"  - key: software-licence\n    kind: request\n    category: software\n    title: {en: Software licence, fr: Licence logicielle}\n    filing: {by: [office-admin]}\n")
+	var reload api.DeskReload
+	e.call("POST", "/admin/definitions/reload", root, "", 200, &reload)
+	if !reload.Activated {
+		t.Fatalf("reload: %+v", reload)
+	}
+
+	var cat api.DeskCatalogue
+	e.call("GET", "/types", e.person("some.one"), "", 200, &cat)
+	if len(cat.Categories) != 3 || cat.Categories[0].Key != "hardware" || cat.Categories[1].Key != "software" || cat.Categories[2].Key != "unused" ||
+		cat.Categories[0].Title["fr"] != "Matériel" || cat.Categories[0].Icon != "laptop" || cat.Categories[0].Description["en"] != "Devices" {
+		t.Fatalf("categories: %+v", cat.Categories)
+	}
+	byKey := map[string]api.DeskTypeRef{}
+	for _, ty := range cat.Types {
+		byKey[ty.Key] = ty
+	}
+	if _, ok := byKey["software-licence"]; ok {
+		t.Errorf("a type this person may not file is listed: %+v", cat.Types)
+	}
+	if hw := byKey["standard-hardware"]; hw.Category != "hardware" || !slices.Equal(hw.Keywords["fr"], []string{"ordinateur"}) || hw.General {
+		t.Errorf("standard-hardware: %+v", hw)
+	}
+	if other := byKey["other-purchase"]; !other.General || other.Category != "" || other.Keywords == nil {
+		t.Errorf("other-purchase: %+v", other)
+	}
+	var detail api.DeskType
+	e.call("GET", "/types/standard-hardware", e.person("some.one"), "", 200, &detail)
+	if detail.Category != "hardware" {
+		t.Errorf("the type's own page: %+v", detail.DeskTypeRef)
+	}
+	var office api.DeskCatalogue
+	e.call("GET", "/types", e.person("admin.one"), "", 200, &office)
+	if !slices.ContainsFunc(office.Types, func(ty api.DeskTypeRef) bool { return ty.Key == "software-licence" && ty.Category == "software" }) {
+		t.Errorf("the office does not see the licences: %+v", office.Types)
+	}
+}
