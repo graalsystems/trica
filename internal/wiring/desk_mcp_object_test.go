@@ -109,7 +109,7 @@ func TestDeskMCPDeviceField(t *testing.T) {
 		t.Errorf("own address in capitals: %v", same)
 	}
 	theirs, problem := lookup("office", map[string]any{"for": "some.one@example.com"})
-	if !strings.HasPrefix(problem, "not-allowed") || len(deviceIDs(t, theirs)) != 0 {
+	if !strings.HasPrefix(problem, "not-allowed") || theirs["devices"] != nil {
 		t.Errorf("an assistant never looks up for somebody else: %v %s", theirs, problem)
 	}
 
