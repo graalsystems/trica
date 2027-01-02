@@ -359,6 +359,10 @@
                 "description": "what software agents may do on tickets of this type: none, analysis or act",
                 "type": "string"
               },
+              "category": {
+                "description": "key of the group the type is listed under on the portal home; absent when it has none",
+                "type": "string"
+              },
               "description": {
                 "additionalProperties": {
                   "type": "string"
@@ -958,6 +962,10 @@
               "properties": {
                 "agent_mode": {
                   "description": "what software agents may do on tickets of this type: none, analysis or act",
+                  "type": "string"
+                },
+                "category": {
+                  "description": "key of the group the type is listed under on the portal home; absent when it has none",
                   "type": "string"
                 },
                 "description": {

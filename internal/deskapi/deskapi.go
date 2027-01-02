@@ -137,18 +137,22 @@ func (a *deskAPI) Membership(ctx context.Context, by api.DeskCaller) (*api.DeskM
 }
 
 func (a *deskAPI) Types(ctx context.Context, by api.DeskCaller) (api.DeskCatalogue, error) {
-	out := api.DeskCatalogue{Types: []api.DeskTypeRef{}}
+	out := api.DeskCatalogue{Types: []api.DeskTypeRef{}, Categories: []api.DeskCategory{}}
 	v, err := viewer(by)
 	if err != nil {
 		return out, err
 	}
-	revision, offered, err := a.engine.Catalogue(ctx, v.Principal)
+	l, err := a.engine.Listing(ctx, v.Principal)
 	if err != nil {
 		return out, deskError(err)
 	}
-	out.Revision = revision
-	for _, o := range offered {
+	out.Revision = l.Revision
+	for _, o := range l.Types {
 		out.Types = append(out.Types, typeRef(o))
+	}
+	for _, k := range l.Categories {
+		out.Categories = append(out.Categories, api.DeskCategory{Key: k.Key, Title: deskText(k.Title),
+			Description: deskText(k.Description), Icon: k.Icon})
 	}
 	return out, nil
 }
@@ -174,8 +178,13 @@ func (a *deskAPI) Type(ctx context.Context, by api.DeskCaller, key string) (api.
 }
 
 func typeRef(o desk.Offered) api.DeskTypeRef {
+	keywords := api.DeskKeywords{}
+	for lang, words := range o.Type.Keywords {
+		keywords[lang] = append([]string{}, words...)
+	}
 	return api.DeskTypeRef{Key: o.Type.Key, Kind: o.Type.Kind, Title: deskText(o.Type.Title),
-		Description: deskText(o.Type.Description), MayFile: o.MayFile, MayFileForOthers: o.MayFileForOthers}
+		Description: deskText(o.Type.Description), Category: o.Type.Category, Keywords: keywords, General: o.Type.General,
+		MayFile: o.MayFile, MayFileForOthers: o.MayFileForOthers}
 }
 
 func deskText(t desk.Text) api.DeskText {

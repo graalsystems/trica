@@ -86,6 +86,7 @@ type deskType struct {
 	Kind             string            `json:"kind"`
 	Title            map[string]string `json:"title"`
 	Description      map[string]string `json:"description"`
+	Category         string            `json:"category,omitempty" jsonschema:"key of the group the type is listed under on the portal home; absent when it has none"`
 	MayFile          bool              `json:"may_file"`
 	MayFileForOthers bool              `json:"may_file_for_others" jsonschema:"not offered through these tools: the requester is always you"`
 	AgentMode        string            `json:"agent_mode" jsonschema:"what software agents may do on tickets of this type: none, analysis or act"`

@@ -227,9 +227,9 @@ The agent is a member of the groups of the definitions whose `sources` list `mcp
 | Tool | Arguments | Answers |
 |---|---|---|
 | `desk_whoami` | | who the desk takes you for, and your groups |
-| `desk_list_request_types` | | the types you may file; for an agent, those agents work |
-| `desk_describe_request_type` | `type` | fields, what they accept, short lists of options |
-| `desk_lookup_options` | `type`, `field`, `query`, `limit`, `offset` | options of a choice field |
+| `desk_list_request_types` | | the types you may file, each with its `category` key when it has one; for an agent, those agents work |
+| `desk_describe_request_type` | `type` | fields, what they accept, short lists of options; an object field with its `source` |
+| `desk_lookup_options` | `type`, `field`, `query`, `limit`, `offset` | options of a choice field, or the devices of an object field (`for`: an address, needs the right to file on behalf; default the person the token acts for) |
 | `desk_search_tickets` | `query`, `state`, `type`, `mine`, `limit`, `offset` | the tickets you may see |
 | `desk_get_ticket` | `ticket` (key or identifier) | answers, approvals, tasks, comments |
 | `desk_open_ticket` | `type`, `answers`, `confirm`, `action_key`, `work_item_key` | the preview of who approves, or the ticket filed |

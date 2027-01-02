@@ -55,7 +55,8 @@ main.portal-main {
 .portal-types {
   grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
 }
-.portal-types h2 {
+.portal-types h2,
+.portal-types h3 {
   margin: 0;
 }
 .portal-ticket-head {
@@ -202,4 +203,66 @@ main.portal-main {
 
 .portal-device {
   margin: 0.25rem 0;
+}
+
+/* The home of the portal: search, what is going on, the categories. */
+.portal-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 1rem 0;
+}
+.portal-search label {
+  font-weight: 500;
+}
+.portal-search input {
+  width: 100%;
+  max-width: 32rem;
+}
+.portal-search p {
+  margin: 0;
+}
+.portal-going {
+  margin: 1rem 0;
+}
+.portal-going h2,
+.portal-going h3 {
+  margin: 0.5rem 0;
+}
+.portal-counts,
+.portal-open {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.portal-open li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+}
+.portal-open li a {
+  overflow-wrap: anywhere;
+}
+.portal-group {
+  margin: 1.5rem 0;
+}
+.portal-group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.portal-group-head h2 {
+  margin: 0;
+}
+.portal-type-kind {
+  margin: 0.5rem 0 0;
+}
+.portal-types h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
 }

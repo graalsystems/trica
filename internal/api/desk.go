@@ -94,7 +94,21 @@ type DeskCatalogue struct {
 	// Revision is that of the definitions in force; 0 when none ever were.
 	Revision int           `json:"revision"`
 	Types    []DeskTypeRef `json:"types"`
+	// Categories are all the declared ones, in display order, whatever the caller may file.
+	Categories []DeskCategory `json:"categories"`
 }
+
+// DeskCategory is a titled group of request types. Icon is a name from the closed list the
+// UI ships.
+type DeskCategory struct {
+	Key         string   `json:"key"`
+	Title       DeskText `json:"title"`
+	Description DeskText `json:"description"`
+	Icon        string   `json:"icon"`
+}
+
+// DeskKeywords are search words by language.
+type DeskKeywords map[string][]string
 
 // DeskTypeRef is one request type in the catalogue.
 type DeskTypeRef struct {
@@ -102,6 +116,11 @@ type DeskTypeRef struct {
 	Kind        string   `json:"kind"`
 	Title       DeskText `json:"title"`
 	Description DeskText `json:"description"`
+	// Category is the key of the category the type is under, empty for none.
+	Category string       `json:"category,omitempty"`
+	Keywords DeskKeywords `json:"keywords"`
+	// General marks the type to propose when a search finds nothing.
+	General bool `json:"general"`
 	// MayFile says the caller may file it for themself, MayFileForOthers for somebody
 	// else.
 	MayFile          bool `json:"may_file"`

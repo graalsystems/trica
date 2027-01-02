@@ -22,7 +22,8 @@ Labels (`label`, `title`, `description`, `help`) map a language code to a text.
 | `groups.<name>` | `label`, `members` (e-mails), `sources` |
 | `providers.<name>` | `label`, `adapter` (`manual`, `glpi`), `url`, `new_ticket_url`, `link_template`, `ref_pattern` |
 | `catalogs.<name>[]` | `key`, `label`, `price_cents` (without tax), `currency`, `tags` |
-| `types[]` | `key`, `kind` (`request`, `incident`), `title`, `description`, `filing`, `fields`, `amount_from`, `approvals`, `tasks`, `watchers`, `routing`, `restricted`, `restricted_to`, `sla`, `agents`, `retention` |
+| `categories[]` | `key`, `title`, `description`, `icon` (one of `laptop`, `key`, `shield`, `users`, `building`, `wallet`, `cart`, `wrench`, `alert`, `cloud`, `document`, `briefcase`, `mail`, `phone`, `question`, `star`), in display order |
+| `types[]` | `key`, `kind` (`request`, `incident`), `title`, `description`, `filing`, `fields`, `amount_from`, `approvals`, `tasks`, `watchers`, `routing`, `restricted`, `restricted_to`, `sla`, `agents`, `retention`, and, for the home of the portal, `category` (a key of `categories`), `keywords` (words by language) and `general` |
 
 | Inside a type | Keys |
 |---|---|
@@ -56,6 +57,20 @@ the filer. A provider's `ref_pattern` is matched against a whole reference, and
 A `text` answer holds at most `max_length` characters, 500 when the field sets none; a
 `long_text` one 4000. Texts are trimmed, and only `long_text` takes line breaks. A
 `multi_choice` answer is stored in the order the field declares its choices.
+
+### An object field
+
+`kind: object` with `source: requester_devices` (the only source; `filter` is not served yet)
+chooses a device of the inventory among those the person the request is for uses: the filer,
+or the beneficiary when an address is given (ADR 0086). It takes no `catalog`, `options`,
+`max_length`, `currency`, is not an `amount_from`, and no condition may read it. The answer is
+`{"id": "<uuid>"}` to choose a device or `{"text": "<words>"}` to describe one, never both. An
+`id` the requester could not have been offered (unknown, absent device, somebody else's,
+relation ended) is refused on the field when the ticket is previewed or filed; a future
+colleague, who has no person in the inventory, can only be described in words. The ticket
+keeps `{id, name, model, os, serial}` as they were at filing, or `{text}`; it is not looked up
+again. With `share_with_provider: true` the hand-off carries the four values (or the words),
+never the identifier. Nothing is written to the inventory.
 
 ## Conditions
 
@@ -95,6 +110,20 @@ of a restricted type) keeps its tickets from them; `analysis` lets them read tho
 reach and write internal notes; `act` also lets them act, in releases that serve it. `groups`
 (where an agent may route a ticket) and `may_resolve` go with `act`.
 
+## Categories, keywords and the general type
+
+All optional: a file without them loads as before and the portal shows its types in one group.
+`categories` is a list, and its order is the display order (across files, in file-name order).
+A category has a `key`, an English `title`, and optionally a `description` and an `icon` from the
+closed list above, which the UI draws itself (nothing is fetched). A type names its category by
+`key`, adds `keywords` by language (`{en: [laptop, pc], fr: [ordinateur]}`), which the search
+reads in every language whichever the page is in, and at most one type may say `general: true`:
+the portal proposes it when a search finds nothing. A type with no category goes to a last
+group, "Other", shown only when there are categories. `trica desk check` refuses an unknown
+`types[].category` or `categories[].icon` (naming the value and the closed list), an empty or
+duplicate category key, a `general` that is not a boolean and a second `general: true`. The lock
+digests `categories` as one ordered list: a reorder changes it.
+
 ## Since which release
 
 A key or value of a later release is refused with `not supported by this version`, even when
@@ -103,8 +132,10 @@ empty. Releases are the planned ones.
 | Since | Keys and values |
 |---|---|
 | 0.2.0 | everything not listed below |
+| 0.2.3 | `categories`, `categories[].key`, `categories[].title`, `categories[].description`, `categories[].icon`, `types[].category`, `types[].keywords`, `types[].general` |
+| 0.2.4 | `types[].fields[].kind: object`, `types[].fields[].source` |
 | 0.3.0 | `types[].retention`, `types[].fields[].min_files`, `types[].fields[].max_files`, `types[].fields[].min_files_if`, `types[].fields[].min_files_if[].when`, `types[].fields[].min_files_if[].min`, `types[].retention.keep_days`, `types[].fields[].kind: file` |
-| 0.4.0 | `types[].restricted`, `types[].restricted_to`, `types[].sla`, `types[].fields[].source`, `types[].fields[].filter`, `types[].fields[].options[].days`, `types[].fields[].filter.hosting`, `types[].tasks[].after_days_of`, `types[].routing.from_object_owner`, `types[].sla.respond_hours`, `types[].sla.resolve_days`, `types[].fields[].kind: object` |
+| 0.4.0 | `types[].restricted`, `types[].restricted_to`, `types[].sla`, `types[].fields[].filter`, `types[].fields[].options[].days`, `types[].fields[].filter.hosting`, `types[].tasks[].after_days_of`, `types[].routing.from_object_owner`, `types[].sla.respond_hours`, `types[].sla.resolve_days` |
 | later | `types[].tasks[].send: after_approval` |
 
 ## What is refused

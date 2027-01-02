@@ -8,11 +8,11 @@ test.use({ viewport: { width: 390, height: 844 } });
 
 test("a requester picks a model, sees who will approve and sends it", async ({ page }) => {
   await signInAs(page, "alice");
-  await expect(page.getByRole("heading", { level: 2, name: "Standard hardware" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Standard hardware" })).toBeVisible();
   await expectAccessible(page);
   await page.screenshot({ path: test.info().outputPath("catalogue.png"), fullPage: true });
 
-  await page.getByRole("link", { name: "Standard hardware" }).click();
+  await page.getByRole("link", { name: "Standard hardware", exact: true }).click();
   await page.getByRole("button", { name: "Check who will approve" }).click();
   await expect(page.getByRole("alert")).toBeFocused();
   await expect(page.getByRole("alert")).toContainText("Model: is required");
@@ -52,7 +52,7 @@ test("a requester picks a model, sees who will approve and sends it", async ({ p
 test("the desk speaks the reader's language, titles and groups included", async ({ page }) => {
   await signInAs(page, "alice");
   // Signing in is over before the language changes and the page is left.
-  await expect(page.getByRole("heading", { level: 2, name: "Standard hardware" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Standard hardware" })).toBeVisible();
   await page.evaluate(() => window.localStorage.setItem("trica.locale", "fr"));
   await page.goto("/portal/new/standard-hardware");
   await page.getByRole("radio", { name: /^Écran/ }).check();
@@ -64,4 +64,16 @@ test("the desk speaks the reader's language, titles and groups included", async 
   await page.getByRole("button", { name: "Envoyer la demande" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Écran" })).toBeVisible();
   await expect(page.getByRole("list").filter({ hasText: "Petits achats" })).toBeVisible();
+});
+
+test("a device is already chosen and comes with the request", async ({ page }) => {
+  await signInAs(page, "alice");
+  await page.getByRole("link", { name: "Device issue", exact: true }).click();
+  // Alice uses one device: it is chosen, and can be changed for words.
+  await expect(page.getByRole("radio", { name: /lap-alice/ })).toBeChecked();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Send the request" }).click();
+  await expect(page.getByText(/was filed/)).toBeVisible();
+  await expect(page.getByText("SN-A1")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open in the inventory" })).toHaveCount(0);
 });

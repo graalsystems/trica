@@ -5667,6 +5667,12 @@
       },
       "DeskCatalogue": {
         "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/DeskCategory"
+            },
+            "type": "array"
+          },
           "revision": {
             "type": "integer"
           },
@@ -5678,8 +5684,38 @@
           }
         },
         "required": [
+          "categories",
           "revision",
           "types"
+        ],
+        "type": "object"
+      },
+      "DeskCategory": {
+        "properties": {
+          "description": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "description",
+          "icon",
+          "key",
+          "title"
         ],
         "type": "object"
       },
@@ -6587,6 +6623,9 @@
           "amount_from": {
             "type": "string"
           },
+          "category": {
+            "type": "string"
+          },
           "description": {
             "additionalProperties": {
               "type": "string"
@@ -6599,8 +6638,20 @@
             },
             "type": "array"
           },
+          "general": {
+            "type": "boolean"
+          },
           "key": {
             "type": "string"
+          },
+          "keywords": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
           },
           "kind": {
             "type": "string"
@@ -6624,7 +6675,9 @@
         "required": [
           "description",
           "fields",
+          "general",
           "key",
+          "keywords",
           "kind",
           "may_file",
           "may_file_for_others",
@@ -6657,14 +6710,29 @@
       },
       "DeskTypeRef": {
         "properties": {
+          "category": {
+            "type": "string"
+          },
           "description": {
             "additionalProperties": {
               "type": "string"
             },
             "type": "object"
           },
+          "general": {
+            "type": "boolean"
+          },
           "key": {
             "type": "string"
+          },
+          "keywords": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
           },
           "kind": {
             "type": "string"
@@ -6684,7 +6752,9 @@
         },
         "required": [
           "description",
+          "general",
           "key",
+          "keywords",
           "kind",
           "may_file",
           "may_file_for_others",

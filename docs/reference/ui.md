@@ -408,15 +408,33 @@ block, and always on the portal listener (`portal_only: true`); without it there
 - A caller without `desk.use` is told once, at `/portal`, that they have no access.
 - The portal is single sign-on only: its sign-in page has no field for a token.
 
+**The home** (`/portal`) is a search field, what is going on and the types under their
+categories (ADR 0085). The search filters per keystroke, client-side, over the list the server gave
+(so over what the caller may file): title, description, category title and keywords in every
+language, ignoring case and accents, every word having to be found. `/` focuses the field
+(never on load); a polite status line announces the number of results. With no result the page says
+so and links the `general` type when it is in the list. A card is one link stretched over the
+card, with the kind (request or incident) in words. "What is going on" lists the five latest open
+requests with their state and a link to all of them, and the numbers of approvals and tasks
+waiting, from the existing `GET /desk/tickets`, `/desk/approvals` and `/desk/tasks`; each part
+disappears when empty or when its call fails, and with nothing the block is absent. The block
+is hidden while a search is typed. The order is title, search, what is going on, categories. A
+reply of `GET /desk/types` without `categories` is read as an empty list.
+
 **Filing** (`/portal/new/<type>`) draws the form of the type from `GET /desk/types/{type}`. The
 grammar of the definitions has no condition on a question, so every question is asked. Amounts are
 typed in units and sent in cents. **Check who will approve** asks `POST /desk/tickets/preview`,
 which writes nothing; a changed answer forgets that preview. **Send the request** files with one
 idempotency key per form, so a repeated click files once. Refusals of the server are shown on their
-questions, with a summary that takes the focus.
+questions, with a summary that takes the focus. An `object` question lists the devices of the
+person the request is for: one is already chosen, several are a choice, none says so; a text box
+to describe the device is always there, and it stays when the list cannot be read. Where the
+type lets the filer file on behalf, the colleague is found by typing 3 characters of a name or
+address (an address the inventory does not know can still be typed); changing the colleague
+empties the chosen device and reloads the list.
 
 **A ticket** (`/portal/tickets/<key>`) shows the answers in words, the approval steps, the work and
-the comments. Every action is offered only when the server's `allowed` list or `may_decide` says so:
+the comments; a device shows its name, model, system and serial number as they were at filing, and links to `/objects/<id>` only in the console, for a reader who may read the inventory (`openable`). Every action is offered only when the server's `allowed` list or `may_decide` says so:
 deciding a line (a rejection needs a reason), commenting (an internal note where `comment_internal`
 is allowed), withdrawing (asked twice). A 409 reads the ticket again. **Approvals**
 (`/portal/approvals`) lists what waits for the caller's decision; the decision is taken on the

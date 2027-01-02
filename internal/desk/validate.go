@@ -42,13 +42,21 @@ func (b *Bundle) Validate() error {
 	c.groups()
 	c.providers()
 	c.catalogs()
+	c.categories()
 	if len(b.Types) == 0 {
 		c.failf("types", "the definitions declare no request type")
 	}
 	seen := map[string]bool{}
+	general := ""
 	for i := range b.Types {
 		t := &b.Types[i]
 		c.unique("types", "type", t.Key, seen)
+		if t.General {
+			if general != "" {
+				c.failf("type "+t.Key, "types[].general: %q is already the general type: at most one type has general: true", general)
+			}
+			general = t.Key
+		}
 		before := len(c.errs)
 		c.requestType(t)
 		// The proofs read what the checks above have found to be well formed.
@@ -115,6 +123,53 @@ func (c *checker) groups() {
 				c.failf(where, "source %q is listed twice", s)
 			}
 			sources[s] = true
+		}
+	}
+}
+
+func (c *checker) hasCategory(key string) bool {
+	return slices.ContainsFunc(c.b.Categories, func(k Category) bool { return k.Key == key })
+}
+
+func (c *checker) categoryKeys() string {
+	keys := make([]string, 0, len(c.b.Categories))
+	for _, k := range c.b.Categories {
+		keys = append(keys, k.Key)
+	}
+	if len(keys) == 0 {
+		return "none is declared"
+	}
+	return "one of " + strings.Join(keys, ", ")
+}
+
+// categories checks the groups of the portal home: a key each, a title, an icon of the
+// closed list.
+func (c *checker) categories() {
+	seen := map[string]bool{}
+	for i, k := range c.b.Categories {
+		where := fmt.Sprintf("categories[%d]", i)
+		if k.Key != "" {
+			where = "category " + k.Key
+		}
+		c.unique(where, "category", k.Key, seen)
+		c.text(where, "title", k.Title, true)
+		c.text(where, "description", k.Description, false)
+		if k.Icon != "" && !slices.Contains(CategoryIcons, k.Icon) {
+			c.failf(where, "categories[].icon: %q is not one of %s", k.Icon, strings.Join(CategoryIcons, ", "))
+		}
+	}
+}
+
+// keywords checks the search words of a type: by language, none empty.
+func (c *checker) keywords(where string, kw Keywords) {
+	for _, lang := range slices.Sorted(maps.Keys(kw)) {
+		if !langPattern.MatchString(lang) {
+			c.failf(where, "types[].keywords: %q wants a two-letter language code", lang)
+		}
+		for _, w := range kw[lang] {
+			if strings.TrimSpace(w) == "" {
+				c.failf(where, "types[].keywords.%s: a keyword is empty", lang)
+			}
 		}
 	}
 }
@@ -248,6 +303,10 @@ func (c *checker) requestType(t *RequestType) {
 	}
 	c.text(where, "title", t.Title, true)
 	c.text(where, "description", t.Description, false)
+	c.keywords(where, t.Keywords)
+	if t.Category != "" && !c.hasCategory(t.Category) {
+		c.failf(where, "types[].category: %q is not a key of categories (%s)", t.Category, c.categoryKeys())
+	}
 	if len(t.Filing.By) == 0 {
 		c.failf(where, "filing.by names nobody")
 	}

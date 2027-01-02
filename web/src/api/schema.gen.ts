@@ -3902,8 +3902,19 @@ export interface components {
             reason: string;
         };
         DeskCatalogue: {
+            categories: components["schemas"]["DeskCategory"][];
             revision: number;
             types: components["schemas"]["DeskTypeRef"][];
+        };
+        DeskCategory: {
+            description: {
+                [key: string]: string;
+            };
+            icon: string;
+            key: string;
+            title: {
+                [key: string]: string;
+            };
         };
         DeskChoice: {
             currency?: string;
@@ -4163,11 +4174,16 @@ export interface components {
         };
         DeskType: {
             amount_from?: string;
+            category?: string;
             description: {
                 [key: string]: string;
             };
             fields: components["schemas"]["DeskField"][];
+            general: boolean;
             key: string;
+            keywords: {
+                [key: string]: string[];
+            };
             kind: string;
             may_file: boolean;
             may_file_for_others: boolean;
@@ -4184,10 +4200,15 @@ export interface components {
             };
         };
         DeskTypeRef: {
+            category?: string;
             description: {
                 [key: string]: string;
             };
+            general: boolean;
             key: string;
+            keywords: {
+                [key: string]: string[];
+            };
             kind: string;
             may_file: boolean;
             may_file_for_others: boolean;

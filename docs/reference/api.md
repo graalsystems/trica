@@ -74,7 +74,9 @@ ticket the caller may not see is a 404.
 
 | Method and path | What it does |
 |---|---|
-| `GET /desk/types`, `GET /desk/types/{type}` | The request types the caller may file, for themself or for somebody else; one type with its form and choices |
+| `GET /desk/types`, `GET /desk/types/{type}` | The request types the caller may file, for themself or for somebody else (each with `category`, `keywords` by language and `general`), and `categories`: every declared category in display order, with `key`, `title`, `description`, `icon` and no type data, whatever the caller may file; one type with its form and choices |
+| `GET /desk/types/{type}/fields/{field}/options?for=` | The devices `{items: [{id, name, model, os, serial}]}` of an `object` field: the caller's own without `for` (or with their own address, in any case), those of another person only when the type lets the caller file on behalf (else 403 `not-allowed`, the same body whatever exists). Not for tokens exchanged for a person, API tokens or software agents; a delegated token asks for its own only |
+| `GET /desk/people?type=&q=` | `{items: [{name, email}]}`: active persons of the inventory whose name or address contains `q` (3 characters at least, 10 results at most), for a caller who may file the type on behalf, else 403 `not-allowed` |
 | `POST /desk/tickets/preview` | What filing would do: title, amount, approval plan with who would hold each line. Writes nothing |
 | `POST /desk/tickets` | File a ticket (201; 200 when the `idempotency_key` already filed the same request) |
 | `GET /desk/tickets` | `scope=mine` (default: asked for or filed by the caller) or `visible`; `state` filters |

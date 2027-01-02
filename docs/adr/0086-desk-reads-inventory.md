@@ -14,7 +14,7 @@ desk has read nothing of the inventory so far, and the portal listener serves no
 ## Decision
 
 - **A field kind, `object`**, with `source: requester_devices`, the only source of this
-  release (served from 0.2.3). `filter` stays unserved. The field refuses `catalog`,
+  release (served from 0.2.4). `filter` stays unserved. The field refuses `catalog`,
   `options`, `max_length`, `currency` and `amount_from`; no condition may read it.
 - **Answer shape.** `{"id": "<uuid>"}` to choose a device, or `{"text": "<words>"}` to say
   which one in words; exactly one. `text` is always accepted, so that somebody whose device is

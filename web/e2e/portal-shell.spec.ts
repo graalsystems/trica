@@ -16,7 +16,7 @@ test("a requester signs in with SSO and gets the portal, without the console", a
   await signInAs(page, "dora", "/");
   await expect(page).toHaveURL(/\/portal$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("New request");
-  await expect(page.getByRole("heading", { level: 2, name: "Standard hardware" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Standard hardware" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Objects" })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectAccessible(page);

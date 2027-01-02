@@ -12,7 +12,7 @@ test("a request is filed, approved, handled and resolved", async ({ page }) => {
   const narrow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   await signInAs(page, "alice");
-  await page.getByRole("link", { name: "Standard hardware" }).click();
+  await page.getByRole("link", { name: "Standard hardware", exact: true }).click();
   await page.getByRole("radio", { name: /^Screen/ }).check();
   await page.getByRole("radio", { name: "New joiner" }).check();
   await page.getByRole("button", { name: "Check who will approve" }).click();
