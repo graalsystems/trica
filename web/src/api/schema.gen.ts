@@ -4451,6 +4451,7 @@ export interface components {
         Me: {
             actions: string[];
             desk?: components["schemas"]["DeskMembership"];
+            inventory?: boolean;
             kind: string;
             source?: string;
             subject: string;
@@ -5208,9 +5209,12 @@ export interface components {
             source: string;
         };
         Problem: {
+            acr_values?: string;
+            code?: string;
             detail?: string;
             errors?: components["schemas"]["ProblemField"][];
             instance?: string;
+            max_age?: number;
             status: number;
             title: string;
             type: string;
@@ -6106,6 +6110,8 @@ export interface operations {
                 scope?: "mine" | "visible";
                 /** @description Only the tickets in this state. */
                 state?: "awaiting_approval" | "open" | "in_progress" | "on_hold" | "resolved" | "closed" | "rejected" | "cancelled";
+                /** @description Only the tickets whose answers hold this object id (the caller needs the read role). */
+                object?: string;
                 /** @description Page size, 1 to 1000 (default 50). */
                 limit?: number;
                 /** @description Items to skip (default 0). */

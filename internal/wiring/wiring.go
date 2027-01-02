@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -390,15 +391,21 @@ func (w *Wiring) mountWeb(mux *http.ServeMux, d server.Deps) error {
 // webHandler serves the embedded web UI, on the main listener and behind the
 // portal's list of paths; portalOnly says which of the two.
 func (w *Wiring) webHandler(d server.Deps, portalOnly bool) (http.Handler, error) {
-	var cfg web.Config
-	if o := w.cfg.Web.OIDC; o != nil {
-		cfg.OIDC = &web.OIDC{Issuer: o.Issuer, ClientID: o.ClientID, Scopes: o.Scopes, Bearer: o.Bearer}
-	}
+	cfg := w.webConfig()
 	ts, err := w.themeService(d)
 	if err != nil {
 		return nil, err
 	}
 	cfg.Theme = themeProvider{ts}
+	if portalOnly {
+		cfg.Inventory = &web.Inventory{}
+		if inv := w.cfg.HTTP.PortalInventory; inv != nil {
+			cfg.Inventory.Enabled, cfg.Inventory.MaxAge = true, int(inv.MaxAge.Seconds())
+			if inv.Claim == "acr" {
+				cfg.Inventory.ACRValues = strings.Join(inv.Values, " ")
+			}
+		}
+	}
 	// The portal listener says so even without a desk block: there is no console behind it.
 	if dc := w.cfg.Desk; dc != nil {
 		cfg.Desk = &web.Desk{PortalOnly: portalOnly, ConsoleURL: dc.ConsoleURL}
@@ -406,6 +413,16 @@ func (w *Wiring) webHandler(d server.Deps, portalOnly bool) (http.Handler, error
 		cfg.Desk = &web.Desk{PortalOnly: true}
 	}
 	return web.DefaultWithConfig(cfg)
+}
+
+// webConfig is what the page learns from the configuration, and what its content security
+// policy allows.
+func (w *Wiring) webConfig() web.Config {
+	var cfg web.Config
+	if o := w.cfg.Web.OIDC; o != nil {
+		cfg.OIDC = &web.OIDC{Issuer: o.Issuer, ClientID: o.ClientID, Scopes: o.Scopes, Bearer: o.Bearer}
+	}
+	return cfg
 }
 
 // logFailure logs an error unless it is a cancellation; it is used by loops that must not stop the server for a recoverable

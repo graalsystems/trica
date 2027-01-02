@@ -352,6 +352,13 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Principal, error) {
 		Name:        claimString(all["name"]),
 		ClientID:    authorisedParty(all, std.Audience),
 		OAuthScopes: oauthScopes(all),
+		ACR:         claimString(all["acr"]),
+		AMR:         claimList(all["amr"]),
+		AuthTime:    claimTime(all["auth_time"]),
+		ExpiresAt:   std.Expiry.Time(),
+	}
+	if std.IssuedAt != nil {
+		p.IssuedAt = std.IssuedAt.Time()
 	}
 	if verified, _ := all["email_verified"].(bool); verified {
 		p.Email = strings.ToLower(strings.TrimSpace(claimString(all["email"])))
@@ -415,6 +422,39 @@ func oauthScopes(claims map[string]any) []string {
 func claimString(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+// claimList reads a claim that must be a JSON array of strings (amr). A string, a number or a
+// list with an element that is not a string is no list: nothing is read from it.
+func claimList(v any) []string {
+	list, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, e := range list {
+		s, ok := e.(string)
+		if !ok {
+			return nil
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// claimTime reads a NumericDate (seconds since the epoch); anything else is the zero time.
+func claimTime(v any) time.Time {
+	switch x := v.(type) {
+	case float64:
+		if x > 0 {
+			return time.Unix(int64(x), 0)
+		}
+	case json.Number:
+		if n, err := x.Int64(); err == nil && n > 0 {
+			return time.Unix(n, 0)
+		}
+	}
+	return time.Time{}
 }
 
 func (v *Verifier) rolesFor(groups []string) []string {

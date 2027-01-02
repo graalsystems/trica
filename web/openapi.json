@@ -7765,6 +7765,9 @@
           "desk": {
             "$ref": "#/components/schemas/DeskMembership"
           },
+          "inventory": {
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
@@ -9583,6 +9586,12 @@
       },
       "Problem": {
         "properties": {
+          "acr_values": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
           "detail": {
             "type": "string"
           },
@@ -9594,6 +9603,9 @@
           },
           "instance": {
             "type": "string"
+          },
+          "max_age": {
+            "type": "integer"
           },
           "status": {
             "type": "integer"
@@ -11695,6 +11707,16 @@
                 "rejected",
                 "cancelled"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the tickets whose answers hold this object id (the caller needs the read role).",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },

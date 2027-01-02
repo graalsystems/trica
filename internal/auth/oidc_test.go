@@ -584,3 +584,46 @@ func TestNewVerifierTellsOutageFromMismatch(t *testing.T) {
 		t.Fatalf("issuer mismatch: %v, want a configuration error", err)
 	}
 }
+
+// The proof of how the person signed in, and the life of the token, are carried on the
+// principal. What cannot be read is left empty: the public inventory refuses it (ADR 0085).
+func TestOIDCCarriesTheProofOfSignIn(t *testing.T) {
+	is := newTestIssuer(t)
+	rk := is.addRSA("rsa-1")
+	v, clk := is.verifier(nil)
+	verify := func(over map[string]any) *Principal {
+		t.Helper()
+		p, err := v.Verify(context.Background(), is.sign(jose.RS256, "rsa-1", rk, is.claims(clk, over)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	authTime := clk.t.Add(-2 * time.Minute)
+	p := verify(map[string]any{"acr": "mfa", "amr": []string{"pwd", "otp"}, "auth_time": authTime.Unix()})
+	if p.ACR != "mfa" || len(p.AMR) != 2 || p.AMR[1] != "otp" || !p.AuthTime.Equal(authTime) {
+		t.Errorf("proof = %q %v %v", p.ACR, p.AMR, p.AuthTime)
+	}
+	if !p.IssuedAt.Equal(clk.t) || !p.ExpiresAt.Equal(clk.t.Add(time.Hour)) {
+		t.Errorf("life = %v .. %v", p.IssuedAt, p.ExpiresAt)
+	}
+	for name, over := range map[string]map[string]any{
+		"absent":            {"iat": nil},
+		"amr as a string":   {"amr": "otp"},
+		"amr with a number": {"amr": []any{"otp", 1}},
+		"acr as a list":     {"acr": []string{"mfa"}},
+		"auth_time string":  {"auth_time": "yesterday"},
+		"auth_time zero":    {"auth_time": 0},
+	} {
+		p := verify(over)
+		if name == "absent" {
+			if !p.IssuedAt.IsZero() {
+				t.Errorf("no iat: IssuedAt = %v", p.IssuedAt)
+			}
+			continue
+		}
+		if p.ACR == "mfa" && name == "acr as a list" || len(p.AMR) != 0 || !p.AuthTime.IsZero() {
+			t.Errorf("%s: read %q %v %v", name, p.ACR, p.AMR, p.AuthTime)
+		}
+	}
+}

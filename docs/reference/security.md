@@ -213,13 +213,53 @@ inventory API, no MCP, no probe, no metric. `trica desk paths --json` prints the
 |---|---|
 | exact | `/`, `/portal`, `/oidc/callback`, `/ui-config.json`, `/favicon.svg`, `/api/v1/me` |
 | prefix | `/portal/`, `/assets/`, `/theme/`, `/api/v1/desk/` |
+| template (`{name}` is one segment) | the read-only paths of the inventory, below |
 | refused under a prefix | `/api/v1/desk/admin/` |
 
 It authenticates through OIDC only: an API token is answered 401, whatever its role. A proxy
 that publishes the portal routes these paths, and only these, to the portal port: the list and
 the port are two separate barriers, and a test of the deployment can compare its routes with
 the list. The listener is plain HTTP, like the main one: terminate TLS in front of it. The
-API of the portal is `GET /api/v1/me` and the [desk routes](api.md#service-desk).
+API of the portal is `GET /api/v1/me`, the [desk routes](api.md#service-desk) and, when
+`http.portal_inventory` is set, the reading of the inventory.
+
+### The inventory on the portal listener
+
+ADR 0085 amends ADR 0079: the private network is no longer a condition of reading the
+inventory. What protects it is checked by the server on every request, in this order; the
+first that fails answers.
+
+1. The path is on the declared list (`GET` only, path by path): `/api/v1/schema`, `/api/v1/schema/types/{type}`, `/api/v1/objects`, `/api/v1/objects/{id}` and under it `provenance`, `history`, `series`, `series/keys`, `relations`, `placement-history`, `faces`, `airflow`, `timeline`; `/api/v1/relations`, `/api/v1/search`, `/api/v1/topology/map`, `/api/v1/applications/map`, `/api/v1/impact`, `/api/v1/racks/{id}/contents` and `removed`, `/api/v1/device-types/{slug}/{face}`. Anything else
+   is 404, never 405: MCP, metrics, probes, the ingestion of batches, proposals and their
+   decisions, the administration of tokens, collectors, themes and the desk, and the views that
+   are bulk or operational (`whohad`, `changes`, `topology/live`, `health/collection`,
+   `device-type-candidates`, `openapi.json`, saved queries, discrepancies). To propose, approve
+   or administer, use the private console. Without `http.portal_inventory`, every inventory
+   path is 404 (the list does not change).
+2. A credential that is a person signed in through the identity provider to an interactive
+   client: an API token, an administrator's too, and a program's token are 401.
+3. The role: the caller holds `read` **globally**. A read limited to some types or sites is not
+   enough here and is refused like no role, before any lookup, with one body for every path and
+   every id: the answer says nothing of whether an object exists.
+4. A strong proof, read from the access token: `http.portal_inventory.claim` (`acr` or `amr`)
+   holds an accepted value; with `max_age`, `auth_time` is present and recent; the token lives
+   at most `max_token_lifetime` (`exp - iat`, `iat` required). Otherwise 403 with
+   `code: strong_authentication_required` and `acr_values`, `max_age`. The identity provider
+   must put the claim in the access token; if it does not, the inventory is refused, not opened.
+5. For search, the lists of objects and relations, and impact: a bucket per person and a bucket
+   per client address, both past → 429 `rate_limited` with `Retry-After`. `limit` above
+   `max_page` is lowered to it, and the answer says which `limit` was applied. The address is
+   the peer's unless the peer is in `http.trusted_proxies`: set it, or every caller shares the
+   proxy's address.
+
+The roles come from the token at each request, so a role withdrawn at the identity provider
+ends at the next renewal, at most `max_token_lifetime` later. Reads of an object are journaled
+(`inventory.read`, with the object id) and so are searches (`inventory.search`, with the
+count and a prefix of the SHA-256 of the query, never its text); a refusal is journaled with
+its reason (`inventory.refused`). Every answer carries a content security policy,
+`Referrer-Policy: no-referrer`, `nosniff` and HSTS; an `/api/` answer is `no-store` and
+`Vary: Authorization`, so a shared proxy keeps none. In the portal role, the graph of the maps
+is reloaded by the requests that read it, at most every 10 s, as no commit notifies it.
 
 ### The portal role
 

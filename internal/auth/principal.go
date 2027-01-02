@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 )
 
 // Kind tells how a principal authenticated.
@@ -62,6 +63,15 @@ type Principal struct {
 	// Types and Sites restrict a token to object types and sites; empty means no restriction.
 	Types []string
 	Sites []string
+	// ACR and AMR are the authentication context and methods the identity provider
+	// asserts (acr, amr claims); AuthTime is when the person authenticated (auth_time),
+	// IssuedAt and ExpiresAt the life of the token (iat, exp). Users only. A claim that is
+	// absent or malformed is left empty (zero): what reads them fails closed (ADR 0085).
+	ACR       string
+	AMR       []string
+	AuthTime  time.Time
+	IssuedAt  time.Time
+	ExpiresAt time.Time
 	// Source is the source a token is bound to (tokens only, optional, ADR 0028).
 	Source string
 	// Owner is the user that created the token (tokens only).

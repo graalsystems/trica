@@ -301,3 +301,57 @@ func TestDeskBlock(t *testing.T) {
 		})
 	}
 }
+
+const inventoryOIDC = "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a], interactive_clients: [web]}}\nweb: {oidc: {client_id: web, bearer: access_token}}\n"
+
+func TestPortalInventoryBlock(t *testing.T) {
+	t.Setenv("TRICA_HTTP_ADDR", "")
+	t.Setenv("TRICA_LOG_LEVEL", "")
+	load := func(http string) (*Config, error) {
+		return LoadConfig(writeFile(t, "c.yaml", inventoryOIDC+"http: {portal_addr: \":8082\""+http+"}\n"))
+	}
+	c, err := load("")
+	if err != nil || c.HTTP.PortalInventory != nil {
+		t.Fatalf("absent: %v, %+v", err, c.HTTP.PortalInventory)
+	}
+	c, err = load(", portal_inventory: {claim: acr, values: [mfa]}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.HTTP.PortalInventory
+	if p.MaxTokenLifetime != 15*time.Minute || p.MaxPage != 100 || p.MaxAge != 0 ||
+		p.RateLimit.PerPerson != (RateLimitConfig{Rate: 1, Burst: 30}) || p.RateLimit.PerAddress != (RateLimitConfig{Rate: 3, Burst: 60}) {
+		t.Errorf("defaults: %+v", p)
+	}
+	c, err = load(", portal_inventory: {claim: amr, values: [otp], max_age: 5m, max_token_lifetime: 1h, max_page: 20, rate_limit: {per_person: {rate: 2, burst: 5}}}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = c.HTTP.PortalInventory
+	if p.Claim != "amr" || p.MaxAge != 5*time.Minute || p.MaxTokenLifetime != time.Hour || p.MaxPage != 20 ||
+		p.RateLimit.PerPerson != (RateLimitConfig{Rate: 2, Burst: 5}) || p.RateLimit.PerAddress.Burst != 60 {
+		t.Errorf("explicit: %+v", p)
+	}
+	for key, body := range map[string]string{
+		"claim":              ", portal_inventory: {values: [mfa]}",
+		"claim unknown":      ", portal_inventory: {claim: groups, values: [mfa]}",
+		"values":             ", portal_inventory: {claim: acr}",
+		"values empty entry": ", portal_inventory: {claim: acr, values: [\"\"]}",
+		"max_token_lifetime": ", portal_inventory: {claim: acr, values: [mfa], max_token_lifetime: 2h}",
+		"max_age":            ", portal_inventory: {claim: acr, values: [mfa], max_age: -1m}",
+		"max_page":           ", portal_inventory: {claim: acr, values: [mfa], max_page: -3}",
+		"rate_limit":         ", portal_inventory: {claim: acr, values: [mfa], rate_limit: {per_person: {rate: -1}}}",
+	} {
+		if _, err := load(body); err == nil || !strings.Contains(err.Error(), "http.portal_inventory") {
+			t.Errorf("%s: %v", key, err)
+		}
+	}
+	for name, body := range map[string]string{
+		"no portal_addr":         inventoryOIDC + "http: {portal_inventory: {claim: acr, values: [mfa]}}\n",
+		"no interactive_clients": "auth: {oidc: {issuer: \"https://id.example.org\", audience: [a]}}\nhttp: {portal_addr: \":8082\", portal_inventory: {claim: acr, values: [mfa]}}\n",
+	} {
+		if _, err := LoadConfig(writeFile(t, "c.yaml", body)); err == nil || !strings.Contains(err.Error(), "http.portal_inventory") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

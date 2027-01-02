@@ -1,6 +1,6 @@
 # ADR-0079: The portal has a listener of its own, with a declared list of paths
 
-- **Status**: accepted (2026-12)
+- **Status**: accepted (2026-12); amended by [0085](0085-inventory-on-the-public-listener.md)
 - **Concerns**: `internal/api`, `internal/wiring`, `internal/server` (configuration), `charts/trica/`, ADR 0018, ADR 0025, ADR 0074
 
 ## Context

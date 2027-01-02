@@ -147,8 +147,15 @@ func TestDeskPathsPrintsThePortalContract(t *testing.T) {
 		t.Fatalf("%v: %q", err, out)
 	}
 	want := map[string][]string{
-		"exact":       {"/", "/portal", "/oidc/callback", "/ui-config.json", "/favicon.svg", "/api/v1/me"},
-		"prefix":      {"/portal/", "/assets/", "/theme/", "/api/v1/desk/"},
+		"exact": {"/", "/portal", "/oidc/callback", "/ui-config.json", "/favicon.svg", "/api/v1/me",
+			"/api/v1/schema", "/api/v1/objects", "/api/v1/relations", "/api/v1/search", "/api/v1/topology/map",
+			"/api/v1/applications/map", "/api/v1/impact"},
+		"prefix": {"/portal/", "/assets/", "/theme/", "/api/v1/desk/"},
+		"template": {"/api/v1/schema/types/{type}", "/api/v1/objects/{id}", "/api/v1/objects/{id}/provenance",
+			"/api/v1/objects/{id}/history", "/api/v1/objects/{id}/series", "/api/v1/objects/{id}/series/keys",
+			"/api/v1/objects/{id}/relations", "/api/v1/objects/{id}/placement-history", "/api/v1/objects/{id}/faces",
+			"/api/v1/objects/{id}/airflow", "/api/v1/objects/{id}/timeline", "/api/v1/racks/{id}/contents",
+			"/api/v1/racks/{id}/removed", "/api/v1/device-types/{slug}/{face}"},
 		"deny_prefix": {"/api/v1/desk/admin/"},
 	}
 	if !reflect.DeepEqual(got, want) {

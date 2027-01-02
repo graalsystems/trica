@@ -19,6 +19,8 @@ func TestPortalPathsAllows(t *testing.T) {
 	for _, p := range []string{
 		"/", "/portal", "/portal/", "/portal/tickets/4", "/oidc/callback", "/ui-config.json", "/favicon.svg",
 		"/assets/index-3f2a.js", "/theme/theme.css", "/api/v1/me", "/api/v1/desk/tickets", "/api/v1/desk/tickets/",
+		"/api/v1/objects", "/api/v1/objects/4", "/api/v1/objects/4/timeline", "/api/v1/search", "/api/v1/schema/types/device",
+		"/api/v1/device-types/x/front",
 	} {
 		if !list.Allows(p) {
 			t.Errorf("%q is refused", p)
@@ -27,7 +29,7 @@ func TestPortalPathsAllows(t *testing.T) {
 	for _, p := range []string{
 		"", "*", "portal", "//", "//portal", "/portal//x", "/portalx", "/objects", "/index.html",
 		"/healthz", "/readyz", "/metrics", "/mcp", "/mcp/", "/api", "/api/v1", "/api/v1/", "/api/v1/me/",
-		"/api/v1/objects", "/api/v1/openapi.json", "/api/v1/desk", "/api/v1/deskx",
+		"/api/v1/objects/", "/api/v1/objects//history", "/api/v1/objects/x/y", "/api/v1/objects/x/device-type-candidates", "/api/v1/whohad", "/api/v1/openapi.json", "/api/v1/desk", "/api/v1/deskx",
 		"/api/v1/desk/admin", "/api/v1/desk/admin/", "/api/v1/desk/admin/blocked",
 		"/assets/../metrics", "/assets/..", "/portal/../api/v1/objects", "/theme/./x", "/api/v1/desk/x/../admin/y",
 		"/oidc/callback/", "/ui-config.json/",

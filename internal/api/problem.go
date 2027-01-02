@@ -28,6 +28,13 @@ type Problem struct {
 	Instance string `json:"instance,omitempty"`
 	// Errors says what is wrong with each answer of a form (problem "invalid-form").
 	Errors []ProblemField `json:"errors,omitempty"`
+	// Code is a stable machine name for the classes a page reacts to
+	// ("strong_authentication_required", "rate_limited").
+	Code string `json:"code,omitempty"`
+	// ACRValues (space separated) and MaxAge (seconds) say which sign-in the server accepts,
+	// with code "strong_authentication_required".
+	ACRValues string `json:"acr_values,omitempty"`
+	MaxAge    int    `json:"max_age,omitempty"`
 }
 
 // ProblemField is what is wrong with one field of a submission.
@@ -46,6 +53,12 @@ type httpError struct {
 	title string
 	// fields are those of a refused form.
 	fields []ProblemField
+	// code, acrValues and maxAge are the members of Problem of the same names.
+	code      string
+	acrValues string
+	maxAge    int
+	// noInstance leaves the request path out: a refusal that must not vary with the path.
+	noInstance bool
 }
 
 func (e *httpError) Error() string { return fmt.Sprintf("%d %s: %s", e.status, e.slug, e.detail) }
@@ -133,7 +146,11 @@ func writeProblem(w http.ResponseWriter, r *http.Request, he *httpError) {
 	if title == "" {
 		title = http.StatusText(he.status)
 	}
-	p := Problem{Type: "urn:trica:problem:" + he.slug, Title: title, Status: he.status, Detail: he.detail, Instance: r.URL.Path, Errors: he.fields}
+	p := Problem{Type: "urn:trica:problem:" + he.slug, Title: title, Status: he.status, Detail: he.detail, Instance: r.URL.Path, Errors: he.fields,
+		Code: he.code, ACRValues: he.acrValues, MaxAge: he.maxAge}
+	if he.noInstance {
+		p.Instance = ""
+	}
 	w.Header().Set("Content-Type", ProblemContentType)
 	if he.status == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")

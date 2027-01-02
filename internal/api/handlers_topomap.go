@@ -18,6 +18,9 @@ const mapMaxStale = 10 * time.Second
 // cache when wired, else one loaded for the request.
 func (s *Server) mapSnapshot(c *call) (*graph.Snapshot, error) {
 	if s.graph != nil {
+		if s.graphPolled {
+			s.pollGraph(c)
+		}
 		return s.graph.Recent(c.ctx(), s.mapStale)
 	}
 	objs, err := s.st.PresentObjects(c.ctx())
@@ -29,6 +32,25 @@ func (s *Server) mapSnapshot(c *call) (*graph.Snapshot, error) {
 		return nil, err
 	}
 	return graph.Build(objs, rels, s.eng.Schema()), nil
+}
+
+// pollGraph reloads the shared graph when it was last loaded by a poll more than mapStale ago:
+// with nothing to tell it a commit happened, a request is the only thing that can. A failure
+// leaves the snapshot in place; Recent reports it when there is none.
+func (s *Server) pollGraph(c *call) {
+	s.pollMu.Lock()
+	due := s.now().Sub(s.lastPoll) >= s.mapStale
+	if due {
+		s.lastPoll = s.now()
+	}
+	s.pollMu.Unlock()
+	if !due {
+		return
+	}
+	s.graph.Invalidate()
+	if _, err := s.graph.Refresh(c.ctx()); err != nil {
+		s.log.Error("api: graph reload", "error", err.Error())
+	}
 }
 
 // hTopologyMap serves one level of the topology map.

@@ -29,8 +29,20 @@ func (w *Wiring) portalHandler(d server.Deps) (http.Handler, error) {
 	}
 	pol := c.authz.Policy
 	authz := &Authorizer{Auth: &auth.Authenticator{OIDC: c.authz.Auth.OIDC, Policy: pol, Logger: d.Log}, Policy: pol}
-	srv, err := api.New(api.Config{Engine: d.Engine, Authorizer: authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
-		Desk: w.deskService(d, desk.ViaPortal, deskapi.Admin{})})
+	cfg := api.Config{Engine: d.Engine, Authorizer: authz, Auditor: c.auditor, Logger: d.Log, Version: w.version,
+		Desk: w.deskService(d, desk.ViaPortal, deskapi.Admin{})}
+	if inv := w.cfg.HTTP.PortalInventory; inv != nil {
+		// What the declared inventory routes depend on, and nothing more: no live overlay,
+		// no collectors, no themes. The graph is polled by the requests that read it: this
+		// role listens to no commit (ADR 0085).
+		lib := Images{Index: w.library(d)}
+		cfg.Images, cfg.Library = lib, lib
+		cfg.Graph, cfg.MapMaxStale, cfg.GraphPolled = c.cache, mapMaxStale, true
+		cfg.PortalInventory = portalInventory(inv)
+	} else {
+		d.Log.Warn("portal: inventory not served, http.portal_inventory is not configured", "source", "portal")
+	}
+	srv, err := api.New(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +52,15 @@ func (w *Wiring) portalHandler(d server.Deps) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	return api.PortalGate(c.proxies(c.refusals(limit(c.limiter, authz, srv.PortalHandler(), api.TooManyRequests))), ui), nil
+	gate := api.PortalGate(c.proxies(c.refusals(limit(c.limiter, authz, srv.PortalHandler(), api.TooManyRequests))), ui)
+	return api.PortalSecurity(w.webConfig().CSP(), gate), nil
+}
+
+// portalInventory is the API's form of http.portal_inventory.
+func portalInventory(c *server.PortalInventoryConfig) *api.PortalInventory {
+	return &api.PortalInventory{Claim: c.Claim, Values: c.Values, MaxAge: c.MaxAge, MaxTokenLifetime: c.MaxTokenLifetime, MaxPage: c.MaxPage,
+		PerPerson:  api.LimitBucket{Rate: c.RateLimit.PerPerson.Rate, Burst: c.RateLimit.PerPerson.Burst},
+		PerAddress: api.LimitBucket{Rate: c.RateLimit.PerAddress.Rate, Burst: c.RateLimit.PerAddress.Burst}}
 }
 
 // portalComponents is all the portal role runs (ADR 0080): the portal listener, and the

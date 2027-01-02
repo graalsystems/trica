@@ -101,6 +101,16 @@ func (s *Server) hDeskTickets(c *call) error {
 	default:
 		return badRequest("scope is mine or visible")
 	}
+	if obj := q.Get("object"); obj != "" {
+		// The link from an object to its tickets tells something of the inventory: it is for
+		// whoever holds read, and the refusal is the inventory's own.
+		if !s.auth.Allow(c.p, ActionRead, "", "") {
+			return inventoryForbidden()
+		}
+		if in.Object, err = parseUUID(obj, "object"); err != nil {
+			return err
+		}
+	}
 	items, total, err := s.desk.Tickets(c.ctx(), by, in)
 	if err != nil {
 		return err

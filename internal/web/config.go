@@ -28,6 +28,20 @@ type Config struct {
 	// Desk tells the page of the service desk. Nil: the server has none, and the
 	// key is absent.
 	Desk *Desk `json:"desk,omitempty"`
+	// Inventory tells the portal page whether the inventory is served at this address and
+	// which sign-in it takes (ADR 0085). Nil on the console: the key is absent.
+	Inventory *Inventory `json:"inventory,omitempty"`
+}
+
+// Inventory is what the page needs to know of the inventory on the portal listener. Nothing
+// in it is secret: it is what a 403 strong_authentication_required says.
+type Inventory struct {
+	Enabled bool `json:"enabled"`
+	// ACRValues are the accepted acr values, space separated, as the acr_values parameter of
+	// an authorisation request takes them; empty when the proof is read from amr.
+	ACRValues string `json:"acr_values"`
+	// MaxAge is the oldest sign-in accepted, in seconds; 0 when none is required.
+	MaxAge int `json:"max_age"`
 }
 
 // Desk is what the page needs to know of the service desk (ADR 0074).
@@ -96,6 +110,16 @@ func (c Config) normalised() (Config, error) {
 	}
 	c.OIDC = &o
 	return c, nil
+}
+
+// CSP is the Content-Security-Policy of the pages of this configuration, for the headers of a
+// listener that also answers what is not a page.
+func (c Config) CSP() string {
+	n, err := c.normalised()
+	if err != nil {
+		return ContentSecurityPolicy
+	}
+	return n.csp()
 }
 
 // csp is the Content-Security-Policy for this configuration: the default
