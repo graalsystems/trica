@@ -107,6 +107,8 @@ func (e *env) calls(t testing.TB, proposalID, discrepancyID int64) map[string]ca
 		"deleteSavedQuery":        {"DELETE", "/api/v1/saved-queries/sw", ""},
 		"listDeskTypes":           {"GET", "/api/v1/desk/types", ""},
 		"getDeskType":             {"GET", "/api/v1/desk/types/x", ""},
+		"listDeskFieldOptions":    {"GET", "/api/v1/desk/types/x/fields/pc/options", ""},
+		"searchDeskPeople":        {"GET", "/api/v1/desk/people?type=x&q=ali", ""},
 		"previewDeskTicket":       {"POST", "/api/v1/desk/tickets/preview", `{"type":"x","answers":{}}`},
 		"createDeskTicket":        {"POST", "/api/v1/desk/tickets", `{"type":"x","answers":{}}`},
 		"listDeskTickets":         {"GET", "/api/v1/desk/tickets", ""},

@@ -115,7 +115,7 @@ func (e *Engine) createTasks(ctx context.Context, t *Tx, ticket *Ticket, actor s
 	if err != nil {
 		return err
 	}
-	f, err := d.Bundle.fill(rt, form)
+	f, err := d.Bundle.refill(rt, form)
 	if err != nil {
 		return fmt.Errorf("desk: form of %s against revision %d: %w", ticket.Key, ticket.DefinitionRevision, err)
 	}

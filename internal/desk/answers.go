@@ -67,6 +67,16 @@ type objectRef struct{ id string }
 
 // fill checks the answers to a type against its fields.
 func (b *Bundle) fill(t *RequestType, given map[string]any) (*filled, error) {
+	return b.fillAs(t, given, false)
+}
+
+// refill reads back a form that was filed: an object answer may then hold the copy made
+// at filing. A submission never goes through here; it goes through fill.
+func (b *Bundle) refill(t *RequestType, given map[string]any) (*filled, error) {
+	return b.fillAs(t, given, true)
+}
+
+func (b *Bundle) fillAs(t *RequestType, given map[string]any, stored bool) (*filled, error) {
 	f := &filled{form: map[string]any{}, devices: map[string]string{}, answers: Answers{Values: map[string]any{}, Tags: map[string][]string{}}}
 	bad := &InvalidForm{}
 	left := maps.Clone(given)
@@ -74,6 +84,10 @@ func (b *Bundle) fill(t *RequestType, given map[string]any) (*filled, error) {
 		field := &t.Fields[i]
 		raw := left[field.Key]
 		delete(left, field.Key)
+		if m, ok := raw.(map[string]any); ok && stored && field.Kind == "object" && isStoredCopy(m) {
+			f.form[field.Key] = m
+			continue
+		}
 		value, chosen, err := b.value(field, raw)
 		if err != nil {
 			bad.add(field.Key, "%s", err)
@@ -227,6 +241,19 @@ func btoi(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// isStoredCopy tells the copy of a device made at filing: exactly its five text values.
+func isStoredCopy(m map[string]any) bool {
+	if len(m) != 5 {
+		return false
+	}
+	for _, k := range []string{"id", "name", "model", "os", "serial"} {
+		if _, ok := m[k].(string); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // objectText is the answer of an object field that says the object in words.

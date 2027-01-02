@@ -104,3 +104,24 @@ func TestPlanReadsObjectAsWords(t *testing.T) {
 		t.Fatalf("values = %v", a.Values)
 	}
 }
+
+// A filed form holds the copy of the device; reading it back accepts it, a submission never.
+func TestRefillAcceptsTheStoredCopyOnly(t *testing.T) {
+	b, typ := soundBundle(t)
+	copy := map[string]any{"id": "0f8fad5b-d9cb-469f-a165-70867728950e", "name": "pc-1", "model": "M", "os": "OS 1", "serial": "S1"}
+	form := func() map[string]any { return map[string]any{"item": "laptop", "entity": "fr", "pc": copy} }
+	f, err := b.refill(typ, form())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.form["pc"].(map[string]any); got["serial"] != "S1" || len(f.devices) != 0 {
+		t.Fatalf("form = %v, pending %v", f.form["pc"], f.devices)
+	}
+	if _, err := b.fill(typ, form()); err == nil || !strings.Contains(err.Error(), "wants an id or a text") {
+		t.Fatalf("a submission with the stored copy: %v", err)
+	}
+	partial := map[string]any{"id": copy["id"], "name": "forged"}
+	if _, err := b.refill(typ, map[string]any{"item": "laptop", "entity": "fr", "pc": partial}); err == nil {
+		t.Fatal("a partial copy was read back")
+	}
+}
