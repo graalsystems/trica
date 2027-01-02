@@ -24,6 +24,12 @@ const deskClerk = "mcp:desk-clerk"
 // have their own audience.
 func deskRig(t *testing.T) (*rig, *httptest.Server, func(map[string]any) string) {
 	t.Helper()
+	return deskRigWith(t, "")
+}
+
+// deskRigWith is deskRig with more types appended to the definitions.
+func deskRigWith(t *testing.T, moreTypes string) (*rig, *httptest.Server, func(map[string]any) string) {
+	t.Helper()
 	issuer, sign := oidcIssuer(t)
 	dir := t.TempDir()
 	edits := map[string][2]string{
@@ -37,6 +43,9 @@ func deskRig(t *testing.T) (*rig, *httptest.Server, func(map[string]any) string)
 				t.Fatalf("%s no longer holds %q", name, e[0])
 			}
 			body = strings.Replace(body, e[0], e[1], 1)
+		}
+		if name == "types.yaml" {
+			body += moreTypes
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
