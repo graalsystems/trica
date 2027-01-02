@@ -4,6 +4,7 @@
 > server with a `desk` block reads them when it starts and activates a higher revision ([ADR
 > 0074](../adr/0074-service-desk-module.md)). [`trica desk`](desk-cli.md) checks them, previews
 > who would approve a request and locks their revision (see [What is refused](#what-is-refused)).
+> [`trica glpi-mock`](glpi-mock.md) stands in for a provider of adapter `glpi` in a try.
 
 A definitions directory holds `*.yaml` / `*.yml` files (hidden files are ignored), at most
 4 MiB together. Each file starts with `format: trica-desk` and `version: 1`. Exactly one
@@ -117,7 +118,7 @@ empty. Releases are the planned ones.
 | Since | Keys and values |
 |---|---|
 | 0.2.0 | everything not listed below |
-| 0.2.2 | `categories`, `categories[].key`, `categories[].title`, `categories[].description`, `categories[].icon`, `types[].category`, `types[].keywords`, `types[].general` |
+| 0.2.3 | `categories`, `categories[].key`, `categories[].title`, `categories[].description`, `categories[].icon`, `types[].category`, `types[].keywords`, `types[].general` |
 | 0.3.0 | `types[].retention`, `types[].fields[].min_files`, `types[].fields[].max_files`, `types[].fields[].min_files_if`, `types[].fields[].min_files_if[].when`, `types[].fields[].min_files_if[].min`, `types[].retention.keep_days`, `types[].fields[].kind: file` |
 | 0.4.0 | `types[].restricted`, `types[].restricted_to`, `types[].sla`, `types[].fields[].source`, `types[].fields[].filter`, `types[].fields[].options[].days`, `types[].fields[].filter.hosting`, `types[].tasks[].after_days_of`, `types[].routing.from_object_owner`, `types[].sla.respond_hours`, `types[].sla.resolve_days`, `types[].fields[].kind: object` |
 | later | `types[].tasks[].send: after_approval` |

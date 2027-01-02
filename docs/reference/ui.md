@@ -409,7 +409,7 @@ block, and always on the portal listener (`portal_only: true`); without it there
 - The portal is single sign-on only: its sign-in page has no field for a token.
 
 **The home** (`/portal`) is a search field, what is going on and the types under their
-categories (ADR 0084). The search filters per keystroke, client-side, over the list the server gave
+categories (ADR 0085). The search filters per keystroke, client-side, over the list the server gave
 (so over what the caller may file): title, description, category title and keywords in every
 language, ignoring case and accents, every word having to be found. `/` focuses the field
 (never on load); a polite status line announces the number of results. With no result the page says

@@ -1,4 +1,4 @@
-# ADR-0084: The home of the portal: categories, keywords and a client-side search
+# ADR-0085: The home of the portal: categories, keywords and a client-side search
 
 - **Status**: accepted (2026-12)
 - **Concerns**: `internal/desk`, `internal/deskapi`, `internal/mcp`, `web/src/desk`
@@ -12,7 +12,7 @@ form was theirs (SUPPORT-1).
 
 - **Definitions** gain, all optional, `categories[]` (`key`, `title`, `description`, `icon`),
   `types[].category`, `types[].keywords` (by language) and `types[].general`. They ship in
-  **0.2.2**, added to `served`. 0.3.0 is not served: it would open `file` and its siblings, which
+  **0.2.3**, added to `served`. 0.3.0 is not served: it would open `file` and its siblings, which
   are not implemented. A test loads a file with the new keys and another proves `file` is refused.
 - **Closed icon list.** The names are in `desk.CategoryIcons` and in `CATEGORY_ICON_NAMES`
   (`web/src/desk/categoryIcons.tsx`); a Go test reads the second and fails when they differ. The UI

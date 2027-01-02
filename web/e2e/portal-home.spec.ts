@@ -1,10 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signInAs } from "./portal-support";
 import { expectAccessible } from "./support";
 
 // The home of the portal: categories, search and the keyboard, in both themes and both
 // languages, on a phone 360 px wide. The mock desk has no categories of its own: the answer
 // of GET /desk/types is completed here, so that the page sees what a categorised file gives.
+
+// Signs in as the given user whatever the language of the page: the button label differs.
+async function signInAs(page: Page, user: string, path = "/portal"): Promise<void> {
+  await page.context().addCookies([{ name: "e2e_user", value: user, url: new URL("/", test.info().project.use.baseURL).toString() }]);
+  await page.goto("/favicon.svg");
+  await page.evaluate(() => window.sessionStorage.clear());
+  await page.goto(path);
+  await page.getByRole("button", { name: /SSO/ }).click();
+}
 
 async function categorise(page: Page) {
   await page.route("**/api/v1/desk/types", async (route) => {

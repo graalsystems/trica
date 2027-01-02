@@ -215,7 +215,7 @@ func TestReadPathMerges(t *testing.T) {
 	}
 }
 
-// The new keys load through the real check, whole: the format of 0.2.2.
+// The new keys load through the real check, whole: the format of 0.2.3.
 func TestParseCategoriesKeywordsAndGeneral(t *testing.T) {
 	doc := header + `categories:
   - {key: hw, title: {en: Hardware, fr: Matériel}, description: {en: Devices}, icon: laptop}
@@ -241,7 +241,7 @@ types:
 	}
 }
 
-// Serving 0.2.2 does not open the keys of the later releases.
+// Serving 0.2.3 does not open the keys of the later releases.
 func TestParseStillRefusesLaterKeys(t *testing.T) {
 	doc := typed("    fields: [{key: f, kind: file, label: {en: F}}]\n")
 	if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), "not supported by this version") {
